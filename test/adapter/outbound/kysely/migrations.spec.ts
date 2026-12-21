@@ -69,6 +69,12 @@ describe('database migrations', () => {
     );
   });
 
+  it('[when]:an empty database is migrated, [then]:each SQL file is recorded under its file name', async () => {
+    const rows = await sql<{ name: string }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db);
+
+    expect(rows.rows.map((row) => row.name)).toEqual(['0001-create-tables']);
+  });
+
   it('[when]:migrations run a second time, [then]:nothing is applied', async () => {
     const applied = await migrateToLatest(db);
 

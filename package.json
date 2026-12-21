@@ -11,6 +11,7 @@
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
+    "start:repl": "nest start --entryFile repl",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
@@ -27,6 +28,8 @@
     "migrate:production": "node --env-file=.env.production dist/adapter/outbound/kysely/migrate.js",
     "create-user:production": "node --env-file=.env.production dist/adapter/inbound-admin/create-user.js",
     "setup:kernel": "node dist/adapter/inbound-admin/setup-kernel.js",
+    "prepare": "resources/script/prepare",
+    "check": "resources/script/check",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

@@ -37,6 +37,11 @@ This project follows a layered layout, `adapter → application → domain`, wit
 | `src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
 | `src/domain` | types and value objects without packages |
 | `src/lib` | utilities without business meaning |
+| `resources/script` | `prepare` (points git at `.githooks`, run by `pnpm install`), `check` (the one check of the project: format, lint, type check and build at the same time, then the tests; `pnpm check`), `start` (migrates, then runs the server; the Docker image starts through it) |
+| `resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
+| `.githooks` | `pre-commit` runs `resources/script/check` |
+| `.github/workflows` | `integration.yml` runs the check on pull requests and on `main` |
+| `.vscode` | editor settings, recommended extensions, and debug launches for the server and the current spec |
 
 Only `src/adapter/outbound/kernel` imports `@onkernel/sdk`, only `src/adapter/outbound/claude` imports `@anthropic-ai/sdk`. Tests mirror `src` under `test/` as `*.spec.ts`, end-to-end tests are `test/e2e/*.e2e-spec.ts`; Vitest runs them (`pnpm test`, `pnpm test:e2e`). Imports across folders use the alias `@/`.
 
