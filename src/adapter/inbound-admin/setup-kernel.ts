@@ -42,6 +42,25 @@ class KernelCliError extends Error {
 class SetupKernel {
   private static readonly ENVIRONMENTS = ['staging', 'production'] as const;
   private static readonly KEY_DAYS = '90';
+  private static readonly ACTIONS = [
+    'browsers:create',
+    'browsers:use',
+    'browsers:write',
+    'browsers:delete',
+    'profiles:create',
+    'profiles:read',
+    'profiles:use',
+    'profiles:write',
+    'profiles:delete',
+    'vaults:create',
+    'vaults:read',
+    'vaults:use',
+    'vaults:write',
+    'vaults:delete',
+    'tasks:create',
+    'tasks:read',
+    'tasks:write',
+  ];
 
   private readonly kernel: KernelCli;
 
@@ -94,7 +113,9 @@ class SetupKernel {
       );
     }
 
-    const secret = await this.createKey(keyName, projectId);
+    const secret = await this.createKey(keyName, projectId).catch((error: unknown) => {
+      throw this.refusedKey(keyName, projectId, error);
+    });
     await this.writeSettings(path, existing, {
       APP_ENV: environment,
       KERNEL_API_KEY: secret,
@@ -136,6 +157,20 @@ class SetupKernel {
     ].join('\n');
   }
 
+  private refusedKey(keyName: string, projectId: string, error: unknown): unknown {
+    if (!(error instanceof KernelCliError) || !/api_keys:create|insufficient_scope/i.test(error.detail)) {
+      return error;
+    }
+    return new SetupFailure(
+      [
+        'Kernel 로그인(OAuth)으로는 API 키를 만들 수 없습니다 (api_keys:create 권한 없음). Kernel 대시보드에서 키를 직접 만들어야 합니다.',
+        `키 이름 ${keyName}, 프로젝트 ${projectId}, 유효기간 ${SetupKernel.KEY_DAYS}일, 권한은 아래 동작을 projects/${projectId}/* 에 허용합니다.`,
+        SetupKernel.ACTIONS.join(', '),
+        `만든 키 값을 설정 파일의 KERNEL_API_KEY= 에 넣고 APP_ENV, KERNEL_PROJECT_ID=${projectId}, DATABASE_URL 도 함께 적으세요. 키 값은 만들 때 한 번만 보입니다.`,
+      ].join('\n'),
+    );
+  }
+
   private async listProjects(): Promise<{ id: string; name: string }[]> {
     const projectsSchema = z.object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) });
     try {
@@ -162,27 +197,8 @@ class SetupKernel {
 
   private async createKey(name: string, projectId: string): Promise<string> {
     const createdKeySchema = z.object({ key: z.string().min(1) });
-    const actions = [
-      'browsers:create',
-      'browsers:use',
-      'browsers:write',
-      'browsers:delete',
-      'profiles:create',
-      'profiles:read',
-      'profiles:use',
-      'profiles:write',
-      'profiles:delete',
-      'vaults:create',
-      'vaults:read',
-      'vaults:use',
-      'vaults:write',
-      'vaults:delete',
-      'tasks:create',
-      'tasks:read',
-      'tasks:write',
-    ];
     const policy = JSON.stringify({
-      statements: actions.map((action) => ({ action, resource: `projects/${projectId}/*` })),
+      statements: SetupKernel.ACTIONS.map((action) => ({ action, resource: `projects/${projectId}/*` })),
     });
     const out = await this.kernel.run([
       'api-keys',

@@ -6,6 +6,7 @@ import { runSetup } from '@/adapter/inbound-admin/setup-kernel.js';
 interface FakeState {
   signedIn: boolean;
   refuseProjectCreate: boolean;
+  refuseKeyCreate: boolean;
   projects: { id: string; name: string }[];
   keys: { id: string; name: string }[];
 }
@@ -24,6 +25,7 @@ describe('setup-kernel', () => {
       JSON.stringify({
         signedIn: true,
         refuseProjectCreate: false,
+        refuseKeyCreate: false,
         projects: [{ id: 'proj-default', name: 'Default' }],
         keys: [],
         ...patch,
@@ -65,6 +67,7 @@ if (key === 'projects list') {
   const name = args[args.indexOf('--name') + 1];
   process.stdout.write(JSON.stringify(state.keys.filter((k) => k.name === name)));
 } else if (key === 'api-keys create') {
+  if (state.refuseKeyCreate) fail('ERROR: Insufficient_scope: This operation requires api_keys:create on projects/proj-default/*');
   const name = args[args.indexOf('--name') + 1];
   state.keys.push({ id: 'key-' + name, name });
   save();
@@ -136,6 +139,22 @@ if (key === 'projects list') {
     expect(await readFile(settingsFile('.env.staging'), 'utf8')).toBe(before);
     const added = (await calls()).slice(callsBefore);
     expect(added.some((c) => c[1] === 'create')).toBe(false);
+  });
+
+  it('[when]:Kernel refuses the key because a sign-in cannot manage keys, [then]:tells how to make the key by hand, shows no raw error and writes no file', async () => {
+    await writeState({ refuseKeyCreate: true });
+
+    const code = await run('staging');
+
+    expect(code).toBe(1);
+    const text = lines.join('\n');
+    expect(text).toContain('api_keys:create');
+    expect(text).toContain('proj-default');
+    expect(text).toContain('browsers:create');
+    expect(text).toContain('KERNEL_API_KEY');
+    expect(text).not.toContain('KernelCliError');
+    await expect(readFile(settingsFile('.env.staging'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await calls()).filter((c) => c[0] === 'api-keys' && c[1] === 'create')).toHaveLength(1);
   });
 
   it('[when]:Kernel is not signed in, [then]:stops with a sign-in hint and writes no file', async () => {
