@@ -1,0 +1,125 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { RUN_PORT } from '@/application/port/outbound/run.port.js';
+import type { RunPort, RunRecord } from '@/application/port/outbound/run.port.js';
+import { TASK_REPORTS } from '@/application/port/outbound/task-report.port.js';
+import type { TaskReports } from '@/application/port/outbound/task-report.port.js';
+import type { FailureCode, RunResult } from '@/domain/enums/run-outcome.js';
+
+@Injectable()
+export class RunReporter {
+  private static readonly FAILURE_TEXT: Record<FailureCode, string> = {
+    kernel_unavailable: 'the cloud browser was not available.',
+    browser_limit: 'the cloud browser limit was reached.',
+    model_unavailable: 'the language model was not available.',
+    model_rejected: 'the language model rejected the request.',
+    model_refused: 'the language model refused to continue.',
+    turn_limit: 'it reached its step limit.',
+    time_limit: 'it reached its time limit.',
+    context_limit: 'it reached its context limit.',
+    question_expired: 'a question to the user expired without an answer.',
+    server_restarted: 'the server restarted.',
+    internal_error: 'an internal error occurred.',
+  };
+
+  private readonly logger = new Logger(RunReporter.name);
+
+  public constructor(
+    @Inject(RUN_PORT) private readonly runs: RunPort,
+    @Inject(TASK_REPORTS) private readonly reports: TaskReports,
+  ) {}
+
+  public async report(runId: string, sessionId: string | null = null): Promise<void> {
+    const run = await this.runs.findById(runId);
+    if (!run || !run.endedAt || run.reportedAt || !run.siteHost) {
+      return;
+    }
+    try {
+      const taskId = await this.taskFor(run, run.siteHost, sessionId);
+      for (const observation of await this.runs.findObservationsByRunId(run.id)) {
+        await this.reports.reportObservation({ runId: run.id, taskId, ...observation });
+      }
+      await this.reports.reportResult({
+        runId: run.id,
+        taskId,
+        result: RunReporter.resultOf(run),
+        evidence: RunReporter.evidenceOf(run),
+      });
+    } catch (error) {
+      this.logger.warn(`Kernel did not accept the report of run ${run.id}: ${RunReporter.describe(error)}`);
+      return;
+    }
+    await this.runs.updateReportedAt(run.id);
+    if (run.status === 'failed' && sessionId) {
+      await this.logBrowserEvents(run, sessionId);
+    }
+  }
+
+  public async retryUnreported(): Promise<void> {
+    for (const run of await this.runs.findUnreported()) {
+      await this.report(run.id, null);
+    }
+  }
+
+  private async taskFor(run: RunRecord, host: string, sessionId: string | null): Promise<string> {
+    if (run.kernelTaskId) {
+      return run.kernelTaskId;
+    }
+    const taskId = await this.reports.createTask({ runId: run.id, host, sessionId, startedAt: run.createdAt });
+    await this.runs.updateKernelTaskId(run.id, taskId);
+    return taskId;
+  }
+
+  private async logBrowserEvents(run: RunRecord, sessionId: string): Promise<void> {
+    try {
+      const counts = await this.reports.countBrowserEvents(sessionId, run.createdAt);
+      this.logger.log(`Browser events of failed run ${run.id}: ${JSON.stringify(counts)}`);
+    } catch (error) {
+      this.logger.warn(`Kernel did not return browser events of run ${run.id}: ${RunReporter.describe(error)}`);
+    }
+  }
+
+  private static resultOf(run: RunRecord): RunResult {
+    switch (run.status) {
+      case 'completed':
+        return run.result ?? 'unknown';
+      case 'failed':
+        return 'failed';
+      default:
+        return 'unknown';
+    }
+  }
+
+  private static evidenceOf(run: RunRecord): string {
+    switch (run.status) {
+      case 'completed':
+        return RunReporter.completedText(run.result);
+      case 'failed':
+        return `The run failed: ${RunReporter.failureText(run.failureCode)}`;
+      case 'cancelled':
+        return 'The user cancelled the run before it finished.';
+      default:
+        return 'The server restarted before the run finished.';
+    }
+  }
+
+  private static completedText(result: RunResult | null): string {
+    if (result === 'succeeded') {
+      return 'The agent finished the task and reported success.';
+    }
+    if (result === 'failed') {
+      return 'The agent finished the task and reported that it could not complete it.';
+    }
+    return 'The agent finished the task but could not confirm the outcome.';
+  }
+
+  private static failureText(code: FailureCode | null): string {
+    return (
+      (code && Object.hasOwn(RunReporter.FAILURE_TEXT, code) ? RunReporter.FAILURE_TEXT[code] : null) ??
+      'an unexpected error.'
+    );
+  }
+
+  private static describe(error: unknown): string {
+    return error instanceof Error ? error.constructor.name : 'unknown error';
+  }
+}
