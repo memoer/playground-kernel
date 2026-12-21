@@ -6,6 +6,7 @@ import { EventLog } from '@/application/service/conversation/event-log.js';
 import { ImageStore } from '@/application/service/conversation/image-store.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
+import { unusedTexts } from '../../../__support__/agent-texts.js';
 
 describe('EventLog', () => {
   let db: Kysely<Database>;
@@ -67,6 +68,7 @@ describe('EventLog', () => {
       today: '2026-12-21',
       history: [],
       signal: new AbortController().signal,
+      texts: unusedTexts,
     };
   }
 

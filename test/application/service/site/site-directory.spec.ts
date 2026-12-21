@@ -3,6 +3,7 @@ import { ConfirmedSiteAdapter } from '@/adapter/outbound/repository/confirmed-si
 import { WellKnownSiteAdapter } from '@/adapter/outbound/repository/well-known-site.adapter.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { SavedSiteDirectory } from '@/application/service/site/site-directory.js';
+import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
 describe('SavedSiteDirectory', () => {
@@ -11,9 +12,13 @@ describe('SavedSiteDirectory', () => {
   let directory: SavedSiteDirectory;
   let alice: string;
   let bob: string;
+  let ownerWords: readonly string[];
 
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
+    ({
+      words: { owner: ownerWords },
+    } = await loadSeededTexts());
     await sql`
       INSERT INTO well_known_sites (name, category, home_url, login_url) VALUES
         ('mall', 'shopping', 'https://www.mall.example/', 'https://Accounts.Mall.example/in'),
@@ -112,7 +117,7 @@ describe('SavedSiteDirectory', () => {
     it('[when]:an http site is confirmed, [then]:it is found by name next time so the user is not asked twice', async () => {
       await directory.remember(alice, { name: '옛 사이트', url: 'http://plain.example/home' });
 
-      const matches = await directory.find(alice, '옛사이트', '');
+      const matches = await directory.find(alice, '옛사이트', '', ownerWords);
 
       expect(matches).toEqual([
         {
@@ -145,7 +150,7 @@ describe('SavedSiteDirectory', () => {
 
   describe('find', () => {
     it('[when]:the name is in the table only, [then]:the table match comes back unconfirmed', async () => {
-      const matches = await directory.find(alice, 'mall', '');
+      const matches = await directory.find(alice, 'mall', '', ownerWords);
       expect(matches).toEqual([
         {
           name: 'mall',
@@ -160,7 +165,7 @@ describe('SavedSiteDirectory', () => {
 
     it('[when]:the user confirmed a site of the same name, [then]:it comes before the table match', async () => {
       await directory.remember(alice, { name: 'Shared', url: 'https://mine.example/home' });
-      const matches = await directory.find(alice, 'SHARED', '');
+      const matches = await directory.find(alice, 'SHARED', '', ownerWords);
       expect(matches.map((m) => [m.name, m.url, m.confirmed])).toEqual([
         ['Shared', 'https://mine.example/home', true],
         ['shared', 'https://www.shared.example/', false],
@@ -169,17 +174,17 @@ describe('SavedSiteDirectory', () => {
 
     it('[when]:another user confirmed a site of that name, [then]:only the table match comes back', async () => {
       await directory.remember(alice, { name: '알리스만', url: 'https://alice-only.example/' });
-      expect(await directory.find(bob, '알리스만', '')).toEqual([]);
-      expect(await directory.find(alice, ' 알리스 만 ', '')).toHaveLength(1);
+      expect(await directory.find(bob, '알리스만', '', ownerWords)).toEqual([]);
+      expect(await directory.find(alice, ' 알리스 만 ', '', ownerWords)).toHaveLength(1);
     });
 
     it('[when]:쿠팡이츠 is asked without an owner word, [then]:only the customer site comes back', async () => {
-      const matches = await directory.find(alice, '쿠팡이츠', '쿠팡이츠 주문 내역 보여줘');
+      const matches = await directory.find(alice, '쿠팡이츠', '쿠팡이츠 주문 내역 보여줘', ownerWords);
       expect(matches.map((m) => m.name)).toEqual(['쿠팡이츠']);
     });
 
     it('[when]:쿠팡이츠 is asked with 매출, [then]:only the owner site comes back', async () => {
-      const matches = await directory.find(alice, '쿠팡이츠', '쿠팡이츠 어제 매출 알려줘');
+      const matches = await directory.find(alice, '쿠팡이츠', '쿠팡이츠 어제 매출 알려줘', ownerWords);
       expect(matches).toHaveLength(1);
       expect(matches[0]).toMatchObject({
         name: '쿠팡이츠 스토어',
@@ -191,21 +196,21 @@ describe('SavedSiteDirectory', () => {
     });
 
     it('[when]:배민 is asked with 사장님, [then]:both owner sites come back and not the customer one', async () => {
-      const matches = await directory.find(alice, '배민', '배민 사장님 정산 확인');
+      const matches = await directory.find(alice, '배민', '배민 사장님 정산 확인', ownerWords);
       expect(matches.map((m) => m.name)).toEqual(['배민 사장님광장', '배민셀프서비스']);
     });
 
     it('[when]:쿠팡 is asked, [then]:the seeded row holds the coupang home page', async () => {
-      expect((await directory.find(alice, '쿠팡', ''))[0]?.url).toBe('https://www.coupang.com/');
+      expect((await directory.find(alice, '쿠팡', '', ownerWords))[0]?.url).toBe('https://www.coupang.com/');
     });
 
     it('[when]:a row is added after the directory was built, [then]:the next lookup finds it without a restart', async () => {
-      expect(await directory.find(alice, '나중 가게', '')).toEqual([]);
+      expect(await directory.find(alice, '나중 가게', '', ownerWords)).toEqual([]);
 
       await sql`INSERT INTO well_known_sites (name, aliases, category, home_url)
         VALUES ('나중 가게', ARRAY['later'], 'other', 'https://later.example/')`.execute(db);
 
-      expect((await directory.find(alice, 'LATER', '')).map((m) => m.name)).toEqual(['나중 가게']);
+      expect((await directory.find(alice, 'LATER', '', ownerWords)).map((m) => m.name)).toEqual(['나중 가게']);
     });
   });
 });

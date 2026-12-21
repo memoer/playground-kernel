@@ -1,6 +1,8 @@
-import { AGENT_TOOLS, TOOL_INPUTS } from '@/application/service/agent/tools.js';
-import { SYSTEM_PROMPT, firstMessage } from '@/application/service/agent/prompt.js';
+import type { AgentTexts } from '@/application/service/agent/agent-texts.js';
+import { TOOL_INPUTS } from '@/application/service/agent/tools.js';
+import { firstMessage } from '@/application/service/agent/prompt.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
+import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 
 const TOOL_NAMES = [
   'find_site',
@@ -46,6 +48,16 @@ const collectKeys = (node: unknown, found: Set<string> = new Set()): Set<string>
   return found;
 };
 
+let texts: AgentTexts;
+let AGENT_TOOLS: ReturnType<AgentTexts['tools']>;
+let SYSTEM_PROMPT: string;
+
+beforeAll(async () => {
+  texts = await loadSeededTexts();
+  AGENT_TOOLS = texts.tools();
+  SYSTEM_PROMPT = texts.system;
+}, 90_000);
+
 const run = (overrides: Partial<RunContext> = {}): RunContext => ({
   runId: 'r1',
   conversationId: 'c1',
@@ -55,6 +67,7 @@ const run = (overrides: Partial<RunContext> = {}): RunContext => ({
   today: '2026-12-21 (월)',
   history: [],
   signal: new AbortController().signal,
+  texts,
   ...overrides,
 });
 

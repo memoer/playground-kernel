@@ -7,11 +7,6 @@ import { SiteTable } from './site-table.js';
 
 const nameKey = (name: string): string => name.normalize('NFC').toLowerCase().replace(/\s+/g, '');
 
-const approvalHost = (host: string): string | null => {
-  const hostWithOddPart = /[\s/?#@:\\]/u;
-  return hostWithOddPart.test(host) ? null : loginHost(`https://${host}/`);
-};
-
 @Injectable()
 export class SavedSiteDirectory implements SiteDirectory {
   public constructor(
@@ -19,7 +14,12 @@ export class SavedSiteDirectory implements SiteDirectory {
     @Inject(WELL_KNOWN_SITE_PORT) private readonly wellKnownSites: WellKnownSitePort,
   ) {}
 
-  public async find(userId: string, name: string, requestText: string): Promise<SiteMatch[]> {
+  public async find(
+    userId: string,
+    name: string,
+    requestText: string,
+    ownerWords: readonly string[],
+  ): Promise<SiteMatch[]> {
     const confirmed = await this.confirmedSites.findByUserIdAndNameKey(userId, nameKey(name));
     const table = new SiteTable(await this.wellKnownSites.findAll());
     return [
@@ -31,11 +31,15 @@ export class SavedSiteDirectory implements SiteDirectory {
         notes: '',
         confirmed: true,
       })),
-      ...table.find(name, requestText),
+      ...table.find(name, requestText, ownerWords),
     ];
   }
 
   public async isApproved(userId: string, host: string): Promise<boolean> {
+    const approvalHost = (text: string): string | null => {
+      const hostWithOddPart = /[\s/?#@:\\]/u;
+      return hostWithOddPart.test(text) ? null : loginHost(`https://${text}/`);
+    };
     const approved = approvalHost(host);
     if (approved === null) {
       return false;

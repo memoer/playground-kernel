@@ -6,8 +6,14 @@ import {
 } from '@/application/service/agent/permission-policy.js';
 import type { ElementFacts } from '@/application/port/outbound/browser-page.port.js';
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
+import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 
 const policy = new PermissionPolicy();
+let words: PermissionContext['words'];
+
+beforeAll(async () => {
+  ({ words } = await loadSeededTexts());
+}, 90_000);
 
 function facts(overrides: Partial<ElementFacts> = {}): ElementFacts {
   return {
@@ -26,7 +32,14 @@ function facts(overrides: Partial<ElementFacts> = {}): ElementFacts {
 }
 
 function context(overrides: Partial<PermissionContext> = {}): PermissionContext {
-  return { hostApproved: false, seenUrls: new Set(), ...overrides };
+  return {
+    hostApproved: false,
+    seenUrls: new Set(),
+    get words() {
+      return words;
+    },
+    ...overrides,
+  };
 }
 
 const read = { tool: 'click', effect: 'read' } as const;
@@ -328,5 +341,43 @@ describe('PermissionPolicy logging', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('other_button');
     expect(lines[0]).not.toContain('비밀스러운');
+  });
+});
+
+describe('PermissionPolicy words are text', () => {
+  const custom = (change: string[]): PermissionContext['words'] => ({
+    change,
+    read: ['more'],
+    readEnding: [],
+    owner: [],
+  });
+  const decideName = (name: string, change: string[]) =>
+    policy.decide('ask_before_changes', read, facts({ name }), context({ words: custom(change) }));
+
+  it('[when]:a change word holds a dot, [then]:it matches only the dot itself', () => {
+    expect(decideName('a.c', ['a.c'])).toEqual({ ask: true, rule: 'change_word' });
+    expect(decideName('abc', ['a.c']).rule).not.toBe('change_word');
+  });
+
+  it('[when]:a change word is an unbalanced bracket, [then]:it matches as text and nothing throws', () => {
+    expect(decideName('pay(now', ['pay(now'])).toEqual({ ask: true, rule: 'change_word' });
+    expect(decideName('pay', ['pay(now']).rule).not.toBe('change_word');
+  });
+
+  it('[when]:a change word is a wildcard, [then]:it does not match everything', () => {
+    expect(decideName('hello', ['.*']).rule).not.toBe('change_word');
+  });
+
+  it('[when]:a word is edited to english, [then]:it matches whole words only', () => {
+    expect(decideName('prepaying', ['pay']).rule).not.toBe('change_word');
+    expect(decideName('pay now', ['pay'])).toEqual({ ask: true, rule: 'change_word' });
+  });
+
+  it('[when]:a word is edited to korean, [then]:it matches anywhere in the name', () => {
+    expect(decideName('선물결제하기', ['결제'])).toEqual({ ask: true, rule: 'change_word' });
+  });
+
+  it('[when]:a word is written in capitals, [then]:it still matches the lowered name', () => {
+    expect(decideName('pay now', ['PAY'])).toEqual({ ask: true, rule: 'change_word' });
   });
 });

@@ -98,6 +98,19 @@ export interface SavedLoginsTable {
   created_at: Timestamp;
 }
 
+export interface AgentTextsTable {
+  key: string;
+  version: number;
+  content: string;
+  created_at: Timestamp;
+}
+
+export interface AgentWordsTable {
+  kind: 'change' | 'read' | 'read_ending' | 'owner';
+  word: string;
+  created_at: Timestamp;
+}
+
 export interface Database {
   users: UsersTable;
   conversations: ConversationsTable;
@@ -108,4 +121,6 @@ export interface Database {
   confirmed_sites: ConfirmedSitesTable;
   well_known_sites: WellKnownSitesTable;
   saved_logins: SavedLoginsTable;
+  agent_texts: AgentTextsTable;
+  agent_words: AgentWordsTable;
 }

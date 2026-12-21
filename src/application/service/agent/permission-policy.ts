@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { ElementFacts } from '@/application/port/outbound/browser-page.port.js';
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
+import type { AgentWords } from './agent-texts.js';
 
 export type PermissionAction =
   | { tool: 'open_url'; effect: 'read' | 'change'; url: string }
@@ -16,6 +17,7 @@ export type PermissionAction =
 export interface PermissionContext {
   hostApproved: boolean;
   seenUrls: ReadonlySet<string>;
+  words: AgentWords;
 }
 
 export interface PermissionDecision {
@@ -24,142 +26,15 @@ export interface PermissionDecision {
   refused?: 'URL_NOT_ALLOWED';
 }
 
+interface WordPatterns {
+  change: RegExp;
+  read: RegExp;
+  readEnding: RegExp;
+}
+
 @Injectable()
 export class PermissionPolicy {
-  private static readonly KOREAN_CHANGE_WORDS = [
-    '삭제',
-    '제거',
-    '취소',
-    '해지',
-    '탈퇴',
-    '결제',
-    '구매',
-    '주문',
-    '예약',
-    '예매',
-    '신청',
-    '등록',
-    '저장',
-    '수정',
-    '변경',
-    '전송',
-    '보내기',
-    '발송',
-    '답장',
-    '작성',
-    '게시',
-    '발행',
-    '업로드',
-    '제출',
-    '승인',
-    '거절',
-    '수락',
-    '동의',
-    '담기',
-    '찜',
-    '좋아요',
-    '구독',
-    '팔로우',
-    '송금',
-    '이체',
-    '환불',
-    '반품',
-    '교환',
-    '품절',
-    '영업중지',
-    '로그아웃',
-    '차단',
-    '신고',
-    '적용',
-  ];
-  private static readonly ENGLISH_CHANGE_WORDS = [
-    'delete',
-    'remove',
-    'cancel',
-    'pay',
-    'buy',
-    'order',
-    'checkout',
-    'book',
-    'submit',
-    'save',
-    'update',
-    'edit',
-    'send',
-    'reply',
-    'post',
-    'publish',
-    'upload',
-    'approve',
-    'reject',
-    'accept',
-    'agree',
-    'subscribe',
-    'follow',
-    'transfer',
-    'refund',
-    'logout',
-    'apply',
-    'confirm',
-  ];
-  private static readonly KOREAN_READ_WORDS = [
-    '조회',
-    '검색',
-    '찾기',
-    '더보기',
-    '보기',
-    '상세',
-    '펼치기',
-    '접기',
-    '열기',
-    '닫기',
-    '다음',
-    '이전',
-    '새로고침',
-    '필터',
-    '정렬',
-    '메뉴',
-    '달력',
-    '기간',
-    '오늘',
-    '어제',
-    '최근',
-    '전체',
-    '로그인',
-  ];
-  private static readonly ENGLISH_READ_WORDS = [
-    'search',
-    'find',
-    'view',
-    'more',
-    'next',
-    'prev',
-    'open',
-    'close',
-    'filter',
-    'sort',
-    'refresh',
-    'menu',
-    'calendar',
-    'login',
-  ];
-  private static readonly KOREAN_READ_ENDINGS = ['내역', '조회', '목록', '현황', '상세', '보기', '안내', '통계'];
-  private static readonly ENGLISH_READ_ENDINGS = ['history', 'list', 'details'];
-
-  private static readonly CHANGE_WORD_PATTERN = new RegExp(
-    `${PermissionPolicy.KOREAN_CHANGE_WORDS.join('|')}|(?<![a-z])(?:${PermissionPolicy.ENGLISH_CHANGE_WORDS.join('|')})(?![a-z])`,
-  );
-  private static readonly READ_WORD_PATTERN = new RegExp(
-    `${PermissionPolicy.KOREAN_READ_WORDS.join('|')}|(?<![a-z])(?:${PermissionPolicy.ENGLISH_READ_WORDS.join('|')})(?![a-z])`,
-  );
-  private static readonly READ_ENDING_PATTERN = new RegExp(
-    `(?:${PermissionPolicy.KOREAN_READ_ENDINGS.join('|')}|(?<![a-z])(?:${PermissionPolicy.ENGLISH_READ_ENDINGS.join('|')}))$`,
-  );
-  private static readonly MARKS_ONLY_PATTERN = /^[\d\s.,:;/\-~()[\]<>«»‹›…|]+$/;
-  private static readonly INVISIBLE_PATTERN = /[\u200B-\u200D\u2060\uFEFF]/g;
-  private static readonly TRAILING_SYMBOLS_PATTERN = /[\s\p{P}\p{S}]+$/u;
-  private static readonly IPV4_PATTERN = /^\d+(?:\.\d+){3}$/;
-
+  private readonly patternsByWords = new WeakMap<object, WordPatterns>();
   private readonly logger = new Logger(PermissionPolicy.name);
 
   public decide(
@@ -211,7 +86,8 @@ export class PermissionPolicy {
 
   private decideOpenUrl(url: string, context: PermissionContext): PermissionDecision {
     const parsed = new URL(url);
-    if (PermissionPolicy.CHANGE_WORD_PATTERN.test(this.normalize(this.decoded(parsed.pathname + parsed.search)))) {
+    const { change } = this.patternsOf(context.words);
+    if (change.test(this.normalize(this.decoded(parsed.pathname + parsed.search)))) {
       return { ask: true, rule: 'change_word' };
     }
     const known = context.hostApproved || context.seenUrls.has(url) || context.seenUrls.has(parsed.href);
@@ -227,13 +103,14 @@ export class PermissionPolicy {
       return { ask: true, rule: 'other_button' };
     }
     const name = this.normalize(facts.name);
+    const patterns = this.patternsOf(context.words);
     const clicking = action.tool === 'click';
     const isLink = facts.tag === 'a' || facts.role === 'link';
-    if (clicking && (isLink || facts.role === 'tab') && this.endsWithReadWord(name)) {
+    if (clicking && (isLink || facts.role === 'tab') && this.endsWithReadWord(name, patterns)) {
       return { ask: false, rule: 'read_name' };
     }
     const places = [name, this.pathOf(facts.href, facts.pageUrl), this.pathOf(facts.formAction, facts.pageUrl)];
-    if (places.some((place) => PermissionPolicy.CHANGE_WORD_PATTERN.test(place))) {
+    if (places.some((place) => patterns.change.test(place))) {
       return { ask: true, rule: 'change_word' };
     }
     const inForm = facts.formMethod !== null;
@@ -253,7 +130,7 @@ export class PermissionPolicy {
     if (this.isNavigation(facts, isLink)) {
       return { ask: false, rule: 'navigation' };
     }
-    const harmless = PermissionPolicy.READ_WORD_PATTERN.test(name) || this.isMarksOnly(name);
+    const harmless = patterns.read.test(name) || this.isMarksOnly(name);
     return { ask: !harmless, rule: 'other_button' };
   }
 
@@ -269,11 +146,13 @@ export class PermissionPolicy {
   }
 
   private isMarksOnly(name: string): boolean {
-    return name !== '' && PermissionPolicy.MARKS_ONLY_PATTERN.test(name);
+    const marksOnlyPattern = /^[\d\s.,:;/\-~()[\]<>«»‹›…|]+$/;
+    return name !== '' && marksOnlyPattern.test(name);
   }
 
-  private endsWithReadWord(name: string): boolean {
-    return PermissionPolicy.READ_ENDING_PATTERN.test(name.replace(PermissionPolicy.TRAILING_SYMBOLS_PATTERN, ''));
+  private endsWithReadWord(name: string, patterns: WordPatterns): boolean {
+    const trailingSymbolsPattern = /[\s\p{P}\p{S}]+$/u;
+    return patterns.readEnding.test(name.replace(trailingSymbolsPattern, ''));
   }
 
   private pathOf(address: string | null, base: string): string {
@@ -297,7 +176,8 @@ export class PermissionPolicy {
   }
 
   private normalize(text: string): string {
-    return text.normalize('NFKC').replace(PermissionPolicy.INVISIBLE_PATTERN, '').toLowerCase().trim();
+    const invisiblePattern = /[\u200B-\u200D\u2060\uFEFF]/g;
+    return text.normalize('NFKC').replace(invisiblePattern, '').toLowerCase().trim();
   }
 
   private isAllowedUrl(url: string): boolean {
@@ -314,6 +194,40 @@ export class PermissionPolicy {
     if (host === 'localhost' || host.endsWith('.localhost') || host.startsWith('[')) {
       return false;
     }
-    return host.includes('.') && !PermissionPolicy.IPV4_PATTERN.test(host);
+    const ipv4Pattern = /^\d+(?:\.\d+){3}$/;
+    return host.includes('.') && !ipv4Pattern.test(host);
+  }
+
+  private patternsOf(words: AgentWords): WordPatterns {
+    const cached = this.patternsByWords.get(words);
+    if (cached) {
+      return cached;
+    }
+    const patterns = {
+      change: new RegExp(this.alternatives(words.change, '')),
+      read: new RegExp(this.alternatives(words.read, '')),
+      readEnding: new RegExp(this.alternatives(words.readEnding, '$')),
+    };
+    this.patternsByWords.set(words, patterns);
+    return patterns;
+  }
+
+  private alternatives(words: readonly string[], tail: string): string {
+    const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const hangul = /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/u;
+    const normalized = words.map((word) => this.normalize(word)).filter((word) => word !== '');
+    const korean = normalized.filter((word) => hangul.test(word)).map(escape);
+    const english = normalized.filter((word) => !hangul.test(word)).map(escape);
+    const parts: string[] = [];
+    if (korean.length > 0) {
+      parts.push(korean.join('|'));
+    }
+    if (english.length > 0) {
+      parts.push(`(?<![a-z])(?:${english.join('|')})${tail === '' ? '(?![a-z])' : ''}`);
+    }
+    if (parts.length === 0) {
+      return '(?!)';
+    }
+    return tail === '' ? parts.join('|') : `(?:${parts.join('|')})${tail}`;
   }
 }

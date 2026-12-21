@@ -5,20 +5,11 @@ const normalize = (text: string): string => text.normalize('NFC').toLowerCase().
 
 const keysOf = (entry: WellKnownSite): Set<string> => new Set([entry.name, ...entry.aliases].map(normalize));
 
-const hostOf = (url: string): string | null => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return null;
-  }
-};
-
 export class SiteTable {
   public constructor(private readonly entries: WellKnownSite[]) {}
 
-  public find(name: string, requestText: string): SiteMatch[] {
+  public find(name: string, requestText: string, ownerWords: readonly string[]): SiteMatch[] {
     const ownerCategories: ReadonlySet<string> = new Set(['owner_portal', 'seller_center']);
-    const ownerWords = ['매출', '정산', '사장님', '매장', '판매자', '셀러', '입점'];
     const key = normalize(name);
     if (key === '') {
       return [];
@@ -37,6 +28,13 @@ export class SiteTable {
   }
 
   public hosts(): ReadonlySet<string> {
+    const hostOf = (url: string): string | null => {
+      try {
+        return new URL(url).host;
+      } catch {
+        return null;
+      }
+    };
     const hosts = new Set<string>();
     for (const entry of this.entries) {
       for (const url of [entry.homeUrl, entry.loginUrl]) {

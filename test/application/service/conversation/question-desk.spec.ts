@@ -16,6 +16,7 @@ import {
 } from '@/application/service/conversation/question-desk.js';
 import { RunCancelledError, type RunContext } from '@/application/service/run/run-context.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
+import { unusedTexts } from '../../../__support__/agent-texts.js';
 
 const TEN_MINUTES = 10 * 60 * 1000;
 
@@ -82,6 +83,7 @@ describe('QuestionDesk', () => {
         today: '2026-12-21',
         history: [],
         signal: controller.signal,
+        texts: unusedTexts,
       },
       abort: () => controller.abort(),
     };

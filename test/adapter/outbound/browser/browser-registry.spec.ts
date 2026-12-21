@@ -13,6 +13,7 @@ import { BrowserRestartedError } from '@/application/port/outbound/browser-page.
 import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
 import type { Settings } from '@/lib/settings.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
+import { unusedTexts } from '../../../__support__/agent-texts.js';
 
 class FakeSession implements BrowserSession {
   public readonly sessionId: string;
@@ -140,6 +141,7 @@ describe('BrowserRegistry', () => {
       today: '2026-12-21',
       history: [],
       signal,
+      texts: unusedTexts,
     };
   };
 
