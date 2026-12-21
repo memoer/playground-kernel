@@ -89,8 +89,8 @@ INSERT INTO agent_texts (key, version, content) VALUES
   ('question.confirm_site', 1, $t$제가 찾은 사이트는 {name}({host})예요. 이게 맞나요?$t$),
   ('question.confirm_login_host', 1, $t${site}의 로그인 페이지가 {host}에서 열렸어요. 이곳에 로그인해도 될까요?$t$),
   ('question.login_method', 1, $t${site}에 어떤 방법으로 로그인할까요?$t$),
-  ('question.fill_login', 1, $t${site}에 로그인하려면 아이디와 비밀번호가 필요해요. 채팅에는 적지 말고, 따로 열리는 입력창에 적어 주세요. 입력하시겠어요?$t$),
-  ('question.save_login', 1, $t${site}의 로그인 상태를 기억해 둘까요? 다음부터는 다시 로그인하지 않아도 돼요.$t$),
+  ('question.fill_login', 1, $t${site}에 로그인하려면 아이디와 비밀번호가 필요해요. 버튼을 누르면 입력창이 따로 열려요. 거기에 적은 비밀번호는 저에게 보이지 않아요. 채팅에는 적지 말아 주세요.$t$),
+  ('question.save_login', 1, $t${site}의 아이디와 비밀번호를 금고에 저장해 둘까요? 저장하면 로그인이 풀려도 다시 적지 않으셔도 돼요. 저장하지 않으면 지금 바로 지워요.$t$),
   ('question.live_view_login', 1, $t${method} 로그인을 직접 해 주세요.$t$),
   ('question.live_view_request', 1, $t$직접 해 주셔야 하는 일이 있어요. {request} 화면을 열어서 해 주시고, 끝나면 "끝났어요"를 눌러 주세요.$t$),
   ('notice.login_remembered', 1, $t$로그인 상태를 기억해 둘게요. 언제든 지울 수 있어요.$t$),
@@ -104,8 +104,8 @@ INSERT INTO agent_texts (key, version, content) VALUES
   ('option.cancel', 1, $t$그만두기$t$),
   ('option.submitted', 1, $t$입력했어요$t$),
   ('option.another_way', 1, $t$다른 방법으로 하기$t$),
-  ('option.keep', 1, $t$기억해 두기$t$),
-  ('option.discard', 1, $t$기억하지 않기$t$),
+  ('option.keep', 1, $t$저장하기$t$),
+  ('option.discard', 1, $t$저장하지 않기$t$),
   ('option.done', 1, $t$끝났어요$t$),
   ('option.retry', 1, $t$한 번 더 시도하기$t$);
 
