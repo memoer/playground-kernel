@@ -2,6 +2,12 @@ import type { TemporaryLink } from './browser-page.port.js';
 
 export const LOGIN_VAULT = Symbol('LOGIN_VAULT');
 
+export class VaultUnavailableError extends Error {
+  public constructor(public readonly code: 'kernel_unavailable' | 'vault_limit') {
+    super(code);
+  }
+}
+
 export interface VaultItemState {
   itemId: string;
   ready: boolean;
