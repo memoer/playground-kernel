@@ -1,0 +1,260 @@
+import { execFile } from 'node:child_process';
+import { chmod, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { z } from 'zod';
+
+const execFileAsync = promisify(execFile);
+
+interface SetupDeps {
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly print: (line: string) => void;
+}
+
+class SetupFailure extends Error {}
+
+class KernelCli {
+  public constructor(private readonly env: NodeJS.ProcessEnv) {}
+
+  public async run(args: string[]): Promise<string> {
+    try {
+      const { stdout } = await execFileAsync('kernel', args, { env: this.env, maxBuffer: 10 * 1024 * 1024 });
+      return stdout;
+    } catch (error) {
+      throw new KernelCliError(error);
+    }
+  }
+}
+
+class KernelCliError extends Error {
+  public readonly missing: boolean;
+  public readonly detail: string;
+
+  public constructor(cause: unknown) {
+    super('kernel command failed');
+    const failure = cause as { code?: unknown; stderr?: string; message?: string };
+    this.missing = failure.code === 'ENOENT';
+    this.detail = (failure.stderr || failure.message || '').trim();
+  }
+}
+
+const projectsSchema = z.object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) });
+const keysSchema = z.array(z.object({ id: z.string(), name: z.string() }));
+const createdKeySchema = z.object({ key: z.string().min(1) });
+
+class SetupKernel {
+  private static readonly ENVIRONMENTS = ['staging', 'production'] as const;
+  private static readonly LOCAL_DATABASE_URL = 'postgres://browser_agent:browser_agent@127.0.0.1:5432/browser_agent';
+  private static readonly KEY_DAYS = '90';
+  private static readonly ACTIONS = [
+    'browsers:create',
+    'browsers:use',
+    'browsers:write',
+    'browsers:delete',
+    'profiles:create',
+    'profiles:read',
+    'profiles:use',
+    'profiles:write',
+    'profiles:delete',
+    'vaults:create',
+    'vaults:read',
+    'vaults:use',
+    'vaults:write',
+    'vaults:delete',
+    'tasks:create',
+    'tasks:read',
+    'tasks:write',
+  ];
+
+  private readonly kernel: KernelCli;
+
+  public constructor(private readonly deps: SetupDeps) {
+    this.kernel = new KernelCli(deps.env);
+  }
+
+  public async run(argv: string[]): Promise<number> {
+    try {
+      const environment = this.parseEnvironment(argv);
+      await this.setup(environment);
+      return 0;
+    } catch (error) {
+      if (error instanceof SetupFailure) {
+        this.deps.print(error.message);
+        return 1;
+      }
+      throw error;
+    }
+  }
+
+  private parseEnvironment(argv: string[]): (typeof SetupKernel.ENVIRONMENTS)[number] {
+    const [first] = argv;
+    const found = SetupKernel.ENVIRONMENTS.find((name) => name === first);
+    if (argv.length !== 1 || found === undefined) {
+      throw new SetupFailure('사용법: npm run setup:kernel -- <staging|production>');
+    }
+    return found;
+  }
+
+  private async setup(environment: (typeof SetupKernel.ENVIRONMENTS)[number]): Promise<void> {
+    const projectId = await this.findOrCreateProject(environment);
+    const keyName = `browser-agent-${environment}`;
+    const path = join(this.deps.cwd, `.env.${environment}`);
+    const existing = await this.readSettings(path);
+    const holdsKey = this.valueOf(existing, 'KERNEL_API_KEY') !== undefined;
+    const keyId = await this.findKeyId(keyName, projectId);
+
+    if (keyId !== undefined && holdsKey) {
+      this.deps.print(`이미 준비되어 있습니다: 키 ${keyName} 과 설정 파일 .env.${environment}`);
+      return;
+    }
+    if (keyId !== undefined) {
+      throw new SetupFailure(
+        [
+          `Kernel에 키 ${keyName} 이 이미 있지만 .env.${environment} 에는 키가 없습니다. 키 값은 만들 때 한 번만 보이므로 다시 읽을 수 없습니다.`,
+          `새 키로 바꾸려면 다음을 실행하고, 출력된 key 값을 .env.${environment} 의 KERNEL_API_KEY 에 넣으세요.`,
+          `kernel api-keys rotate ${keyId} -o json`,
+        ].join('\n'),
+      );
+    }
+
+    const secret = await this.createKey(keyName, projectId);
+    await this.writeSettings(path, existing, {
+      APP_ENV: environment,
+      KERNEL_API_KEY: secret,
+      KERNEL_PROJECT_ID: projectId,
+    });
+    this.deps.print(
+      `키 ${keyName} 을 만들고 .env.${environment} 에 저장했습니다. (프로젝트 ${projectId}, 유효기간 ${SetupKernel.KEY_DAYS}일)`,
+    );
+  }
+
+  private async findOrCreateProject(environment: (typeof SetupKernel.ENVIRONMENTS)[number]): Promise<string> {
+    const projects = await this.listProjects();
+    const named = projects.find((project) => project.name === environment);
+    if (named !== undefined) {
+      return named.id;
+    }
+    const [only] = projects;
+    if (environment === 'staging' && projects.length === 1 && only !== undefined) {
+      return only.id;
+    }
+
+    try {
+      await this.kernel.run(['projects', 'create', environment]);
+    } catch (error) {
+      throw new SetupFailure(this.refusedProject(environment, error));
+    }
+    const created = (await this.listProjects()).find((project) => project.name === environment);
+    if (created === undefined) {
+      throw new SetupFailure(`프로젝트 ${environment} 을 만들었지만 목록에서 찾지 못했습니다.`);
+    }
+    return created.id;
+  }
+
+  private refusedProject(environment: string, error: unknown): string {
+    const detail = error instanceof KernelCliError ? error.detail : '';
+    return [
+      `Kernel이 프로젝트 ${environment} 만들기를 거절했습니다. 현재 요금제(Free)는 프로젝트를 하나만 허용합니다. 프로젝트를 여러 개 쓰려면 Start-Up 요금제로 올려야 합니다.`,
+      `업그레이드한 뒤 같은 명령을 다시 실행하세요. Kernel 응답: ${detail}`,
+    ].join('\n');
+  }
+
+  private async listProjects(): Promise<{ id: string; name: string }[]> {
+    try {
+      const out = await this.kernel.run(['projects', 'list', '-o', 'json']);
+      return projectsSchema.parse(JSON.parse(out)).projects;
+    } catch (error) {
+      if (error instanceof KernelCliError && error.missing) {
+        throw new SetupFailure('kernel 명령을 찾을 수 없습니다. Kernel CLI를 설치한 뒤 다시 실행하세요.');
+      }
+      if (error instanceof KernelCliError) {
+        throw new SetupFailure(
+          `Kernel에 로그인되어 있지 않은 것 같습니다. 'kernel login' 을 실행한 뒤 다시 시도하세요. (${error.detail})`,
+        );
+      }
+      throw new SetupFailure('Kernel 프로젝트 목록 응답을 읽을 수 없습니다.');
+    }
+  }
+
+  private async findKeyId(name: string, projectId: string): Promise<string | undefined> {
+    const out = await this.kernel.run(['api-keys', 'list', '--name', name, '--project-id', projectId, '-o', 'json']);
+    return keysSchema.parse(JSON.parse(out)).find((key) => key.name === name)?.id;
+  }
+
+  private async createKey(name: string, projectId: string): Promise<string> {
+    const policy = JSON.stringify({
+      statements: SetupKernel.ACTIONS.map((action) => ({ action, resource: `projects/${projectId}/*` })),
+    });
+    const out = await this.kernel.run([
+      'api-keys',
+      'create',
+      '--name',
+      name,
+      '--project-id',
+      projectId,
+      '--days-to-expire',
+      SetupKernel.KEY_DAYS,
+      '--policy',
+      policy,
+      '-o',
+      'json',
+    ]);
+    return createdKeySchema.parse(JSON.parse(out)).key;
+  }
+
+  private async readSettings(path: string): Promise<string[] | undefined> {
+    try {
+      return (await readFile(path, 'utf8')).split('\n');
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 'ENOENT') {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  private valueOf(lines: string[] | undefined, name: string): string | undefined {
+    const line = lines?.find((entry) => entry.startsWith(`${name}=`));
+    const value = line?.slice(name.length + 1).trim();
+    return value ? value : undefined;
+  }
+
+  private async writeSettings(
+    path: string,
+    existing: string[] | undefined,
+    values: Record<string, string>,
+  ): Promise<void> {
+    const lines = (existing ?? []).filter((line, index, all) => !(line === '' && index === all.length - 1));
+    const all = { ...values };
+    if (this.valueOf(existing, 'DATABASE_URL') === undefined) {
+      all.DATABASE_URL = SetupKernel.LOCAL_DATABASE_URL;
+    }
+    for (const [name, value] of Object.entries(all)) {
+      const at = lines.findIndex((line) => line.startsWith(`${name}=`));
+      if (at >= 0) {
+        lines[at] = `${name}=${value}`;
+      } else {
+        lines.push(`${name}=${value}`);
+      }
+    }
+    if (existing !== undefined) {
+      await chmod(path, 0o600);
+    }
+    await writeFile(path, `${lines.join('\n')}\n`, { mode: 0o600 });
+    await chmod(path, 0o600);
+  }
+}
+
+export function runSetup(argv: string[], deps: SetupDeps): Promise<number> {
+  return new SetupKernel(deps).run(argv);
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await runSetup(process.argv.slice(2), {
+    cwd: process.cwd(),
+    env: process.env,
+    print: (line) => console.log(line),
+  });
+}
