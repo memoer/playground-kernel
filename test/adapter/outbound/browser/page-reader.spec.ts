@@ -51,6 +51,14 @@ class Fixtures {
             </script>`,
           ),
         };
+      case '/placeholder-secret':
+        return {
+          status: 200,
+          html: Fixtures.page(
+            'ph',
+            `<input type="text" id="p" placeholder="비밀번호 입력">${Fixtures.fillScript('#p')}`,
+          ),
+        };
       case '/none':
         return {
           status: 200,
@@ -356,6 +364,73 @@ describe('PageReader', () => {
     await page.goto(`${origin}/captcha-gone`);
 
     expect((await reader.read(1)).status).toBe('ok');
+  });
+
+  describe('fingerprint', () => {
+    it('[when]:only the last part of a long page changes, [then]:the fingerprint differs', async () => {
+      await page.goto(`${origin}/long`);
+      const before = await reader.fingerprint();
+
+      await page.evaluate(() => {
+        document.querySelector('p:last-of-type')!.textContent = 'tail changed';
+      });
+
+      expect(await reader.fingerprint()).not.toBe(before);
+    });
+
+    it('[when]:nothing changes, [then]:the fingerprint is the same', async () => {
+      await page.goto(`${origin}/none`);
+
+      expect(await reader.fingerprint()).toBe(await reader.fingerprint());
+    });
+
+    it('[when]:a tab opens, [then]:the fingerprint differs', async () => {
+      await page.goto(`${origin}/none`);
+      const before = await reader.fingerprint();
+
+      await page.context().newPage();
+
+      expect(await reader.fingerprint()).not.toBe(before);
+    });
+
+    it('[when]:a fingerprint is taken, [then]:it holds no text of the page', async () => {
+      await page.goto(`${origin}/none`);
+
+      expect(await reader.fingerprint()).not.toContain('hello');
+    });
+
+    it('[when]:the page shows a captcha, [then]:it returns without the captcha wait', async () => {
+      await page.goto(`${origin}/captcha`);
+      const started = Date.now();
+
+      await reader.fingerprint();
+
+      expect(Date.now() - started).toBeLessThan(600);
+    });
+
+    it('[when]:the gate is locked, [then]:it refuses like a read', async () => {
+      await page.goto(`${origin}/none`);
+      reader.lock();
+
+      await expect(reader.fingerprint()).rejects.toBeInstanceOf(SecretOnPageError);
+    });
+
+    it('[when]:a password is filled, [then]:the field is emptied first', async () => {
+      await page.goto(`${origin}/filled`);
+
+      await reader.fingerprint();
+
+      expect(await page.inputValue('#p')).toBe('');
+    });
+  });
+
+  it('[when]:a text field is named only by a password placeholder, [then]:it is emptied', async () => {
+    await page.goto(`${origin}/placeholder-secret`);
+
+    const view = await reader.read(1);
+
+    expect(view.text).not.toContain(SECRET);
+    expect(await page.inputValue('#p')).toBe('');
   });
 });
 

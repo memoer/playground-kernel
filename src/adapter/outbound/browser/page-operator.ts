@@ -1,0 +1,397 @@
+import { setTimeout } from 'node:timers/promises';
+import type {
+  ActionResult,
+  BrowserPage,
+  ElementFacts,
+  PageDialog,
+  PageView,
+  ScreenPoint,
+} from '@/application/port/outbound/browser-page.port.js';
+import type { BrowserSession, CodeResult } from './browser-driver.js';
+import { GuardedFields } from './guarded-fields.js';
+import { PageReadError, PageReader, SecretOnPageError } from './page-reader.js';
+import { PageStatusClassifier } from './page-status.js';
+
+type AcceptDialog = PageDialog | 'any' | undefined;
+
+interface Navigation {
+  failed: boolean;
+  responseStatus: number;
+  proxyErrorHeader: boolean;
+}
+
+interface Attempt {
+  dialogs: PageDialog[];
+  error: string | null;
+  stage: 'check' | 'act';
+}
+
+interface PageState {
+  tabs: number;
+  fingerprint: string;
+}
+
+export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
+  private static readonly ACTION_TIMEOUT_MS = 5_000;
+  private static readonly CHANGE_WAIT_MS = 3_000;
+  private static readonly CHANGE_POLL_MS = 300;
+
+  private static readonly FACTS_OF_ELEMENT = String.raw`(el) => {
+    const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
+    const tag = el.tagName.toLowerCase();
+    const type = tag === 'input' || tag === 'button' ? String(el.type || '').toLowerCase() : null;
+    const hidden = (node) => {
+      const style = getComputedStyle(node);
+      return style.display === 'none' || style.visibility === 'hidden' || node.getAttribute('aria-hidden') === 'true';
+    };
+    const textOf = (node, depth) => {
+      if (node.nodeType === 3) {
+        return node.textContent;
+      }
+      if (node.nodeType !== 1 || depth > 12 || hidden(node)) {
+        return '';
+      }
+      if (node.tagName === 'IMG') {
+        return node.getAttribute('alt') || '';
+      }
+      let text = '';
+      for (const child of node.childNodes) {
+        const inline = child.nodeType !== 1 || getComputedStyle(child).display.startsWith('inline');
+        text += textOf(child, depth + 1) + (inline ? '' : ' ');
+      }
+      return text;
+    };
+    const named = (ids) =>
+      ids.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((node) => textOf(node, 0)).join(' ');
+
+    let name = clean(named(el.getAttribute('aria-labelledby') || ''));
+    name = name || clean(el.getAttribute('aria-label'));
+    if (!name && el.labels && el.labels.length > 0) {
+      name = clean(Array.from(el.labels).map((label) => textOf(label, 0)).join(' '));
+    }
+    if (!name && tag === 'input' && type === 'image') {
+      name = clean(el.getAttribute('alt'));
+    }
+    if (!name && tag === 'input' && ['submit', 'button', 'reset'].includes(type)) {
+      name = clean(el.getAttribute('value'));
+    }
+    if (!name && !['input', 'select', 'textarea'].includes(tag)) {
+      name = clean(textOf(el, 0));
+    }
+    name = name || clean(el.getAttribute('title'));
+    if (!name && (tag === 'input' || tag === 'textarea')) {
+      name = clean(el.getAttribute('placeholder'));
+    }
+    name = name.slice(0, 200);
+
+    const implicitRoles = { a: el.hasAttribute('href') ? 'link' : null, button: 'button', select: el.multiple || el.size > 1 ? 'listbox' : 'combobox', textarea: 'textbox' };
+    const inputRoles = { button: 'button', submit: 'button', reset: 'button', image: 'button', checkbox: 'checkbox', radio: 'radio', search: 'searchbox', range: 'slider', number: 'spinbutton' };
+    const textTypes = ['text', 'email', 'tel', 'url'];
+    let role = clean(el.getAttribute('role')).split(' ')[0].toLowerCase() || null;
+    if (!role && tag === 'input') {
+      role = inputRoles[type] || (textTypes.includes(type) ? 'textbox' : null);
+    }
+    role = role || implicitRoles[tag] || null;
+
+    const form = el.closest('form');
+    const submitter = tag === 'button' || (tag === 'input' && ['submit', 'image'].includes(type));
+    let formMethod = null;
+    let formAction = null;
+    if (form) {
+      const own = submitter ? clean(el.getAttribute('formmethod')).toLowerCase() : '';
+      const raw = own || clean(form.getAttribute('method')).toLowerCase();
+      formMethod = raw === 'post' ? 'post' : raw === 'dialog' ? null : 'get';
+      const ownAction = submitter ? el.getAttribute('formaction') : null;
+      try {
+        formAction = new URL(ownAction || form.getAttribute('action') || '', document.baseURI).href;
+      } catch {
+        formAction = null;
+      }
+    }
+
+    let href = null;
+    if (tag === 'a' && el.hasAttribute('href')) {
+      try {
+        href = new URL(el.getAttribute('href'), document.baseURI).href;
+      } catch {
+        href = el.getAttribute('href');
+      }
+    }
+
+    const fieldName = clean(el.getAttribute('name')).toLowerCase();
+    const isSearch =
+      type === 'search' ||
+      role === 'searchbox' ||
+      el.getAttribute('enterkeyhint') === 'search' ||
+      Boolean(el.closest('[role="search"], search')) ||
+      (tag === 'input' && ['q', 'query', 'search', 'keyword', 'kw'].includes(fieldName));
+
+    const isGuarded = (${GuardedFields.IS_GUARDED})(el);
+
+    return { name, tag, role, inputType: type, href, formMethod, formAction, isSearch, isGuarded };
+  }`;
+
+  private static readonly DIALOG_HANDLER = `
+    const dialogs = [];
+    const handler = async (dialog) => {
+      const seen = { type: dialog.type(), message: dialog.message() };
+      dialogs.push(seen);
+      const automatic = seen.type === 'alert' || seen.type === 'beforeunload';
+      const approved = accept === 'any' || (accept !== null && accept.type === seen.type && accept.message === seen.message);
+      await (automatic || approved ? dialog.accept() : dialog.dismiss());
+    };
+    page.on('dialog', handler);
+  `;
+
+  public constructor(
+    private readonly session: BrowserSession,
+    private readonly reader: PageReader,
+    private readonly options: { navigationTimeoutMs?: number } = {},
+  ) {}
+
+  public async open(url: string): Promise<PageView> {
+    const navigation = await this.navigate(url);
+    if (navigation.failed) {
+      return { status: 'unreachable', url, title: '', text: '', part: 1, parts: 1, links: [] };
+    }
+    const view = await this.reader.read(1);
+    if (view.status === 'secret_on_page') {
+      return view;
+    }
+    const status = PageStatusClassifier.classify({
+      responseStatus: navigation.responseStatus,
+      title: view.title,
+      proxyErrorHeader: navigation.proxyErrorHeader,
+      navigationFailed: view.status === 'unreachable',
+      captchaShown: view.status === 'captcha',
+    });
+    return { ...view, status: status.status, symptom: status.symptom };
+  }
+
+  public async currentUrl(): Promise<string> {
+    return this.evaluate<string>('return page.url();');
+  }
+
+  public async inspect(ref: string): Promise<ElementFacts | null> {
+    return this.evaluate<ElementFacts | null>(`
+      const locator = ${PageOperator.locator(ref)};
+      if ((await locator.count()) === 0) {
+        return null;
+      }
+      const facts = await locator.first().evaluate(${PageOperator.FACTS_OF_ELEMENT}, undefined, { timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+      return { ...facts, pageUrl: page.url() };
+    `);
+  }
+
+  public async click(ref: string, acceptDialog?: PageDialog | 'any'): Promise<ActionResult> {
+    const before = await this.stateOf();
+    const trial = await this.session.execute(
+      `
+      const locator = ${PageOperator.locator(ref)};
+      if ((await locator.count()) === 0) {
+        return false;
+      }
+      await locator.first().click({ trial: true, timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+      return true;
+    `,
+      { repeatable: true },
+    );
+    if (!trial.ok || trial.value !== true) {
+      return this.notStarted();
+    }
+    const attempt = await this.attempt(
+      `
+      let stage = 'act';
+      try {
+        await ${PageOperator.locator(ref)}.first().click({ timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+        return { dialogs, error: null, stage };
+      } catch (error) {
+        return { dialogs, error: String(error && error.message).slice(0, 200), stage };
+      } finally {
+        page.off('dialog', handler);
+      }
+    `,
+      acceptDialog,
+    );
+    return this.finish(before, attempt);
+  }
+
+  public async type(
+    ref: string,
+    text: string,
+    pressEnter: boolean,
+    acceptDialog?: PageDialog | 'any',
+  ): Promise<ActionResult> {
+    const facts = await this.inspect(ref);
+    if (facts === null || facts.isGuarded) {
+      return this.notStarted();
+    }
+    const before = await this.stateOf();
+    const attempt = await this.attempt(
+      `
+      let stage = 'check';
+      const field = ${PageOperator.locator(ref)}.first();
+      try {
+        await field.fill(${JSON.stringify(text)}, { timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+        stage = 'act';
+        if (${pressEnter}) {
+          await field.press('Enter', { timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+        }
+        return { dialogs, error: null, stage };
+      } catch (error) {
+        return { dialogs, error: String(error && error.message).slice(0, 200), stage };
+      } finally {
+        page.off('dialog', handler);
+      }
+    `,
+      acceptDialog,
+    );
+    return this.finish(before, attempt);
+  }
+
+  public async clickAt(x: number, y: number, text: string | null): Promise<ActionResult> {
+    return this.useMouse(async () => {
+      const clicked = await this.session.clickMouse(x, y);
+      if (!clicked.ok || text === null) {
+        return clicked;
+      }
+      return this.session.typeText(text);
+    });
+  }
+
+  public async drag(from: ScreenPoint, to: ScreenPoint): Promise<ActionResult> {
+    return this.useMouse(() => this.session.dragMouse(from, to));
+  }
+
+  public async scroll(x: number, y: number, steps: number): Promise<string> {
+    const scrolled = await this.session.scrollMouse(x, y, steps);
+    if (!scrolled.ok) {
+      throw new PageReadError(scrolled.code);
+    }
+    return this.reader.look();
+  }
+
+  private static locator(ref: string): string {
+    return `page.locator(${JSON.stringify(`aria-ref=${ref}`)})`;
+  }
+
+  private async navigate(url: string): Promise<Navigation> {
+    const timeout = this.options.navigationTimeoutMs ?? 20_000;
+    const result = await this.session.execute(
+      `
+      try {
+        const response = await page.goto(${JSON.stringify(url)}, { waitUntil: 'domcontentloaded', timeout: ${timeout} });
+        const header = response ? await response.headerValue('x-kernel-proxy-error') : null;
+        return { failed: false, responseStatus: response ? response.status() : 0, proxyErrorHeader: header !== null };
+      } catch {
+        return { failed: true, responseStatus: 0, proxyErrorHeader: false };
+      }
+    `,
+      { repeatable: true },
+    );
+    if (result.ok) {
+      return result.value as Navigation;
+    }
+    if (result.code === 'page_timeout') {
+      return { failed: true, responseStatus: 0, proxyErrorHeader: false };
+    }
+    throw new PageReadError(result.code);
+  }
+
+  private async evaluate<T>(code: string): Promise<T> {
+    const result = await this.session.execute(code, { repeatable: true });
+    if (!result.ok) {
+      throw new PageReadError(result.code);
+    }
+    return result.value as T;
+  }
+
+  private attempt(body: string, acceptDialog: AcceptDialog): Promise<CodeResult> {
+    return this.session.execute(`
+      const accept = ${JSON.stringify(acceptDialog ?? null)};
+      ${PageOperator.DIALOG_HANDLER}
+      ${body}
+    `);
+  }
+
+  private async useMouse(action: () => Promise<CodeResult>): Promise<ActionResult> {
+    const before = await this.stateOf();
+    const result = await action();
+    return this.report(before, result.ok ? 'done' : 'unknown', undefined);
+  }
+
+  private async finish(before: PageState, result: CodeResult): Promise<ActionResult> {
+    if (!result.ok) {
+      return this.report(before, 'unknown', undefined);
+    }
+    const attempt = result.value as Attempt;
+    const dialog =
+      attempt.dialogs.find((seen) => seen.type === 'confirm' || seen.type === 'prompt') ?? attempt.dialogs[0];
+    if (attempt.error === null) {
+      return this.report(before, 'done', dialog);
+    }
+    const outcome = attempt.stage === 'check' ? 'not_started' : 'unknown';
+    return this.report(before, outcome, dialog);
+  }
+
+  private async report(
+    before: PageState,
+    outcome: ActionResult['outcome'],
+    dialog: PageDialog | undefined,
+  ): Promise<ActionResult> {
+    const view = await this.waitForChange(before);
+    const shown = dialog ? { dialog } : {};
+    if (view) {
+      return { outcome, changed: true, view, ...shown };
+    }
+    return { outcome, changed: false, ...shown, ...(await this.screenshot()) };
+  }
+
+  private async notStarted(): Promise<ActionResult> {
+    return { outcome: 'not_started', changed: false, ...(await this.screenshot()) };
+  }
+
+  private async screenshot(): Promise<{ screenshot?: string }> {
+    try {
+      return { screenshot: await this.reader.look() };
+    } catch (error) {
+      if (error instanceof SecretOnPageError || error instanceof PageReadError) {
+        return {};
+      }
+      throw error;
+    }
+  }
+
+  private async stateOf(): Promise<PageState> {
+    const tabs = await this.evaluate<number>('return context.pages().length;');
+    return { tabs, fingerprint: await this.reader.fingerprint() };
+  }
+
+  private async waitForChange(before: PageState): Promise<PageView | null> {
+    const deadline = Date.now() + PageOperator.CHANGE_WAIT_MS;
+    try {
+      while (Date.now() < deadline) {
+        await setTimeout(PageOperator.CHANGE_POLL_MS);
+        await this.activateNewTab(before.tabs);
+        if ((await this.stateOf()).fingerprint !== before.fingerprint) {
+          return await this.reader.read(1);
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof PageReadError)) {
+        throw error;
+      }
+    }
+    return null;
+  }
+
+  private async activateNewTab(knownTabs: number): Promise<void> {
+    await this.evaluate(`
+      const tabs = context.pages();
+      if (tabs.length > ${knownTabs}) {
+        await tabs[tabs.length - 1].bringToFront();
+      }
+      return tabs.length;
+    `);
+  }
+}

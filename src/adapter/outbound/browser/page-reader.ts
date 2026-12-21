@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import type { PageView } from '@/application/port/outbound/browser-page.port.js';
 import type { BrowserSession, CodeResult, SecretGate } from './browser-driver.js';
+import { GuardedFields } from './guarded-fields.js';
 import { PageStatusClassifier } from './page-status.js';
 
 export class SecretOnPageError extends Error {
@@ -32,7 +34,6 @@ export class PageReader implements SecretGate {
   private static readonly MAX_LINKS = 500;
 
   private static readonly EMPTY_GUARDED_FIELDS = `() => {
-    const nameRule = /passw|pwd|^pw$/i;
     const fieldsIn = (root, found) => {
       for (const field of root.querySelectorAll('input, textarea')) {
         found.push(field);
@@ -44,15 +45,7 @@ export class PageReader implements SecretGate {
       }
       return found;
     };
-    const labelOf = (field) =>
-      Array.from(field.labels || []).map((label) => label.textContent).join(' ') + ' ' + (field.getAttribute('aria-label') || '');
-    const isGuarded = (field) =>
-      field.type === 'password' ||
-      field.hasAttribute('data-agent-secret') ||
-      (field.getAttribute('autocomplete') || '').split(/\\s+/).some((token) => token === 'current-password' || token === 'new-password') ||
-      nameRule.test(String(field.getAttribute('name') || '')) ||
-      nameRule.test(String(field.id || '')) ||
-      labelOf(field).includes('비밀번호');
+    const isGuarded = ${GuardedFields.IS_GUARDED};
     const guarded = fieldsIn(document, []).filter(isGuarded);
     for (const field of guarded) {
       const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -139,6 +132,17 @@ export class PageReader implements SecretGate {
     };
   }
 
+  public async fingerprint(): Promise<string> {
+    this.refuseWhileLocked();
+    const state = await this.run<{ unverified: boolean; tabs: number; url: string; text: string }>(
+      this.fingerprintCode(),
+    );
+    const digest = state.unverified
+      ? 'unverified'
+      : createHash('sha256').update(state.text.replaceAll(' [active]', '')).digest('hex');
+    return JSON.stringify([state.tabs, state.url, digest]);
+  }
+
   public async look(): Promise<string> {
     this.refuseWhileLocked();
     const shot = await this.run<{ unverified: boolean; png: string }>(this.lookCode());
@@ -200,6 +204,18 @@ export class PageReader implements SecretGate {
       }
       const png = (await page.screenshot({ type: 'png' })).toString('base64');
       return { unverified: false, png };
+    `;
+  }
+
+  private fingerprintCode(): string {
+    return `
+      ${this.emptyAllFramesCode()}
+      const tabs = context.pages().length;
+      if (remaining > 0) {
+        return { unverified: true, tabs, url: '', text: '' };
+      }
+      const text = await page.ariaSnapshot({ mode: 'ai' });
+      return { unverified: false, tabs, url: page.url(), text };
     `;
   }
 
