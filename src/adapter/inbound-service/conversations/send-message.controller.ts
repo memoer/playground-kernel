@@ -1,9 +1,8 @@
-import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { SEND_MESSAGE, type SendMessage } from '@/application/port/inbound/send-message.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { AccessKeyGuard } from '../shared/access-key.guard.js';
 import { ApiException } from '../shared/api-exception.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
@@ -14,7 +13,6 @@ const bodySchema = z.object({
 });
 
 @Controller('conversations/:id/messages')
-@UseGuards(AccessKeyGuard)
 export class SendMessageController {
   public constructor(@Inject(SEND_MESSAGE) private readonly sendMessage: SendMessage) {}
 

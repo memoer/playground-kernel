@@ -1,12 +1,10 @@
-import { Controller, Get, Header, Inject, NotFoundException, Param, StreamableFile, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Inject, NotFoundException, Param, StreamableFile } from '@nestjs/common';
 import { GET_IMAGE, type GetImage } from '@/application/port/inbound/get-image.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { AccessKeyGuard } from '../shared/access-key.guard.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id/images/:imageId')
-@UseGuards(AccessKeyGuard)
 export class GetImageController {
   public constructor(@Inject(GET_IMAGE) private readonly getImage: GetImage) {}
 

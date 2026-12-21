@@ -1,12 +1,10 @@
-import { Controller, Delete, HttpCode, Inject, NotFoundException, Param, UseGuards } from '@nestjs/common';
+import { Controller, Delete, HttpCode, Inject, NotFoundException, Param } from '@nestjs/common';
 import { DELETE_CONVERSATION, type DeleteConversation } from '@/application/port/inbound/delete-conversation.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { AccessKeyGuard } from '../shared/access-key.guard.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id')
-@UseGuards(AccessKeyGuard)
 export class DeleteConversationController {
   public constructor(@Inject(DELETE_CONVERSATION) private readonly deleteConversation: DeleteConversation) {}
 

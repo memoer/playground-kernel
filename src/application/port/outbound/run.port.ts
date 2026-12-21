@@ -51,6 +51,11 @@ export interface RunObservation {
   occurredAt: Date;
 }
 
+export interface InterruptedRun {
+  id: string;
+  conversationId: string;
+}
+
 export interface RunPort {
   insert(run: NewRun): Promise<RunInsertion>;
   findActiveByUserId(userId: string): Promise<RunRecord | null>;
@@ -60,7 +65,7 @@ export interface RunPort {
   findUnreported(): Promise<RunRecord[]>;
   updateStatus(runId: string, status: 'running' | 'waiting_for_user'): Promise<boolean>;
   updateToEnded(runId: string, ended: EndedRun): Promise<boolean>;
-  updateUnfinishedToInterrupted(): Promise<number>;
+  updateUnfinishedToInterrupted(): Promise<InterruptedRun[]>;
   updateKernelTaskId(runId: string, taskId: string): Promise<void>;
   updateReportedAt(runId: string): Promise<void>;
 }

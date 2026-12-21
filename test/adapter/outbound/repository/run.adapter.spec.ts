@@ -166,9 +166,10 @@ describe('RunAdapter', () => {
     const c = await adapter.insert(message(done));
     await adapter.updateToEnded(c.run.id, ended);
 
-    const count = await adapter.updateUnfinishedToInterrupted();
+    const interrupted = await adapter.updateUnfinishedToInterrupted();
 
-    expect(count).toBeGreaterThanOrEqual(2);
+    expect(interrupted.map((run) => run.id)).toEqual(expect.arrayContaining([a.run.id, b.run.id]));
+    expect(interrupted.map((run) => run.id)).not.toContain(c.run.id);
     expect(await adapter.findById(a.run.id)).toMatchObject({ status: 'interrupted', failureCode: 'server_restarted' });
     expect((await adapter.findById(b.run.id))?.status).toBe('interrupted');
     expect((await adapter.findById(c.run.id))?.status).toBe('completed');

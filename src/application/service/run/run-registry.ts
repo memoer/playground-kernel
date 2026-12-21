@@ -92,8 +92,20 @@ export class RunRegistry {
     await Promise.all(entries.map((entry) => entry.done));
   }
 
-  public interruptLeftovers(): Promise<number> {
-    return this.runs.updateUnfinishedToInterrupted();
+  public async interruptLeftovers(): Promise<number> {
+    const answer = (await this.book.load()).say('failure.server_restarted');
+    const interrupted = await this.runs.updateUnfinishedToInterrupted();
+    for (const run of interrupted) {
+      await this.guarded(run.id, 'the run_ended event', 'error', () =>
+        this.log.append(run.conversationId, 'run_ended', {
+          runId: run.id,
+          status: 'interrupted',
+          answer,
+          failureCode: 'server_restarted',
+        }),
+      );
+    }
+    return interrupted.length;
   }
 
   private launch(record: RunRecord, permissionLevel: PermissionLevel): void {

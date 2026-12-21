@@ -1,6 +1,6 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
-import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { Kysely } from 'kysely';
 import request from 'supertest';
@@ -13,6 +13,7 @@ import { GetEventsController } from '@/adapter/inbound-service/conversations/get
 import { GetImageController } from '@/adapter/inbound-service/conversations/get-image.controller.js';
 import { GetQuestionLinkController } from '@/adapter/inbound-service/conversations/get-question-link.controller.js';
 import { SendMessageController } from '@/adapter/inbound-service/conversations/send-message.controller.js';
+import { AccessKeyGuard } from '@/adapter/inbound-service/shared/access-key.guard.js';
 import { HttpErrorFilter } from '@/adapter/inbound-service/shared/http-error.filter.js';
 import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
@@ -162,6 +163,7 @@ describe('conversation routes', () => {
         { provide: GET_QUESTION_LINK, useClass: GetQuestionLinkHandler },
         { provide: ANSWER_QUESTION, useClass: AnswerQuestionHandler },
         { provide: CANCEL_RUN, useClass: CancelRunHandler },
+        { provide: APP_GUARD, useClass: AccessKeyGuard },
         { provide: APP_FILTER, useClass: HttpErrorFilter },
         { provide: APP_PIPE, useClass: StandardSchemaValidationPipe },
       ],

@@ -1,8 +1,7 @@
-import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { ANSWER_QUESTION, type AnswerQuestion } from '@/application/port/inbound/answer-question.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { AccessKeyGuard } from '../shared/access-key.guard.js';
 import { ApiException } from '../shared/api-exception.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
@@ -10,7 +9,6 @@ import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 const bodySchema = z.object({ optionId: z.string().min(1), text: z.string().optional() });
 
 @Controller('conversations/:id/questions/:questionId/answer')
-@UseGuards(AccessKeyGuard)
 export class AnswerQuestionController {
   public constructor(@Inject(ANSWER_QUESTION) private readonly answerQuestion: AnswerQuestion) {}
 

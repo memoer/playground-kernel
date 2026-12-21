@@ -5,6 +5,7 @@ import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
 import type { Database, RunsTable } from '@/adapter/outbound/kysely/schema.js';
 import type {
   EndedRun,
+  InterruptedRun,
   NewRun,
   RunExchange,
   RunInsertion,
@@ -145,8 +146,8 @@ export class RunAdapter implements RunPort {
     return result.numUpdatedRows > 0n;
   }
 
-  public async updateUnfinishedToInterrupted(): Promise<number> {
-    const result = await this.db
+  public async updateUnfinishedToInterrupted(): Promise<InterruptedRun[]> {
+    const rows = await this.db
       .updateTable('runs')
       .set({
         status: 'interrupted',
@@ -155,8 +156,9 @@ export class RunAdapter implements RunPort {
         ended_at: sql<Date>`now()`,
       })
       .where('status', 'in', RunAdapter.ACTIVE)
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows);
+      .returning(['id', 'conversation_id'])
+      .execute();
+    return rows.map((row) => ({ id: row.id, conversationId: row.conversation_id }));
   }
 
   public async updateKernelTaskId(runId: string, taskId: string): Promise<void> {

@@ -1,9 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { USER_PORT, type UserPort } from '@/application/port/outbound/user.port.js';
 import { AccessKey } from '@/lib/access-key.js';
 import { ApiException } from './api-exception.js';
 import type { AuthenticatedRequest } from './current-user.decorator.js';
+import { IS_PUBLIC } from './public.decorator.js';
 
 @Injectable()
 export class AccessKeyGuard implements CanActivate {
@@ -12,9 +14,15 @@ export class AccessKeyGuard implements CanActivate {
   private readonly logger = new Logger(AccessKeyGuard.name);
   private readonly failures = new Map<string, number[]>();
 
-  public constructor(@Inject(USER_PORT) private readonly users: UserPort) {}
+  public constructor(
+    @Inject(USER_PORT) private readonly users: UserPort,
+    private readonly reflector: Reflector,
+  ) {}
 
   public async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (this.reflector.getAllAndOverride<boolean | undefined>(IS_PUBLIC, [context.getHandler(), context.getClass()])) {
+      return true;
+    }
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const address = request.socket.remoteAddress ?? 'unknown';
     if (this.recentFailures(address).length >= AccessKeyGuard.MAX_FAILURES) {

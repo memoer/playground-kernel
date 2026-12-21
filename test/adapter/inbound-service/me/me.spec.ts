@@ -1,11 +1,12 @@
 import { Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
-import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { Kysely } from 'kysely';
 import request from 'supertest';
 import { GetMeController } from '@/adapter/inbound-service/me/get-me.controller.js';
 import { UpdateMyPermissionController } from '@/adapter/inbound-service/me/update-my-permission.controller.js';
+import { AccessKeyGuard } from '@/adapter/inbound-service/shared/access-key.guard.js';
 import { HttpErrorFilter } from '@/adapter/inbound-service/shared/http-error.filter.js';
 import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
@@ -40,6 +41,7 @@ describe('me routes', () => {
         { provide: USER_PORT, useClass: UserAdapter },
         { provide: GET_ME, useClass: GetMeHandler },
         { provide: UPDATE_MY_PERMISSION, useClass: UpdateMyPermissionHandler },
+        { provide: APP_GUARD, useClass: AccessKeyGuard },
         { provide: APP_FILTER, useClass: HttpErrorFilter },
         { provide: APP_PIPE, useClass: StandardSchemaValidationPipe },
       ],

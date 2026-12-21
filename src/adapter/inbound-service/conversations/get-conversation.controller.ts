@@ -1,12 +1,10 @@
-import { Controller, Get, Inject, NotFoundException, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/common';
 import { GET_CONVERSATION, type GetConversation } from '@/application/port/inbound/get-conversation.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { AccessKeyGuard } from '../shared/access-key.guard.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id')
-@UseGuards(AccessKeyGuard)
 export class GetConversationController {
   public constructor(@Inject(GET_CONVERSATION) private readonly getConversation: GetConversation) {}
 
