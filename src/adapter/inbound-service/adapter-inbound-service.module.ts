@@ -68,6 +68,7 @@ export class AdapterInboundServiceModule implements NestModule {
       },
       referrerPolicy: { policy: 'strict-origin' },
       frameguard: { action: 'deny' },
+      crossOriginOpenerPolicy: false,
     });
     consumer.apply(securityHeaders).forRoutes('{*path}');
   }
