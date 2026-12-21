@@ -24,7 +24,16 @@ const PLACEHOLDERS = {
   'failure.internal_error': [],
   'failure.cancelled': [],
   'failure.last_step': ['step'],
-  'question.approve_action': ['host', 'element', 'action'],
+  'question.approve_action': ['host', 'action'],
+  'action.click': ['element'],
+  'action.type': ['element', 'text'],
+  'action.type_enter': ['element', 'text'],
+  'action.click_at': ['x', 'y'],
+  'action.click_at_type': ['x', 'y', 'text'],
+  'action.drag': [],
+  'action.open_url': ['url'],
+  'action.log_in': [],
+  'element.unnamed': [],
   'question.approve_dialog': ['host', 'message'],
   'question.confirm_site': ['name', 'host'],
   'question.confirm_login_host': ['site', 'host'],
@@ -48,6 +57,7 @@ const PLACEHOLDERS = {
   'option.discard': [],
   'option.done': [],
   'option.retry': [],
+  'option.text': [],
 } as const satisfies Record<`failure.${FailureCode | 'cancelled' | 'last_step'}`, readonly string[]> &
   Record<string, readonly string[]>;
 

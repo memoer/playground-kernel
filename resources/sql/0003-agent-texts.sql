@@ -84,7 +84,16 @@ INSERT INTO agent_texts (key, version, content) VALUES
   ('failure.internal_error', 1, $t$제 쪽에서 문제가 생겨서 일을 끝내지 못했어요. 잠시 뒤에 다시 요청해 주세요.$t$),
   ('failure.cancelled', 1, $t$일을 멈췄어요. 필요하면 언제든 다시 요청해 주세요.$t$),
   ('failure.last_step', 1, $t$마지막으로 하던 일은 "{step}"이었어요.$t$),
-  ('question.approve_action', 1, $t${host} 사이트에서 "{element}" 항목에 이 일을 하려고 해요: {action}. 진행해도 될까요?$t$),
+  ('question.approve_action', 1, $t${host}에서 {action} 진행해도 될까요?$t$),
+  ('action.click', 1, $t$'{element}' 버튼을 누르려고 해요.$t$),
+  ('action.type', 1, $t$'{element}' 칸에 '{text}'라고 입력하려고 해요.$t$),
+  ('action.type_enter', 1, $t$'{element}' 칸에 '{text}'라고 입력하고 Enter 를 누르려고 해요.$t$),
+  ('action.click_at', 1, $t$화면의 ({x}, {y}) 위치를 누르려고 해요.$t$),
+  ('action.click_at_type', 1, $t$화면의 ({x}, {y}) 위치를 누르고 '{text}'라고 입력하려고 해요.$t$),
+  ('action.drag', 1, $t$화면에서 한 곳을 다른 곳으로 끌어다 놓으려고 해요.$t$),
+  ('action.open_url', 1, $t$'{url}' 주소를 열려고 해요.$t$),
+  ('action.log_in', 1, $t$앞서 저장해 둔 로그인 정보로 로그인하려고 해요.$t$),
+  ('element.unnamed', 1, $t$이름 없는 요소$t$),
   ('question.approve_dialog', 1, $t${host} 사이트가 이런 창을 띄웠어요: "{message}" 계속 진행해도 될까요?$t$),
   ('question.confirm_site', 1, $t$제가 찾은 사이트는 {name}({host})예요. 이게 맞나요?$t$),
   ('question.confirm_login_host', 1, $t${site}의 로그인 페이지가 {host}에서 열렸어요. 이곳에 로그인해도 될까요?$t$),
@@ -107,7 +116,8 @@ INSERT INTO agent_texts (key, version, content) VALUES
   ('option.keep', 1, $t$저장하기$t$),
   ('option.discard', 1, $t$저장하지 않기$t$),
   ('option.done', 1, $t$끝났어요$t$),
-  ('option.retry', 1, $t$한 번 더 시도하기$t$);
+  ('option.retry', 1, $t$한 번 더 시도하기$t$),
+  ('option.text', 1, $t$직접 입력하기$t$);
 
 INSERT INTO agent_words (kind, word) VALUES
   ('change', '삭제'),

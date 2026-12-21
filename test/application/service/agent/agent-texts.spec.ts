@@ -14,6 +14,10 @@ const values: Record<string, string> = {
   name: 'N',
   site: 'T',
   method: 'D',
+  text: 'X',
+  x: '1',
+  y: '2',
+  url: 'U',
   request: 'R',
 };
 
@@ -55,6 +59,15 @@ describe('AgentTextBook', () => {
         'failure.cancelled',
         'failure.last_step',
         'question.approve_action',
+        'action.click',
+        'action.type',
+        'action.type_enter',
+        'action.click_at',
+        'action.click_at_type',
+        'action.drag',
+        'action.open_url',
+        'action.log_in',
+        'element.unnamed',
         'question.approve_dialog',
         'question.confirm_site',
         'question.confirm_login_host',
@@ -78,6 +91,7 @@ describe('AgentTextBook', () => {
         'option.discard',
         'option.done',
         'option.retry',
+        'option.text',
       ];
 
       const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
