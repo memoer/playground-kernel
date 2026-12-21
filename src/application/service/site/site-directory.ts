@@ -52,6 +52,20 @@ export class SavedSiteDirectory implements SiteDirectory {
     return this.confirmedSites.existsByUserIdAndHost(userId, approved);
   }
 
+  public async findNameByHost(userId: string, host: string): Promise<string | null> {
+    const hostOf = (url: string | null): string | null => (url === null ? null : loginHost(url));
+    const confirmed = await this.confirmedSites.findByUserIdAndHost(userId, host);
+    if (confirmed) {
+      return confirmed.name;
+    }
+    const table = await this.wellKnownSites.findAll();
+    const names = table
+      .filter((site) => hostOf(site.loginUrl) === host || hostOf(site.homeUrl) === host)
+      .map((site) => site.name)
+      .sort((a, b) => a.length - b.length || a.localeCompare(b));
+    return names[0] ?? null;
+  }
+
   public async remember(userId: string, site: { name: string; url: string }): Promise<void> {
     const host = loginHost(site.url.replace(/^http:/iu, 'https:'));
     if (host === null || !/^https?:/iu.test(site.url)) {

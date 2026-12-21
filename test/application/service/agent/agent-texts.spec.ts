@@ -77,6 +77,7 @@ describe('AgentTextBook', () => {
         'question.live_view_login',
         'question.live_view_request',
         'notice.login_remembered',
+        'notice.vault_full',
         'reminder.finish_now',
         'option.approve',
         'option.reject',

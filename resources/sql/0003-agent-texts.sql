@@ -103,6 +103,7 @@ INSERT INTO agent_texts (key, version, content) VALUES
   ('question.live_view_login', 1, $t${method} 로그인을 직접 해 주세요.$t$),
   ('question.live_view_request', 1, $t$직접 해 주셔야 하는 일이 있어요. {request} 화면을 열어서 해 주시고, 끝나면 "끝났어요"를 눌러 주세요.$t$),
   ('notice.login_remembered', 1, $t$로그인 상태를 기억해 둘게요. 언제든 지울 수 있어요.$t$),
+  ('notice.vault_full', 1, $t$로그인 정보를 저장할 자리가 가득 찼어요. 이번에는 화면에서 직접 로그인해 주세요.$t$),
   ('reminder.finish_now', 1, $t$지금까지 확인한 내용으로 finish 를 불러라$t$),
   ('option.approve', 1, $t$허락하기$t$),
   ('option.reject', 1, $t$거절하기$t$),

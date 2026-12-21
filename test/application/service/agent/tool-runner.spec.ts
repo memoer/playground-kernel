@@ -117,6 +117,7 @@ function setup(options: Setup = {}) {
   const sites = {
     find: vi.fn(async (..._args: unknown[]): Promise<SiteMatch[]> => []),
     isApproved: vi.fn(async (_userId: string, host: string) => approved.has(host)),
+    findNameByHost: vi.fn(async () => null),
     remember: vi.fn(async (_userId: string, site: { name: string; url: string }) => {
       approved.add(new URL(site.url).hostname);
     }),

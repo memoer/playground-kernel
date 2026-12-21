@@ -55,6 +55,7 @@ export interface SiteMatch {
 export interface SiteDirectory {
   find(userId: string, name: string, requestText: string, ownerWords: readonly string[]): Promise<SiteMatch[]>;
   isApproved(userId: string, host: string): Promise<boolean>;
+  findNameByHost(userId: string, host: string): Promise<string | null>;
   remember(userId: string, site: { name: string; url: string }): Promise<void>;
 }
 

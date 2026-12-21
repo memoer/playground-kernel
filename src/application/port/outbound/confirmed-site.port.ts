@@ -10,6 +10,7 @@ export interface ConfirmedSite {
 
 export interface ConfirmedSitePort {
   findByUserIdAndNameKey(userId: string, nameKey: string): Promise<ConfirmedSite[]>;
+  findByUserIdAndHost(userId: string, host: string): Promise<ConfirmedSite | null>;
   existsByUserIdAndHost(userId: string, host: string): Promise<boolean>;
   insert(site: ConfirmedSite): Promise<void>;
 }

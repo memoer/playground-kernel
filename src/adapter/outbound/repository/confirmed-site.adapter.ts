@@ -26,6 +26,16 @@ export class ConfirmedSiteAdapter implements ConfirmedSitePort {
     }));
   }
 
+  public async findByUserIdAndHost(userId: string, host: string): Promise<ConfirmedSite | null> {
+    const row = await this.db
+      .selectFrom('confirmed_sites')
+      .select(['user_id', 'host', 'name', 'name_key', 'url'])
+      .where('user_id', '=', userId)
+      .where('host', '=', host)
+      .executeTakeFirst();
+    return row ? { userId: row.user_id, host: row.host, name: row.name, nameKey: row.name_key, url: row.url } : null;
+  }
+
   public async existsByUserIdAndHost(userId: string, host: string): Promise<boolean> {
     const row = await this.db
       .selectFrom('confirmed_sites')

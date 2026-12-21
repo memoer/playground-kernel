@@ -43,6 +43,7 @@ const PLACEHOLDERS = {
   'question.live_view_login': ['method'],
   'question.live_view_request': ['request'],
   'notice.login_remembered': [],
+  'notice.vault_full': [],
   'reminder.finish_now': [],
   'option.approve': [],
   'option.reject': [],

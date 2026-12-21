@@ -105,6 +105,38 @@ describe('SavedSiteDirectory', () => {
     });
   });
 
+  describe('findNameByHost', () => {
+    it('[when]:the user confirmed a site with an unrelated name, [then]:that name comes back', async () => {
+      await directory.remember(alice, { name: '우리 가게', url: 'https://shop.example/' });
+
+      expect(await directory.findNameByHost(alice, 'shop.example')).toBe('우리 가게');
+    });
+
+    it('[when]:the host is the login host of a table site, [then]:the table name comes back', async () => {
+      expect(await directory.findNameByHost(alice, 'accounts.mall.example')).toBe('mall');
+    });
+
+    it('[when]:several table sites share the login host, [then]:the shortest name comes back', async () => {
+      expect(await directory.findNameByHost(alice, 'nid.naver.com')).toBe('네이버');
+    });
+
+    it('[when]:the host is unknown, [then]:null comes back', async () => {
+      expect(await directory.findNameByHost(alice, 'nowhere.example')).toBeNull();
+    });
+
+    it('[when]:another user confirmed the host, [then]:null comes back', async () => {
+      await directory.remember(bob, { name: '밥의 가게', url: 'https://bobs.example/' });
+
+      expect(await directory.findNameByHost(alice, 'bobs.example')).toBeNull();
+    });
+
+    it('[when]:a user confirmed a table host under another name, [then]:the confirmed name wins', async () => {
+      await directory.remember(alice, { name: '내 몰', url: 'https://mall.example/' });
+
+      expect(await directory.findNameByHost(alice, 'mall.example')).toBe('내 몰');
+    });
+  });
+
   describe('remember', () => {
     it('[when]:the same site is confirmed twice, [then]:it is stored once and nothing fails', async () => {
       await directory.remember(alice, { name: '내 가게', url: 'https://twice.example/a' });
