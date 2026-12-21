@@ -319,6 +319,22 @@ describe('ClaudeSessions', () => {
     expect(JSON.stringify(stub.received[0]!.json.messages[0]!.content)).toContain('b');
   });
 
+  it('[when]:the history starts with an assistant message, [then]:the request starts with the user', async () => {
+    stub.enqueue(Replies.message([{ type: 'text', text: 'ok' }], 'end_turn'));
+
+    await open().next(
+      start('now', [
+        { role: 'assistant', text: 'cut off from its question' },
+        { role: 'user', text: 'a' },
+        { role: 'assistant', text: 'b' },
+      ]),
+      NEVER,
+    );
+
+    const roles = stub.received[0]!.json.messages.map((message) => message.role);
+    expect(roles).toEqual(['user', 'assistant', 'user']);
+  });
+
   it('[when]:a tool result carries an image, [then]:it is sent as a base64 png block with the error flag', async () => {
     stub.enqueue(
       Replies.message([TOOL_USE], 'tool_use'),

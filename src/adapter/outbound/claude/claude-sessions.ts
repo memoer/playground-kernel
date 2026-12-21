@@ -55,7 +55,8 @@ class ClaudeSession implements ModelSession {
     }
     const merged: Message[] = [];
     for (const item of [...input.history, { role: 'user' as const, text: input.text }]) {
-      if (item.text.trim() === '') {
+      const answersNothing = merged.length === 0 && item.role === 'assistant';
+      if (item.text.trim() === '' || answersNothing) {
         continue;
       }
       const block = { type: 'text' as const, text: item.text };
