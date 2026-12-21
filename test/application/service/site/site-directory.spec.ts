@@ -1,19 +1,9 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { ConfirmedSiteAdapter } from '@/adapter/outbound/repository/confirmed-site.adapter.js';
+import { WellKnownSiteAdapter } from '@/adapter/outbound/repository/well-known-site.adapter.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { SavedSiteDirectory } from '@/application/service/site/site-directory.js';
-import { SiteTable, type SiteEntry } from '@/application/service/site/site-table.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
-
-const entry = (over: Partial<SiteEntry> & { name: string }): SiteEntry => ({
-  aliases: [],
-  category: 'shopping',
-  homeUrl: `https://www.${over.name}.example/`,
-  loginUrl: null,
-  passwordLogin: 'unknown',
-  notes: '',
-  ...over,
-});
 
 describe('SavedSiteDirectory', () => {
   let db: Kysely<Database>;
@@ -24,14 +14,12 @@ describe('SavedSiteDirectory', () => {
 
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
-    const table = new SiteTable(
-      [
-        entry({ name: 'mall', homeUrl: 'https://www.mall.example/', loginUrl: 'https://Accounts.Mall.example/in' }),
-        entry({ name: 'shared', aliases: ['공유'] }),
-      ],
-      [],
-    );
-    directory = new SavedSiteDirectory(new ConfirmedSiteAdapter(db), table);
+    await sql`
+      INSERT INTO well_known_sites (name, category, home_url, login_url) VALUES
+        ('mall', 'shopping', 'https://www.mall.example/', 'https://Accounts.Mall.example/in'),
+        ('shared', 'shopping', 'https://www.shared.example/', NULL)`.execute(db);
+    await sql`UPDATE well_known_sites SET aliases = ARRAY['공유'] WHERE name = 'shared'`.execute(db);
+    directory = new SavedSiteDirectory(new ConfirmedSiteAdapter(db), new WellKnownSiteAdapter(db));
   }, 90_000);
 
   afterAll(async () => {
@@ -89,6 +77,27 @@ describe('SavedSiteDirectory', () => {
       await directory.remember(alice, { name: '내 가게', url: 'https://only-alice.example/' });
       expect(await directory.isApproved(bob, 'only-alice.example')).toBe(false);
     });
+
+    it('[when]:the login address of a row is changed, [then]:the old host is refused and the new one approved at once', async () => {
+      await sql`INSERT INTO well_known_sites (name, category, home_url, login_url)
+        VALUES ('mover', 'other', 'https://mover.example/', 'https://old-login.mover.example/in')`.execute(db);
+      expect(await directory.isApproved(alice, 'old-login.mover.example')).toBe(true);
+
+      await sql`UPDATE well_known_sites SET login_url = 'https://new-login.mover.example/in' WHERE name = 'mover'`.execute(
+        db,
+      );
+
+      expect(await directory.isApproved(alice, 'old-login.mover.example')).toBe(false);
+      expect(await directory.isApproved(alice, 'new-login.mover.example')).toBe(true);
+    });
+
+    it('[when]:a row has an address that cannot be parsed, [then]:other hosts are still approved', async () => {
+      await sql`INSERT INTO well_known_sites (name, category, home_url) VALUES ('broken', 'other', 'https://[')`.execute(
+        db,
+      );
+
+      expect(await directory.isApproved(alice, 'mall.example')).toBe(true);
+    });
   });
 
   describe('remember', () => {
@@ -100,11 +109,38 @@ describe('SavedSiteDirectory', () => {
       expect(rows[0]).toMatchObject({ host: 'twice.example', name: '내 가게', name_key: '내가게' });
     });
 
-    it('[when]:the URL has no login host, [then]:nothing is stored', async () => {
-      await directory.remember(alice, { name: '옛 사이트', url: 'http://plain.example/' });
-      const rows = await db.selectFrom('confirmed_sites').selectAll().where('user_id', '=', alice).execute();
-      expect(rows).toEqual([]);
+    it('[when]:an http site is confirmed, [then]:it is found by name next time so the user is not asked twice', async () => {
+      await directory.remember(alice, { name: '옛 사이트', url: 'http://plain.example/home' });
+
+      const matches = await directory.find(alice, '옛사이트', '');
+
+      expect(matches).toEqual([
+        {
+          name: '옛 사이트',
+          url: 'http://plain.example/home',
+          loginUrl: null,
+          category: 'other',
+          notes: '',
+          confirmed: true,
+        },
+      ]);
     });
+
+    it('[when]:an http site is confirmed twice, [then]:it is stored once', async () => {
+      await directory.remember(alice, { name: '옛 사이트', url: 'http://dup-plain.example/a' });
+      await directory.remember(alice, { name: '옛 사이트', url: 'http://dup-plain.example/b' });
+      const rows = await db.selectFrom('confirmed_sites').selectAll().where('user_id', '=', alice).execute();
+      expect(rows).toHaveLength(1);
+    });
+
+    it.each(['ftp://files.example/', 'not a url', 'http://203.0.113.7/', 'http://host.example:8080/'])(
+      '[when]:the url is "%s", [then]:nothing is stored',
+      async (url) => {
+        await directory.remember(alice, { name: '이상한 곳', url });
+        const rows = await db.selectFrom('confirmed_sites').selectAll().where('user_id', '=', alice).execute();
+        expect(rows).toEqual([]);
+      },
+    );
   });
 
   describe('find', () => {
@@ -135,6 +171,41 @@ describe('SavedSiteDirectory', () => {
       await directory.remember(alice, { name: '알리스만', url: 'https://alice-only.example/' });
       expect(await directory.find(bob, '알리스만', '')).toEqual([]);
       expect(await directory.find(alice, ' 알리스 만 ', '')).toHaveLength(1);
+    });
+
+    it('[when]:쿠팡이츠 is asked without an owner word, [then]:only the customer site comes back', async () => {
+      const matches = await directory.find(alice, '쿠팡이츠', '쿠팡이츠 주문 내역 보여줘');
+      expect(matches.map((m) => m.name)).toEqual(['쿠팡이츠']);
+    });
+
+    it('[when]:쿠팡이츠 is asked with 매출, [then]:only the owner site comes back', async () => {
+      const matches = await directory.find(alice, '쿠팡이츠', '쿠팡이츠 어제 매출 알려줘');
+      expect(matches).toHaveLength(1);
+      expect(matches[0]).toMatchObject({
+        name: '쿠팡이츠 스토어',
+        url: 'https://store.coupangeats.com/',
+        loginUrl: 'https://store.coupangeats.com/merchant/login',
+        category: 'owner_portal',
+        confirmed: false,
+      });
+    });
+
+    it('[when]:배민 is asked with 사장님, [then]:both owner sites come back and not the customer one', async () => {
+      const matches = await directory.find(alice, '배민', '배민 사장님 정산 확인');
+      expect(matches.map((m) => m.name)).toEqual(['배민 사장님광장', '배민셀프서비스']);
+    });
+
+    it('[when]:쿠팡 is asked, [then]:the seeded row holds the coupang home page', async () => {
+      expect((await directory.find(alice, '쿠팡', ''))[0]?.url).toBe('https://www.coupang.com/');
+    });
+
+    it('[when]:a row is added after the directory was built, [then]:the next lookup finds it without a restart', async () => {
+      expect(await directory.find(alice, '나중 가게', '')).toEqual([]);
+
+      await sql`INSERT INTO well_known_sites (name, aliases, category, home_url)
+        VALUES ('나중 가게', ARRAY['later'], 'other', 'https://later.example/')`.execute(db);
+
+      expect((await directory.find(alice, 'LATER', '')).map((m) => m.name)).toEqual(['나중 가게']);
     });
   });
 });

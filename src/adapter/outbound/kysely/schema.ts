@@ -76,6 +76,17 @@ export interface ConfirmedSitesTable {
   created_at: Timestamp;
 }
 
+export interface WellKnownSitesTable {
+  id: Generated<string>;
+  name: string;
+  aliases: Generated<string[]>;
+  category: string;
+  home_url: string;
+  login_url: string | null;
+  notes: Generated<string>;
+  created_at: Timestamp;
+}
+
 export interface SavedLoginsTable {
   id: Generated<string>;
   user_id: string;
@@ -95,5 +106,6 @@ export interface Database {
   conversation_events: ConversationEventsTable;
   questions: QuestionsTable;
   confirmed_sites: ConfirmedSitesTable;
+  well_known_sites: WellKnownSitesTable;
   saved_logins: SavedLoginsTable;
 }

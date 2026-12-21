@@ -7,7 +7,7 @@ import type { Database } from './schema.js';
 
 class SqlFileMigrationProvider implements MigrationProvider {
   public getMigrations(): Promise<Record<string, Migration>> {
-    const names = ['0001-create-tables'];
+    const names = ['0001-create-tables', '0002-well-known-sites'];
     const directory = join(import.meta.dirname, '../../../../resources/sql');
     return Promise.resolve(
       Object.fromEntries(
