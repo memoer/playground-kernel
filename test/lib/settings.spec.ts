@@ -1,0 +1,85 @@
+import { readSettings } from '@/lib/settings.js';
+
+const full = {
+  APP_ENV: 'staging',
+  DATABASE_URL: 'postgres://user:secret-pw@localhost:5432/db',
+  KERNEL_API_KEY: 'kernel-secret-key',
+  KERNEL_PROJECT_ID: 'proj_1',
+  PORT: '4000',
+  HOST: '0.0.0.0',
+  ANTHROPIC_API_KEY: 'sk-ant-secret',
+};
+
+function failureOf(env: Record<string, string | undefined>): string {
+  try {
+    readSettings(env);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error('readSettings did not throw');
+}
+
+describe('readSettings', () => {
+  it('[when]:a full environment is given, [then]:returns every setting typed', () => {
+    expect(readSettings(full)).toEqual({
+      appEnv: 'staging',
+      databaseUrl: full.DATABASE_URL,
+      kernelApiKey: full.KERNEL_API_KEY,
+      kernelProjectId: 'proj_1',
+      port: 4000,
+      host: '0.0.0.0',
+      anthropicApiKey: 'sk-ant-secret',
+    });
+  });
+
+  it('[when]:the settings are read, [then]:the object is frozen', () => {
+    expect(Object.isFrozen(readSettings(full))).toBe(true);
+  });
+
+  it('[when]:optional settings are absent, [then]:applies the defaults and no Anthropic key', () => {
+    const { PORT: _p, HOST: _h, ANTHROPIC_API_KEY: _a, ...minimal } = full;
+    const settings = readSettings(minimal);
+    expect(settings.port).toBe(3000);
+    expect(settings.host).toBe('127.0.0.1');
+    expect(settings.anthropicApiKey).toBeUndefined();
+  });
+
+  it.each(['APP_ENV', 'DATABASE_URL', 'KERNEL_API_KEY', 'KERNEL_PROJECT_ID'])(
+    '[when]:%s is missing, [then]:fails naming it',
+    (name) => {
+      const env: Record<string, string | undefined> = { ...full };
+      delete env[name];
+      expect(failureOf(env)).toContain(name);
+    },
+  );
+
+  it.each(['APP_ENV', 'DATABASE_URL', 'KERNEL_API_KEY', 'KERNEL_PROJECT_ID'])(
+    '[when]:%s is empty, [then]:fails naming it',
+    (name) => {
+      expect(failureOf({ ...full, [name]: '' })).toContain(name);
+    },
+  );
+
+  it('[when]:APP_ENV is unknown, [then]:fails naming it without the value', () => {
+    const message = failureOf({ ...full, APP_ENV: 'qa-secret' });
+    expect(message).toContain('APP_ENV');
+    expect(message).not.toContain('qa-secret');
+  });
+
+  it('[when]:PORT is empty, [then]:fails naming PORT', () => {
+    expect(failureOf({ ...full, PORT: '' })).toContain('PORT');
+  });
+
+  it.each(['abc', '0', '70000', '30.5'])('[when]:PORT is "%s", [then]:fails naming PORT without the value', (port) => {
+    const message = failureOf({ ...full, PORT: port });
+    expect(message).toContain('PORT');
+    expect(message).not.toContain(port);
+  });
+
+  it('[when]:the failure is printed, [then]:no secret value appears', () => {
+    const message = failureOf({ ...full, APP_ENV: 'x', PORT: 'abc', KERNEL_API_KEY: '' });
+    for (const secret of ['secret-pw', 'sk-ant-secret', 'kernel-secret-key']) {
+      expect(message).not.toContain(secret);
+    }
+  });
+});
