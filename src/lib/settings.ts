@@ -1,18 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { z } from 'zod';
 
-const required = z.string().min(1);
-
-const envSchema = z.object({
-  APP_ENV: z.enum(['staging', 'production']),
-  DATABASE_URL: required,
-  KERNEL_API_KEY: required,
-  KERNEL_PROJECT_ID: required,
-  PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(65535)).default(3000),
-  HOST: required.default('127.0.0.1'),
-  ANTHROPIC_API_KEY: z.string().optional(),
-});
-
 export interface Settings {
   readonly appEnv: 'staging' | 'production';
   readonly databaseUrl: string;
@@ -26,6 +14,16 @@ export interface Settings {
 export const SETTINGS = Symbol('SETTINGS');
 
 export function readSettings(env: Record<string, string | undefined>): Settings {
+  const required = z.string().min(1);
+  const envSchema = z.object({
+    APP_ENV: z.enum(['staging', 'production']),
+    DATABASE_URL: required,
+    KERNEL_API_KEY: required,
+    KERNEL_PROJECT_ID: required,
+    PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(65535)).default(3000),
+    HOST: required.default('127.0.0.1'),
+    ANTHROPIC_API_KEY: z.string().optional(),
+  });
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     const names = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];

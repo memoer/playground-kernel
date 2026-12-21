@@ -4,13 +4,6 @@ import { VaultUnavailableError } from '@/application/port/outbound/login-vault.p
 import { readSettings } from '@/lib/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
-const settings = readSettings({
-  APP_ENV: 'staging',
-  DATABASE_URL: 'postgres://unused',
-  KERNEL_API_KEY: 'key-1',
-  KERNEL_PROJECT_ID: 'project-1',
-});
-
 const VAULTS = '/vaults';
 const ITEM = '/vaults/user-u1/items/login.example.com';
 const OPERATIONS = '/vaults/user-u1/items/login.example.com/operations';
@@ -61,6 +54,12 @@ describe('KernelVaults', () => {
   });
   beforeEach(() => {
     stub.reset();
+    const settings = readSettings({
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgres://unused',
+      KERNEL_API_KEY: 'key-1',
+      KERNEL_PROJECT_ID: 'project-1',
+    });
     vaults = new KernelVaults(createKernelClient(settings, stub.baseURL));
     stub.on('POST', VAULTS, { status: 200, body: { id: 'vault-1', name: 'user-u1' } });
   });

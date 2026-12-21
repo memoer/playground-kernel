@@ -17,65 +17,6 @@ const values: Record<string, string> = {
   request: 'R',
 };
 
-const sentenceKeys: SentenceKey[] = [
-  'failure.kernel_unavailable',
-  'failure.browser_limit',
-  'failure.model_unavailable',
-  'failure.model_rejected',
-  'failure.model_refused',
-  'failure.turn_limit',
-  'failure.time_limit',
-  'failure.context_limit',
-  'failure.question_expired',
-  'failure.server_restarted',
-  'failure.internal_error',
-  'failure.cancelled',
-  'failure.last_step',
-  'question.approve_action',
-  'question.approve_dialog',
-  'question.confirm_site',
-  'question.confirm_login_host',
-  'question.login_method',
-  'question.fill_login',
-  'question.save_login',
-  'question.live_view_login',
-  'question.live_view_request',
-  'notice.login_remembered',
-  'reminder.finish_now',
-  'option.approve',
-  'option.reject',
-  'option.yes',
-  'option.no',
-  'option.password',
-  'option.forgot',
-  'option.cancel',
-  'option.submitted',
-  'option.another_way',
-  'option.keep',
-  'option.discard',
-  'option.done',
-  'option.retry',
-];
-
-const toolNames = [
-  'find_site',
-  'confirm_site',
-  'open_url',
-  'read_page',
-  'look',
-  'click',
-  'type',
-  'click_at',
-  'drag',
-  'scroll',
-  'log_in',
-  'confirm_login',
-  'ask_user',
-  'show_screen',
-  'hand_over',
-  'finish',
-];
-
 describe('AgentTextBook', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
@@ -99,6 +40,46 @@ describe('AgentTextBook', () => {
 
   describe('the seeded database', () => {
     it('[when]:the seeded database is loaded, [then]:every sentence of the contract is said with its placeholders filled', async () => {
+      const sentenceKeys: SentenceKey[] = [
+        'failure.kernel_unavailable',
+        'failure.browser_limit',
+        'failure.model_unavailable',
+        'failure.model_rejected',
+        'failure.model_refused',
+        'failure.turn_limit',
+        'failure.time_limit',
+        'failure.context_limit',
+        'failure.question_expired',
+        'failure.server_restarted',
+        'failure.internal_error',
+        'failure.cancelled',
+        'failure.last_step',
+        'question.approve_action',
+        'question.approve_dialog',
+        'question.confirm_site',
+        'question.confirm_login_host',
+        'question.login_method',
+        'question.fill_login',
+        'question.save_login',
+        'question.live_view_login',
+        'question.live_view_request',
+        'notice.login_remembered',
+        'reminder.finish_now',
+        'option.approve',
+        'option.reject',
+        'option.yes',
+        'option.no',
+        'option.password',
+        'option.forgot',
+        'option.cancel',
+        'option.submitted',
+        'option.another_way',
+        'option.keep',
+        'option.discard',
+        'option.done',
+        'option.retry',
+      ];
+
       const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
 
       for (const key of sentenceKeys) {
@@ -109,6 +90,25 @@ describe('AgentTextBook', () => {
     });
 
     it('[when]:the seeded database is loaded, [then]:the prompt, the three levels and every tool are there', async () => {
+      const toolNames = [
+        'find_site',
+        'confirm_site',
+        'open_url',
+        'read_page',
+        'look',
+        'click',
+        'type',
+        'click_at',
+        'drag',
+        'scroll',
+        'log_in',
+        'confirm_login',
+        'ask_user',
+        'show_screen',
+        'hand_over',
+        'finish',
+      ];
+
       const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
 
       expect(texts.system).toContain('<user_request>');

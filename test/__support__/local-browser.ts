@@ -6,10 +6,6 @@ type PageCode = (page: Page, context: BrowserContext, browser: Browser) => Promi
 class LocalSession implements BrowserSession {
   public readonly sessionId = 'local-session';
 
-  private static readonly AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor as new (
-    ...args: string[]
-  ) => PageCode;
-
   public constructor(
     private readonly page: Page,
     private readonly context: BrowserContext,
@@ -17,8 +13,11 @@ class LocalSession implements BrowserSession {
   ) {}
 
   public async execute(code: string): Promise<CodeResult> {
+    const asyncFunction = Object.getPrototypeOf(async () => undefined).constructor as new (
+      ...args: string[]
+    ) => PageCode;
     try {
-      const body = new LocalSession.AsyncFunction('page', 'context', 'browser', code);
+      const body = new asyncFunction('page', 'context', 'browser', code);
       const value = await body(this.page, this.context, this.browser);
       return { ok: true, value };
     } catch (error) {

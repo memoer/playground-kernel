@@ -23,31 +23,6 @@ const TOOL_NAMES = [
   'finish',
 ];
 
-const UNSUPPORTED = [
-  'minLength',
-  'maxLength',
-  'minimum',
-  'maximum',
-  'minItems',
-  'maxItems',
-  'pattern',
-  'format',
-  'default',
-  '$schema',
-];
-
-const collectKeys = (node: unknown, found: Set<string> = new Set()): Set<string> => {
-  if (Array.isArray(node)) {
-    node.forEach((child) => collectKeys(child, found));
-  } else if (node && typeof node === 'object') {
-    for (const [key, child] of Object.entries(node)) {
-      found.add(key);
-      collectKeys(child, found);
-    }
-  }
-  return found;
-};
-
 let texts: AgentTexts;
 let AGENT_TOOLS: ReturnType<AgentTexts['tools']>;
 let SYSTEM_PROMPT: string;
@@ -94,9 +69,33 @@ describe('AGENT_TOOLS', () => {
   );
 
   it('[when]:all schemas are scanned, [then]:no keyword that strict mode rejects appears', () => {
+    const unsupported = [
+      'minLength',
+      'maxLength',
+      'minimum',
+      'maximum',
+      'minItems',
+      'maxItems',
+      'pattern',
+      'format',
+      'default',
+      '$schema',
+    ];
+    const collectKeys = (node: unknown, found: Set<string> = new Set()): Set<string> => {
+      if (Array.isArray(node)) {
+        node.forEach((child) => collectKeys(child, found));
+      } else if (node && typeof node === 'object') {
+        for (const [key, child] of Object.entries(node)) {
+          found.add(key);
+          collectKeys(child, found);
+        }
+      }
+      return found;
+    };
+
     const keys = collectKeys(AGENT_TOOLS.map((tool) => tool.inputSchema));
 
-    expect(UNSUPPORTED.filter((keyword) => keys.has(keyword))).toEqual([]);
+    expect(unsupported.filter((keyword) => keys.has(keyword))).toEqual([]);
   });
 
   it('[when]:a tool is described, [then]:the description says when to use it', () => {

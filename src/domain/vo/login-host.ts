@@ -1,10 +1,8 @@
 import { isIP } from 'node:net';
 
-const ODD_CHARACTERS = /[\s\p{Cc}]/u;
-const LEADING_WWW = 'www.';
-
 export function loginHost(url: string): string | null {
-  if (ODD_CHARACTERS.test(url)) {
+  const oddCharacters = /[\s\p{Cc}]/u;
+  if (oddCharacters.test(url)) {
     return null;
   }
   let parsed: URL;
@@ -20,6 +18,7 @@ export function loginHost(url: string): string | null {
   if (host === '' || host.endsWith('.') || isIP(host.replace(/^\[|\]$/gu, '')) !== 0) {
     return null;
   }
-  const bare = host.startsWith(LEADING_WWW) ? host.slice(LEADING_WWW.length) : host;
+  const leadingWww = 'www.';
+  const bare = host.startsWith(leadingWww) ? host.slice(leadingWww.length) : host;
   return bare === '' ? null : bare;
 }

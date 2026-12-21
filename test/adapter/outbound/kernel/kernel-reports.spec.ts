@@ -4,13 +4,6 @@ import type { TaskObservation } from '@/application/port/outbound/task-report.po
 import { readSettings } from '@/lib/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
-const settings = readSettings({
-  APP_ENV: 'staging',
-  DATABASE_URL: 'postgres://unused',
-  KERNEL_API_KEY: 'key-1',
-  KERNEL_PROJECT_ID: 'project-1',
-});
-
 const TASKS = '/tasks';
 const REPORTS = '/reports';
 const startedAt = new Date('2026-12-21T01:02:03.000Z');
@@ -30,6 +23,12 @@ describe('KernelReports', () => {
   });
   beforeEach(() => {
     stub.reset();
+    const settings = readSettings({
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgres://unused',
+      KERNEL_API_KEY: 'key-1',
+      KERNEL_PROJECT_ID: 'project-1',
+    });
     reports = new KernelReports(createKernelClient(settings, stub.baseURL));
   });
 

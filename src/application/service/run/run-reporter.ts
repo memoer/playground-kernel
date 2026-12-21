@@ -7,20 +7,6 @@ import type { FailureCode, RunResult } from '@/domain/enums/run-outcome.js';
 
 @Injectable()
 export class RunReporter {
-  private static readonly FAILURE_TEXT: Record<FailureCode, string> = {
-    kernel_unavailable: 'the cloud browser was not available.',
-    browser_limit: 'the cloud browser limit was reached.',
-    model_unavailable: 'the language model was not available.',
-    model_rejected: 'the language model rejected the request.',
-    model_refused: 'the language model refused to continue.',
-    turn_limit: 'it reached its step limit.',
-    time_limit: 'it reached its time limit.',
-    context_limit: 'it reached its context limit.',
-    question_expired: 'a question to the user expired without an answer.',
-    server_restarted: 'the server restarted.',
-    internal_error: 'an internal error occurred.',
-  };
-
   private readonly logger = new Logger(RunReporter.name);
 
   public constructor(
@@ -113,10 +99,20 @@ export class RunReporter {
   }
 
   private static failureText(code: FailureCode | null): string {
-    return (
-      (code && Object.hasOwn(RunReporter.FAILURE_TEXT, code) ? RunReporter.FAILURE_TEXT[code] : null) ??
-      'an unexpected error.'
-    );
+    const failureTexts: Record<FailureCode, string> = {
+      kernel_unavailable: 'the cloud browser was not available.',
+      browser_limit: 'the cloud browser limit was reached.',
+      model_unavailable: 'the language model was not available.',
+      model_rejected: 'the language model rejected the request.',
+      model_refused: 'the language model refused to continue.',
+      turn_limit: 'it reached its step limit.',
+      time_limit: 'it reached its time limit.',
+      context_limit: 'it reached its context limit.',
+      question_expired: 'a question to the user expired without an answer.',
+      server_restarted: 'the server restarted.',
+      internal_error: 'an internal error occurred.',
+    };
+    return (code && Object.hasOwn(failureTexts, code) ? failureTexts[code] : null) ?? 'an unexpected error.';
   }
 
   private static describe(error: unknown): string {

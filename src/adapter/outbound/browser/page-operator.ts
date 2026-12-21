@@ -39,14 +39,47 @@ interface OperatorTimes {
 }
 
 export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
-  private static readonly DEFAULT_TIMES: OperatorTimes = {
-    navigationMs: 20_000,
-    actionMs: 5_000,
-    changeWaitMs: 3_000,
-    changePollMs: 300,
-  };
+  private readonly times: OperatorTimes;
 
-  private static readonly FACTS_OF_ELEMENT = String.raw`(el) => {
+  public constructor(
+    private readonly session: BrowserSession,
+    private readonly reader: PageReader,
+    times: Partial<OperatorTimes> = {},
+  ) {
+    const defaultTimes: OperatorTimes = {
+      navigationMs: 20_000,
+      actionMs: 5_000,
+      changeWaitMs: 3_000,
+      changePollMs: 300,
+    };
+    this.times = { ...defaultTimes, ...times };
+  }
+
+  public async open(url: string): Promise<PageView> {
+    const navigation = await this.navigate(url);
+    if (navigation.failed) {
+      return { status: 'unreachable', url, title: '', text: '', part: 1, parts: 1, links: [] };
+    }
+    const view = await this.reader.read(1);
+    if (view.status === 'secret_on_page') {
+      return view;
+    }
+    const status = PageStatusClassifier.classify({
+      responseStatus: navigation.responseStatus,
+      title: view.title,
+      proxyErrorHeader: navigation.proxyErrorHeader,
+      navigationFailed: view.status === 'unreachable',
+      captchaShown: view.status === 'captcha',
+    });
+    return { ...view, status: status.status, symptom: status.symptom };
+  }
+
+  public async currentUrl(): Promise<string> {
+    return this.evaluate<string>('return page.url();');
+  }
+
+  public async inspect(ref: string): Promise<ElementFacts | null> {
+    const factsOfElement = String.raw`(el) => {
     const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
     const tag = el.tagName.toLowerCase();
     const type = tag === 'input' || tag === 'button' ? String(el.type || '').toLowerCase() : null;
@@ -140,59 +173,12 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
 
     return { name, tag, role, inputType: type, href, formMethod, formAction, isSearch, isGuarded };
   }`;
-
-  private static readonly DIALOG_HANDLER = `
-    const dialogs = [];
-    const handler = async (dialog) => {
-      const seen = { type: dialog.type(), message: dialog.message() };
-      dialogs.push(seen);
-      const automatic = seen.type === 'alert' || seen.type === 'beforeunload';
-      const approved = accept === 'any' || (accept !== null && accept.type === seen.type && accept.message === seen.message);
-      await (automatic || approved ? dialog.accept() : dialog.dismiss());
-    };
-    page.on('dialog', handler);
-  `;
-
-  private readonly times: OperatorTimes;
-
-  public constructor(
-    private readonly session: BrowserSession,
-    private readonly reader: PageReader,
-    times: Partial<OperatorTimes> = {},
-  ) {
-    this.times = { ...PageOperator.DEFAULT_TIMES, ...times };
-  }
-
-  public async open(url: string): Promise<PageView> {
-    const navigation = await this.navigate(url);
-    if (navigation.failed) {
-      return { status: 'unreachable', url, title: '', text: '', part: 1, parts: 1, links: [] };
-    }
-    const view = await this.reader.read(1);
-    if (view.status === 'secret_on_page') {
-      return view;
-    }
-    const status = PageStatusClassifier.classify({
-      responseStatus: navigation.responseStatus,
-      title: view.title,
-      proxyErrorHeader: navigation.proxyErrorHeader,
-      navigationFailed: view.status === 'unreachable',
-      captchaShown: view.status === 'captcha',
-    });
-    return { ...view, status: status.status, symptom: status.symptom };
-  }
-
-  public async currentUrl(): Promise<string> {
-    return this.evaluate<string>('return page.url();');
-  }
-
-  public async inspect(ref: string): Promise<ElementFacts | null> {
     return this.evaluate<ElementFacts | null>(`
       const locator = ${PageOperator.locator(ref)};
       if ((await locator.count()) === 0) {
         return null;
       }
-      const facts = await locator.first().evaluate(${PageOperator.FACTS_OF_ELEMENT}, undefined, { timeout: ${this.times.actionMs} });
+      const facts = await locator.first().evaluate(${factsOfElement}, undefined, { timeout: ${this.times.actionMs} });
       return { ...facts, pageUrl: page.url() };
     `);
   }
@@ -321,9 +307,20 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
   }
 
   private attempt(body: string, acceptDialog: AcceptDialog): Promise<CodeResult> {
+    const dialogHandler = `
+    const dialogs = [];
+    const handler = async (dialog) => {
+      const seen = { type: dialog.type(), message: dialog.message() };
+      dialogs.push(seen);
+      const automatic = seen.type === 'alert' || seen.type === 'beforeunload';
+      const approved = accept === 'any' || (accept !== null && accept.type === seen.type && accept.message === seen.message);
+      await (automatic || approved ? dialog.accept() : dialog.dismiss());
+    };
+    page.on('dialog', handler);
+  `;
     return this.session.execute(`
       const accept = ${JSON.stringify(acceptDialog ?? null)};
-      ${PageOperator.DIALOG_HANDLER}
+      ${dialogHandler}
       ${body}
     `);
   }

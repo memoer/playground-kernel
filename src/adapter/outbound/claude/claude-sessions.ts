@@ -14,8 +14,6 @@ type Message = Anthropic.Messages.MessageParam;
 type Request = Omit<Anthropic.Messages.MessageCreateParamsNonStreaming, 'messages'>;
 
 class ClaudeSession implements ModelSession {
-  private static readonly MAX_PAUSES = 8;
-
   private readonly messages: Message[] = [];
 
   public constructor(
@@ -24,13 +22,14 @@ class ClaudeSession implements ModelSession {
   ) {}
 
   public async next(input: ModelInput, signal: AbortSignal): Promise<ModelReply> {
+    const maxPauses = 8;
     const pending = this.messagesFor(input);
     const seenUrls: string[] = [];
     for (let pauses = 0; ; pauses++) {
       const response = await this.send([...this.messages, ...pending], signal);
       pending.push({ role: 'assistant', content: response.content as Anthropic.Messages.ContentBlockParam[] });
       seenUrls.push(...ClaudeSession.urlsOf(response.content));
-      if (response.stop_reason === 'pause_turn' && pauses < ClaudeSession.MAX_PAUSES) {
+      if (response.stop_reason === 'pause_turn' && pauses < maxPauses) {
         continue;
       }
       this.messages.push(...pending);
@@ -129,21 +128,20 @@ class ClaudeSession implements ModelSession {
 }
 
 export class ClaudeSessions implements ModelSessions {
-  private static readonly MODEL = 'claude-opus-5-5';
-  private static readonly TIMEOUT_MS = 180_000;
-  private static readonly MAX_RETRIES = 2;
-
   private readonly client: Anthropic;
 
   public constructor(settings: Settings) {
+    const timeoutMs = 180_000;
+    const maxRetries = 2;
     this.client = new Anthropic({
       apiKey: settings.anthropicApiKey,
-      timeout: ClaudeSessions.TIMEOUT_MS,
-      maxRetries: ClaudeSessions.MAX_RETRIES,
+      timeout: timeoutMs,
+      maxRetries,
     });
   }
 
   public open(setup: ModelSetup): ModelSession {
+    const model = 'claude-opus-5-5';
     const tools: Anthropic.Messages.ToolUnion[] = [
       ...setup.tools.map((tool) => ({
         name: tool.name,
@@ -160,7 +158,7 @@ export class ClaudeSessions implements ModelSessions {
       },
     ];
     return new ClaudeSession(this.client, {
-      model: ClaudeSessions.MODEL,
+      model,
       max_tokens: 16_000,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium' },

@@ -17,12 +17,12 @@ import type { FailureCode } from '@/domain/enums/run-outcome.js';
 @Injectable()
 export class RunAdapter implements RunPort {
   private static readonly ACTIVE = ['running', 'waiting_for_user'] as const;
-  private static readonly INSERT_ATTEMPTS = 3;
 
   public constructor(@Inject(DATABASE) private readonly db: Kysely<Database>) {}
 
   public async insert(run: NewRun): Promise<RunInsertion> {
-    for (let attempt = 0; attempt < RunAdapter.INSERT_ATTEMPTS; attempt += 1) {
+    const insertAttempts = 3;
+    for (let attempt = 0; attempt < insertAttempts; attempt += 1) {
       const row = await this.db
         .insertInto('runs')
         .values({

@@ -8,10 +8,6 @@ import { openLocalSession } from '../../../__support__/local-browser.js';
 const SECRET = 'S3cret-Pw-9137';
 
 class Fixtures {
-  public static readonly longParagraphs = Array.from({ length: 1500 }, (_, i) => `<p>paragraph number ${i}</p>`).join(
-    '',
-  );
-
   public static page(title: string, body: string): string {
     return `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
   }
@@ -67,8 +63,10 @@ class Fixtures {
             '<h1>hello</h1><a href="https://example.com/a">a</a><a href="mailto:x@y.z">m</a><a href="/rel">r</a>',
           ),
         };
-      case '/long':
-        return { status: 200, html: Fixtures.page('long', Fixtures.longParagraphs) };
+      case '/long': {
+        const longParagraphs = Array.from({ length: 1500 }, (_, i) => `<p>paragraph number ${i}</p>`).join('');
+        return { status: 200, html: Fixtures.page('long', longParagraphs) };
+      }
       case '/many-links':
         return {
           status: 200,

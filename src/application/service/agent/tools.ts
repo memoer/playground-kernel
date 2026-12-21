@@ -72,23 +72,24 @@ export const TOOL_INPUTS = {
 export type ToolName = keyof typeof TOOL_INPUTS;
 export type ToolInput<N extends ToolName> = z.infer<(typeof TOOL_INPUTS)[N]>;
 
-const withAnyOf = (node: unknown): unknown => {
-  if (Array.isArray(node)) {
-    return node.map(withAnyOf);
-  }
-  if (node && typeof node === 'object') {
-    const { type, ...rest } = node as Record<string, unknown>;
-    const converted = Object.fromEntries(Object.entries(rest).map(([key, child]) => [key, withAnyOf(child)]));
-    if (Array.isArray(type)) {
-      return { ...converted, anyOf: type.map((single) => ({ type: single })) };
+export const buildTools = (describe: (name: ToolName) => string): ToolDefinition[] => {
+  const withAnyOf = (node: unknown): unknown => {
+    if (Array.isArray(node)) {
+      return node.map(withAnyOf);
     }
-    return type === undefined ? converted : { type, ...converted };
-  }
-  return node;
-};
+    if (node && typeof node === 'object') {
+      const { type, ...rest } = node as Record<string, unknown>;
+      const converted = Object.fromEntries(Object.entries(rest).map(([key, child]) => [key, withAnyOf(child)]));
+      if (Array.isArray(type)) {
+        return { ...converted, anyOf: type.map((single) => ({ type: single })) };
+      }
+      return type === undefined ? converted : { type, ...converted };
+    }
+    return node;
+  };
 
-export const buildTools = (describe: (name: ToolName) => string): ToolDefinition[] =>
-  (Object.keys(TOOL_INPUTS) as ToolName[]).map((name) => {
+  return (Object.keys(TOOL_INPUTS) as ToolName[]).map((name) => {
     const { $schema: _schema, ...schema } = z.toJSONSchema(TOOL_INPUTS[name]);
     return { name, description: describe(name), inputSchema: withAnyOf(schema) as Record<string, unknown> };
   });
+};

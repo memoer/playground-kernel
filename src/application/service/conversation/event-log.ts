@@ -10,8 +10,6 @@ import type { RunEvents } from '../agent/collaborators.js';
 import type { RunContext } from '../run/run-context.js';
 import { ImageStore } from './image-store.js';
 
-export const MAX_EVENTS_PER_READ = 200;
-
 @Injectable()
 export class EventLog implements RunEvents {
   public constructor(
@@ -24,7 +22,8 @@ export class EventLog implements RunEvents {
   }
 
   public after(conversationId: string, seq: number, limit: number): Promise<ConversationEvent[]> {
-    return this.events.findAllByConversationIdAfterSeq(conversationId, seq, Math.min(limit, MAX_EVENTS_PER_READ));
+    const maxEventsPerRead = 200;
+    return this.events.findAllByConversationIdAfterSeq(conversationId, seq, Math.min(limit, maxEventsPerRead));
   }
 
   public async step(run: RunContext, text: string): Promise<void> {

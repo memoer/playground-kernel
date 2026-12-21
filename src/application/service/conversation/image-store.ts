@@ -1,17 +1,16 @@
 import { Injectable } from '@nestjs/common';
 
-export const IMAGES_PER_CONVERSATION = 20;
-
 @Injectable()
 export class ImageStore {
   private readonly byConversation = new Map<string, Map<string, Buffer>>();
 
   public put(conversationId: string, png: Buffer): string {
+    const imagesPerConversation = 20;
     const imageId = crypto.randomUUID();
     const images = this.byConversation.get(conversationId) ?? new Map<string, Buffer>();
     images.set(imageId, png);
     for (const oldId of images.keys()) {
-      if (images.size <= IMAGES_PER_CONVERSATION) {
+      if (images.size <= imagesPerConversation) {
         break;
       }
       images.delete(oldId);

@@ -1,14 +1,12 @@
 import type { WellKnownSite } from '@/application/port/outbound/well-known-site.port.js';
 import type { SiteMatch } from '../agent/collaborators.js';
 
-const normalize = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
-
-const keysOf = (entry: WellKnownSite): Set<string> => new Set([entry.name, ...entry.aliases].map(normalize));
-
 export class SiteTable {
   public constructor(private readonly entries: WellKnownSite[]) {}
 
   public find(name: string, requestText: string, ownerWords: readonly string[]): SiteMatch[] {
+    const normalize = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    const keysOf = (entry: WellKnownSite): Set<string> => new Set([entry.name, ...entry.aliases].map(normalize));
     const ownerCategories: ReadonlySet<string> = new Set(['owner_portal', 'seller_center']);
     const key = normalize(name);
     if (key === '') {

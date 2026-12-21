@@ -5,8 +5,6 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 
-const execFileAsync = promisify(execFile);
-
 interface SetupDeps {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
@@ -19,6 +17,7 @@ class KernelCli {
   public constructor(private readonly env: NodeJS.ProcessEnv) {}
 
   public async run(args: string[]): Promise<string> {
+    const execFileAsync = promisify(execFile);
     try {
       const { stdout } = await execFileAsync('kernel', args, { env: this.env, maxBuffer: 10 * 1024 * 1024 });
       return stdout;
@@ -40,33 +39,9 @@ class KernelCliError extends Error {
   }
 }
 
-const projectsSchema = z.object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) });
-const keysSchema = z.array(z.object({ id: z.string(), name: z.string() }));
-const createdKeySchema = z.object({ key: z.string().min(1) });
-
 class SetupKernel {
   private static readonly ENVIRONMENTS = ['staging', 'production'] as const;
-  private static readonly LOCAL_DATABASE_URL = 'postgres://browser_agent:browser_agent@127.0.0.1:5432/browser_agent';
   private static readonly KEY_DAYS = '90';
-  private static readonly ACTIONS = [
-    'browsers:create',
-    'browsers:use',
-    'browsers:write',
-    'browsers:delete',
-    'profiles:create',
-    'profiles:read',
-    'profiles:use',
-    'profiles:write',
-    'profiles:delete',
-    'vaults:create',
-    'vaults:read',
-    'vaults:use',
-    'vaults:write',
-    'vaults:delete',
-    'tasks:create',
-    'tasks:read',
-    'tasks:write',
-  ];
 
   private readonly kernel: KernelCli;
 
@@ -162,6 +137,7 @@ class SetupKernel {
   }
 
   private async listProjects(): Promise<{ id: string; name: string }[]> {
+    const projectsSchema = z.object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) });
     try {
       const out = await this.kernel.run(['projects', 'list', '-o', 'json']);
       return projectsSchema.parse(JSON.parse(out)).projects;
@@ -179,13 +155,34 @@ class SetupKernel {
   }
 
   private async findKeyId(name: string, projectId: string): Promise<string | undefined> {
+    const keysSchema = z.array(z.object({ id: z.string(), name: z.string() }));
     const out = await this.kernel.run(['api-keys', 'list', '--name', name, '--project-id', projectId, '-o', 'json']);
     return keysSchema.parse(JSON.parse(out)).find((key) => key.name === name)?.id;
   }
 
   private async createKey(name: string, projectId: string): Promise<string> {
+    const createdKeySchema = z.object({ key: z.string().min(1) });
+    const actions = [
+      'browsers:create',
+      'browsers:use',
+      'browsers:write',
+      'browsers:delete',
+      'profiles:create',
+      'profiles:read',
+      'profiles:use',
+      'profiles:write',
+      'profiles:delete',
+      'vaults:create',
+      'vaults:read',
+      'vaults:use',
+      'vaults:write',
+      'vaults:delete',
+      'tasks:create',
+      'tasks:read',
+      'tasks:write',
+    ];
     const policy = JSON.stringify({
-      statements: SetupKernel.ACTIONS.map((action) => ({ action, resource: `projects/${projectId}/*` })),
+      statements: actions.map((action) => ({ action, resource: `projects/${projectId}/*` })),
     });
     const out = await this.kernel.run([
       'api-keys',
@@ -226,10 +223,11 @@ class SetupKernel {
     existing: string[] | undefined,
     values: Record<string, string>,
   ): Promise<void> {
+    const localDatabaseUrl = 'postgres://browser_agent:browser_agent@127.0.0.1:5432/browser_agent';
     const lines = (existing ?? []).filter((line, index, all) => !(line === '' && index === all.length - 1));
     const all = { ...values };
     if (this.valueOf(existing, 'DATABASE_URL') === undefined) {
-      all.DATABASE_URL = SetupKernel.LOCAL_DATABASE_URL;
+      all.DATABASE_URL = localDatabaseUrl;
     }
     for (const [name, value] of Object.entries(all)) {
       const at = lines.findIndex((line) => line.startsWith(`${name}=`));

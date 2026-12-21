@@ -14,11 +14,10 @@ interface CreateUserDeps {
   readonly printError: (line: string) => void;
 }
 
-const USAGE = 'usage: create-user "<display name>"';
-
 export async function runCreateUser(argv: string[], deps: CreateUserDeps): Promise<number> {
+  const usage = 'usage: create-user "<display name>"';
   if (argv.length !== 1) {
-    deps.printError(USAGE);
+    deps.printError(usage);
     return 1;
   }
   const handler = new CreateUserHandler(new UserAdapter(deps.db), { appEnv: deps.appEnv });
@@ -29,7 +28,7 @@ export async function runCreateUser(argv: string[], deps: CreateUserDeps): Promi
     return 0;
   } catch (error) {
     if (error instanceof EmptyDisplayNameError) {
-      deps.printError(`display name must not be empty. ${USAGE}`);
+      deps.printError(`display name must not be empty. ${usage}`);
       return 1;
     }
     throw error;

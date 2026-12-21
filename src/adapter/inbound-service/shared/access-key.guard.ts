@@ -8,8 +8,6 @@ import type { AuthenticatedRequest } from './current-user.decorator.js';
 @Injectable()
 export class AccessKeyGuard implements CanActivate {
   private static readonly MAX_FAILURES = 10;
-  private static readonly WINDOW_MS = 60_000;
-  private static readonly SWEEP_ABOVE = 1_000;
 
   private readonly logger = new Logger(AccessKeyGuard.name);
   private readonly failures = new Map<string, number[]>();
@@ -37,7 +35,8 @@ export class AccessKeyGuard implements CanActivate {
   }
 
   private recentFailures(address: string): number[] {
-    const since = Date.now() - AccessKeyGuard.WINDOW_MS;
+    const windowMs = 60_000;
+    const since = Date.now() - windowMs;
     const recent = (this.failures.get(address) ?? []).filter((at) => at > since);
     if (recent.length === 0) {
       this.failures.delete(address);
@@ -48,7 +47,8 @@ export class AccessKeyGuard implements CanActivate {
   }
 
   private recordFailure(address: string): void {
-    if (this.failures.size > AccessKeyGuard.SWEEP_ABOVE) {
+    const sweepAbove = 1_000;
+    if (this.failures.size > sweepAbove) {
       for (const known of this.failures.keys()) {
         this.recentFailures(known);
       }

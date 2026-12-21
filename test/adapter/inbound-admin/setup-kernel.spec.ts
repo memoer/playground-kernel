@@ -13,37 +13,6 @@ interface FakeState {
 const SECRET = 'sk-test-secret-value-123';
 const LOCAL_DATABASE_URL = 'postgres://browser_agent:browser_agent@127.0.0.1:5432/browser_agent';
 
-const FAKE_KERNEL = `#!/usr/bin/env node
-const fs = require('node:fs');
-const dir = process.env.FAKE_KERNEL_DIR;
-const statePath = dir + '/state.json';
-const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-const args = process.argv.slice(2);
-fs.appendFileSync(dir + '/calls.log', JSON.stringify(args) + '\\n');
-const save = () => fs.writeFileSync(statePath, JSON.stringify(state));
-const fail = (message) => { process.stderr.write(message + '\\n'); process.exit(1); };
-if (!state.signedIn) fail('not signed in');
-const key = args[0] + ' ' + args[1];
-if (key === 'projects list') {
-  process.stdout.write(JSON.stringify({ projects: state.projects }));
-} else if (key === 'projects create') {
-  if (state.refuseProjectCreate) fail('project limit reached for your plan');
-  state.projects.push({ id: 'proj-' + args[2], name: args[2] });
-  save();
-  process.stdout.write('created\\n');
-} else if (key === 'api-keys list') {
-  const name = args[args.indexOf('--name') + 1];
-  process.stdout.write(JSON.stringify(state.keys.filter((k) => k.name === name)));
-} else if (key === 'api-keys create') {
-  const name = args[args.indexOf('--name') + 1];
-  state.keys.push({ id: 'key-' + name, name });
-  save();
-  process.stdout.write(JSON.stringify({ id: 'key-' + name, name, key: '${SECRET}' }));
-} else {
-  fail('unexpected ' + args.join(' '));
-}
-`;
-
 describe('setup-kernel', () => {
   let work: string;
   let cwd: string;
@@ -74,11 +43,41 @@ describe('setup-kernel', () => {
   const settingsFile = (name: string): string => join(cwd, name);
 
   beforeEach(async () => {
+    const fakeKernel = `#!/usr/bin/env node
+const fs = require('node:fs');
+const dir = process.env.FAKE_KERNEL_DIR;
+const statePath = dir + '/state.json';
+const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+const args = process.argv.slice(2);
+fs.appendFileSync(dir + '/calls.log', JSON.stringify(args) + '\\n');
+const save = () => fs.writeFileSync(statePath, JSON.stringify(state));
+const fail = (message) => { process.stderr.write(message + '\\n'); process.exit(1); };
+if (!state.signedIn) fail('not signed in');
+const key = args[0] + ' ' + args[1];
+if (key === 'projects list') {
+  process.stdout.write(JSON.stringify({ projects: state.projects }));
+} else if (key === 'projects create') {
+  if (state.refuseProjectCreate) fail('project limit reached for your plan');
+  state.projects.push({ id: 'proj-' + args[2], name: args[2] });
+  save();
+  process.stdout.write('created\\n');
+} else if (key === 'api-keys list') {
+  const name = args[args.indexOf('--name') + 1];
+  process.stdout.write(JSON.stringify(state.keys.filter((k) => k.name === name)));
+} else if (key === 'api-keys create') {
+  const name = args[args.indexOf('--name') + 1];
+  state.keys.push({ id: 'key-' + name, name });
+  save();
+  process.stdout.write(JSON.stringify({ id: 'key-' + name, name, key: '${SECRET}' }));
+} else {
+  fail('unexpected ' + args.join(' '));
+}
+`;
     work = await mkdtemp(join(tmpdir(), 'setup-kernel-'));
     cwd = join(work, 'project');
     await mkdir(cwd);
     await mkdir(join(work, 'bin'));
-    await writeFile(join(work, 'bin', 'kernel'), FAKE_KERNEL, { mode: 0o755 });
+    await writeFile(join(work, 'bin', 'kernel'), fakeKernel, { mode: 0o755 });
     await writeState({});
     lines = [];
   });

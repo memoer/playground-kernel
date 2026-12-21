@@ -11,9 +11,6 @@ import { SETTINGS, type Settings } from '@/lib/settings.js';
 import { KERNEL_CLIENT } from './kernel-client.js';
 
 const SEND_ONCE = { maxRetries: 0 };
-const CODE_SECONDS = 30;
-const LIVE_VIEW_SECONDS = 600;
-const BROWSER_TIMEOUT_SECONDS = 1200;
 
 function isNotFound(error: unknown): boolean {
   return error instanceof Kernel.NotFoundError;
@@ -51,10 +48,11 @@ class KernelSession implements BrowserSession {
   ) {}
 
   public async execute(code: string, options?: { repeatable?: boolean }): Promise<CodeResult> {
+    const codeSeconds = 30;
     try {
       const response = await this.client.browsers.playwright.execute(
         this.sessionId,
-        { code, timeout_sec: CODE_SECONDS },
+        { code, timeout_sec: codeSeconds },
         options?.repeatable ? {} : SEND_ONCE,
       );
       if (response.success) {
@@ -96,12 +94,13 @@ class KernelSession implements BrowserSession {
   }
 
   public async liveViewLink(): Promise<TemporaryLink> {
+    const liveViewSeconds = 600;
     try {
       const view = await this.client.browsers.liveView.create(this.sessionId, {
         scope: 'control',
-        ttl_seconds: LIVE_VIEW_SECONDS,
+        ttl_seconds: liveViewSeconds,
       });
-      const expiresAt = view.expires_at ?? new Date(Date.now() + LIVE_VIEW_SECONDS * 1000).toISOString();
+      const expiresAt = view.expires_at ?? new Date(Date.now() + liveViewSeconds * 1000).toISOString();
       return { url: view.url, expiresAt };
     } catch (error) {
       throw unavailable(error);
@@ -196,6 +195,7 @@ export class KernelBrowsers implements BrowserDriver {
   }
 
   private async replaceBrowser(name: string, vaultId: string): Promise<BrowserSession> {
+    const browserTimeoutSeconds = 1200;
     try {
       await this.client.browsers.deleteByID(name);
     } catch (error) {
@@ -214,7 +214,7 @@ export class KernelBrowsers implements BrowserDriver {
         location: { locale: 'ko-KR', timezone: 'Asia/Seoul' },
         viewport: { width: 1280, height: 800 },
         start_url: 'about:blank',
-        timeout_seconds: BROWSER_TIMEOUT_SECONDS,
+        timeout_seconds: browserTimeoutSeconds,
         tags: { app: 'browser-agent', env: this.settings.appEnv },
       },
       SEND_ONCE,

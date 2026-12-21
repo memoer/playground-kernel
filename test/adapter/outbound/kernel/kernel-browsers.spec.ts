@@ -4,13 +4,6 @@ import { KernelBrowsers } from '@/adapter/outbound/kernel/kernel-browsers.js';
 import { readSettings } from '@/lib/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
-const settings = readSettings({
-  APP_ENV: 'staging',
-  DATABASE_URL: 'postgres://unused',
-  KERNEL_API_KEY: 'key-1',
-  KERNEL_PROJECT_ID: 'project-1',
-});
-
 const BROWSERS = '/browsers';
 const BROWSER = '/browsers/user-u1';
 const created = { status: 200, body: { session_id: 'sess-1' } };
@@ -31,6 +24,12 @@ describe('KernelBrowsers', () => {
   });
   beforeEach(() => {
     stub.reset();
+    const settings = readSettings({
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgres://unused',
+      KERNEL_API_KEY: 'key-1',
+      KERNEL_PROJECT_ID: 'project-1',
+    });
     client = createKernelClient(settings, stub.baseURL);
     driver = new KernelBrowsers(client, settings);
   });

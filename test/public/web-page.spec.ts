@@ -20,13 +20,6 @@ type ApiEvent = { seq: number; type: string; payload: Record<string, unknown>; c
 type RequestBody = { text?: string; optionId?: string; level?: string; clientMessageId?: string };
 type Recorded = { method: string; path: string; query: URLSearchParams; body: RequestBody; auth: string | undefined };
 
-const PUBLIC_DIR = join(process.cwd(), 'public');
-const PNG_1X1 = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
-  'base64',
-);
-const CONTENT_TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-
 class FakeApi {
   public readonly key = 'good-key';
   public readonly requests: Recorded[] = [];
@@ -104,10 +97,12 @@ class FakeApi {
   }
 
   private async serveStatic(path: string, res: ServerResponse): Promise<void> {
+    const publicDir = join(process.cwd(), 'public');
+    const contentTypes: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
     const name = path === '/' ? '/index.html' : path;
     try {
-      const file = await readFile(join(PUBLIC_DIR, name));
-      res.setHeader('content-type', CONTENT_TYPES[extname(name)] ?? 'application/octet-stream');
+      const file = await readFile(join(publicDir, name));
+      res.setHeader('content-type', contentTypes[extname(name)] ?? 'application/octet-stream');
       res.setHeader(
         'content-security-policy',
         `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-src ${this.frameOrigin}; base-uri 'none'; form-action 'none'`,
@@ -161,9 +156,13 @@ class FakeApi {
     } else if (method === 'POST' && path === '/conversations/conv-1/messages') {
       this.postMessage(res, body);
     } else if (method === 'GET' && path.startsWith('/conversations/conv-1/images/')) {
+      const png1x1 = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+        'base64',
+      );
       res.setHeader('content-type', 'image/png');
       res.setHeader('cache-control', 'no-store');
-      res.end(PNG_1X1);
+      res.end(png1x1);
     } else if (method === 'GET' && /\/questions\/[^/]+\/link$/.test(path)) {
       this.json(res, 200, { url: this.linkUrl, expiresAt: new Date(Date.now() + 600_000).toISOString() });
     } else if (method === 'POST' && /\/questions\/[^/]+\/answer$/.test(path)) {

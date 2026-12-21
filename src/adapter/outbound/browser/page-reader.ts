@@ -30,42 +30,6 @@ interface RawRead {
 }
 
 export class PageReader implements SecretGate {
-  private static readonly PART_SIZE = 20_000;
-  private static readonly MAX_LINKS = 500;
-
-  private static readonly CAPTCHA_SHOWN = `() => {
-    const isShown = (element) => {
-      const box = element.getBoundingClientRect();
-      if (box.width < 10 || box.height < 10) {
-        return false;
-      }
-      for (let node = element; node; node = node.parentElement) {
-        const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
-          return false;
-        }
-      }
-      return true;
-    };
-    const asksForAction = (src) => {
-      if (/recaptcha\\/(api2|enterprise)\\/anchor/i.test(src)) {
-        return !/[?&#]size=invisible/i.test(src);
-      }
-      if (/recaptcha\\/(api2|enterprise)\\/bframe/i.test(src)) {
-        return true;
-      }
-      if (/hcaptcha\\.com/i.test(src)) {
-        return /frame=(checkbox|challenge)/i.test(src) && !/size=invisible/i.test(src);
-      }
-      return /challenges\\.cloudflare\\.com/i.test(src);
-    };
-    const widget = Array.from(document.querySelectorAll('iframe')).some((frame) => asksForAction(frame.src) && isShown(frame));
-    const token = Array.from(
-      document.querySelectorAll('[name="g-recaptcha-response"], [name="h-captcha-response"], [name="cf-turnstile-response"]'),
-    ).some((field) => field.value !== '');
-    return widget && !token;
-  }`;
-
   private locked = false;
 
   public constructor(
@@ -83,6 +47,8 @@ export class PageReader implements SecretGate {
 
   public async read(part: number): Promise<PageView> {
     this.refuseWhileLocked();
+    const partSize = 20_000;
+    const maxLinks = 500;
     const raw = await this.readUntilCaptchaGoes();
 
     if (raw.unverified) {
@@ -95,16 +61,16 @@ export class PageReader implements SecretGate {
       navigationFailed: raw.url.startsWith('chrome-error:'),
       captchaShown: raw.captchaShown,
     });
-    const parts = Math.max(1, Math.ceil(raw.text.length / PageReader.PART_SIZE));
-    const start = (Math.max(part, 1) - 1) * PageReader.PART_SIZE;
+    const parts = Math.max(1, Math.ceil(raw.text.length / partSize));
+    const start = (Math.max(part, 1) - 1) * partSize;
     return {
       ...status,
       url: raw.url,
       title: raw.title,
-      text: raw.text.slice(start, start + PageReader.PART_SIZE),
+      text: raw.text.slice(start, start + partSize),
       part,
       parts,
-      links: raw.links.slice(0, PageReader.MAX_LINKS),
+      links: raw.links.slice(0, maxLinks),
     };
   }
 
@@ -187,8 +153,40 @@ export class PageReader implements SecretGate {
   }
 
   private readCode(): string {
+    const captchaShown = `() => {
+    const isShown = (element) => {
+      const box = element.getBoundingClientRect();
+      if (box.width < 10 || box.height < 10) {
+        return false;
+      }
+      for (let node = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+          return false;
+        }
+      }
+      return true;
+    };
+    const asksForAction = (src) => {
+      if (/recaptcha\\/(api2|enterprise)\\/anchor/i.test(src)) {
+        return !/[?&#]size=invisible/i.test(src);
+      }
+      if (/recaptcha\\/(api2|enterprise)\\/bframe/i.test(src)) {
+        return true;
+      }
+      if (/hcaptcha\\.com/i.test(src)) {
+        return /frame=(checkbox|challenge)/i.test(src) && !/size=invisible/i.test(src);
+      }
+      return /challenges\\.cloudflare\\.com/i.test(src);
+    };
+    const widget = Array.from(document.querySelectorAll('iframe')).some((frame) => asksForAction(frame.src) && isShown(frame));
+    const token = Array.from(
+      document.querySelectorAll('[name="g-recaptcha-response"], [name="h-captcha-response"], [name="cf-turnstile-response"]'),
+    ).some((field) => field.value !== '');
+    return widget && !token;
+  }`;
     return `
-      const captcha = await page.evaluate(${PageReader.CAPTCHA_SHOWN}).catch(() => false);
+      const captcha = await page.evaluate(${captchaShown}).catch(() => false);
 
       ${this.emptyAllFramesCode()}
       if (remaining > 0) {
