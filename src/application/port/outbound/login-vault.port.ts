@@ -1,11 +1,20 @@
+import type { TemporaryLink } from './browser-page.port.js';
+
+export const LOGIN_VAULT = Symbol('LOGIN_VAULT');
+
 export interface VaultItemState {
   itemId: string;
   ready: boolean;
   version: number;
-  form: { url: string; expiresAt: string } | null;
+  form: TemporaryLink | null;
 }
 
-export const LOGIN_VAULT = Symbol('LOGIN_VAULT');
+export interface VaultFillTarget {
+  sessionId: string;
+  pageUrl: string;
+  usernameSelector: string | null;
+  passwordSelector: string;
+}
 
 export interface LoginVault {
   openItem(userId: string, loginHost: string, siteName: string): Promise<VaultItemState>;
@@ -16,11 +25,7 @@ export interface LoginVault {
     afterVersion: number | null,
     signal: AbortSignal,
   ): Promise<VaultItemState>;
-  fill(
-    userId: string,
-    loginHost: string,
-    target: { sessionId: string; pageUrl: string; usernameSelector: string | null; passwordSelector: string },
-  ): Promise<'completed' | 'failed' | 'unknown'>;
+  fill(userId: string, loginHost: string, target: VaultFillTarget): Promise<'completed' | 'failed' | 'unknown'>;
   deleteItem(userId: string, loginHost: string): Promise<void>;
   listItemHosts(userId: string): Promise<string[]>;
   deleteVault(userId: string): Promise<void>;
