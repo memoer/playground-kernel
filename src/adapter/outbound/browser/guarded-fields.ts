@@ -26,4 +26,43 @@ export class GuardedFields {
       /passw|비밀번호/i.test(names)
     );
   }`;
+
+  public static readonly EMPTY_ALL_FRAMES = String.raw`
+    const emptyAllFrames = async () => {
+      let remaining = 0;
+      for (const frame of page.frames()) {
+        if (frame.isDetached()) {
+          continue;
+        }
+        try {
+          remaining += await frame.evaluate(() => {
+            const fieldsIn = (root, found) => {
+              for (const field of root.querySelectorAll('input, textarea')) {
+                found.push(field);
+              }
+              for (const element of root.querySelectorAll('*')) {
+                if (element.shadowRoot) {
+                  fieldsIn(element.shadowRoot, found);
+                }
+              }
+              return found;
+            };
+            const isGuarded = ${GuardedFields.IS_GUARDED};
+            const guarded = fieldsIn(document, []).filter(isGuarded);
+            for (const field of guarded) {
+              const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+              Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, '');
+              if (field.hasAttribute('value')) {
+                field.setAttribute('value', '');
+              }
+            }
+            return guarded.filter((field) => field.value !== '' || field.getAttribute('value')).length;
+          });
+        } catch {
+          remaining += 1;
+        }
+      }
+      return remaining;
+    };
+  `;
 }

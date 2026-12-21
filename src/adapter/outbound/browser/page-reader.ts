@@ -33,30 +33,6 @@ export class PageReader implements SecretGate {
   private static readonly PART_SIZE = 20_000;
   private static readonly MAX_LINKS = 500;
 
-  private static readonly EMPTY_GUARDED_FIELDS = `() => {
-    const fieldsIn = (root, found) => {
-      for (const field of root.querySelectorAll('input, textarea')) {
-        found.push(field);
-      }
-      for (const element of root.querySelectorAll('*')) {
-        if (element.shadowRoot) {
-          fieldsIn(element.shadowRoot, found);
-        }
-      }
-      return found;
-    };
-    const isGuarded = ${GuardedFields.IS_GUARDED};
-    const guarded = fieldsIn(document, []).filter(isGuarded);
-    for (const field of guarded) {
-      const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, '');
-      if (field.hasAttribute('value')) {
-        field.setAttribute('value', '');
-      }
-    }
-    return guarded.filter((field) => field.value !== '' || field.getAttribute('value')).length;
-  }`;
-
   private static readonly CAPTCHA_SHOWN = `() => {
     const isShown = (element) => {
       const box = element.getBoundingClientRect();
@@ -182,17 +158,8 @@ export class PageReader implements SecretGate {
 
   private emptyAllFramesCode(): string {
     return `
-      let remaining = 0;
-      for (const frame of page.frames()) {
-        if (frame.isDetached()) {
-          continue;
-        }
-        try {
-          remaining += await frame.evaluate(${PageReader.EMPTY_GUARDED_FIELDS});
-        } catch {
-          remaining += 1;
-        }
-      }
+      ${GuardedFields.EMPTY_ALL_FRAMES}
+      const remaining = await emptyAllFrames();
     `;
   }
 
