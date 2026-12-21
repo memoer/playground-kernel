@@ -1,0 +1,203 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BROWSER_PAGES,
+  type BrowserPages,
+  type BrowserSummary,
+} from '@/application/port/outbound/browser-page.port.js';
+import { RUN_PORT, type RunPort, type RunRecord } from '@/application/port/outbound/run.port.js';
+import type { PermissionLevel } from '@/domain/enums/permission-level.js';
+import { KoreaDate } from '@/lib/korea-date.js';
+import { AgentLoop } from '../agent/agent-loop.js';
+import { AgentTextBook, type AgentTexts } from '../agent/agent-texts.js';
+import { LOGIN_DESK, type LoginDesk } from '../agent/collaborators.js';
+import { EventLog } from '../conversation/event-log.js';
+import type { RunContext, RunOutcome } from './run-context.js';
+import { RunReporter } from './run-reporter.js';
+
+export interface StartRun {
+  conversationId: string;
+  userId: string;
+  permissionLevel: PermissionLevel;
+  clientMessageId: string;
+  text: string;
+}
+
+export type StartResult =
+  | { kind: 'started'; runId: string }
+  | { kind: 'repeated'; runId: string }
+  | { kind: 'busy'; conversationId: string; runId: string }
+  | { kind: 'stopping' };
+
+interface LiveRun {
+  conversationId: string;
+  controller: AbortController;
+  done: Promise<void>;
+}
+
+@Injectable()
+export class RunRegistry {
+  private readonly logger = new Logger(RunRegistry.name);
+  private readonly live = new Map<string, LiveRun>();
+  private stopping = false;
+
+  public constructor(
+    @Inject(RUN_PORT) private readonly runs: RunPort,
+    private readonly log: EventLog,
+    private readonly book: AgentTextBook,
+    private readonly loop: AgentLoop,
+    @Inject(BROWSER_PAGES) private readonly pages: BrowserPages,
+    @Inject(LOGIN_DESK) private readonly login: LoginDesk,
+    private readonly reporter: RunReporter,
+    private readonly koreaDate: KoreaDate,
+  ) {}
+
+  public async start(input: StartRun): Promise<StartResult> {
+    if (this.stopping) {
+      return { kind: 'stopping' };
+    }
+    const insertion = await this.runs.insert({
+      conversationId: input.conversationId,
+      userId: input.userId,
+      clientMessageId: input.clientMessageId,
+      userText: input.text,
+    });
+    if (insertion.kind === 'repeated') {
+      return { kind: 'repeated', runId: insertion.run.id };
+    }
+    if (insertion.kind === 'busy') {
+      return { kind: 'busy', conversationId: insertion.run.conversationId, runId: insertion.run.id };
+    }
+    this.launch(insertion.run, input.permissionLevel);
+    return { kind: 'started', runId: insertion.run.id };
+  }
+
+  public cancel(runId: string): void {
+    this.live.get(runId)?.controller.abort();
+  }
+
+  public async cancelConversation(conversationId: string): Promise<void> {
+    const entries = [...this.live.values()].filter((entry) => entry.conversationId === conversationId);
+    for (const entry of entries) {
+      entry.controller.abort();
+    }
+    await Promise.all(entries.map((entry) => entry.done));
+  }
+
+  public async abortAll(): Promise<void> {
+    this.stopping = true;
+    const entries = [...this.live.values()];
+    for (const entry of entries) {
+      entry.controller.abort();
+    }
+    await Promise.all(entries.map((entry) => entry.done));
+  }
+
+  public interruptLeftovers(): Promise<number> {
+    return this.runs.updateUnfinishedToInterrupted();
+  }
+
+  private launch(record: RunRecord, permissionLevel: PermissionLevel): void {
+    const controller = new AbortController();
+    const done = this.execute(record, permissionLevel, controller.signal).finally(() => {
+      this.live.delete(record.id);
+    });
+    this.live.set(record.id, { conversationId: record.conversationId, controller, done });
+  }
+
+  private async execute(record: RunRecord, permissionLevel: PermissionLevel, signal: AbortSignal): Promise<void> {
+    let texts: AgentTexts | null = null;
+    let outcome: RunOutcome;
+    try {
+      await this.log.append(record.conversationId, 'user_message', { text: record.userText });
+      await this.log.append(record.conversationId, 'run_started', { runId: record.id });
+      texts = await this.book.load();
+      const history = await this.historyOf(record.conversationId);
+      const run: RunContext = {
+        runId: record.id,
+        conversationId: record.conversationId,
+        userId: record.userId,
+        permissionLevel,
+        userText: record.userText,
+        today: this.koreaDate.describe(),
+        history,
+        signal,
+        texts,
+      };
+      outcome = await this.loop.run(run);
+    } catch (error) {
+      this.logger.error(`Run ${record.id} could not work: ${RunRegistry.describe(error)}`);
+      outcome = RunRegistry.internalError(texts);
+    }
+    await this.end(record, outcome);
+  }
+
+  private async historyOf(conversationId: string): Promise<RunContext['history']> {
+    const exchanges = await this.runs.findHistoryByConversationId(conversationId);
+    return exchanges.flatMap((exchange) => [
+      { role: 'user' as const, text: exchange.userText },
+      { role: 'assistant' as const, text: exchange.answer },
+    ]);
+  }
+
+  private async end(record: RunRecord, outcome: RunOutcome): Promise<void> {
+    const runId = record.id;
+    await this.guarded(runId, 'the login desk', 'warn', () => this.login.endRun(runId));
+    await this.guarded(runId, 'the browser', 'warn', () => this.pages.endRun(runId, outcome.status !== 'failed'));
+    const summary = this.summaryOf(runId);
+    await this.guarded(runId, 'the run row', 'error', () =>
+      this.runs.updateToEnded(runId, {
+        status: outcome.status,
+        answer: outcome.answer,
+        result: outcome.result,
+        failureCode: outcome.failureCode ?? null,
+        siteHost: summary?.siteHost ?? null,
+        replayIds: summary?.replayIds ?? [],
+      }),
+    );
+    await this.guarded(runId, 'the run_ended event', 'error', () =>
+      this.log.append(record.conversationId, 'run_ended', {
+        runId,
+        status: outcome.status,
+        answer: outcome.answer,
+        ...(outcome.failureCode ? { failureCode: outcome.failureCode } : {}),
+      }),
+    );
+    void this.guarded(runId, 'the report', 'warn', () => this.reporter.report(runId, summary?.sessionId ?? null));
+  }
+
+  private summaryOf(runId: string): BrowserSummary | null {
+    try {
+      return this.pages.summary(runId);
+    } catch (error) {
+      this.logger.warn(`Run ${runId}: the browser summary failed: ${RunRegistry.describe(error)}`);
+      return null;
+    }
+  }
+
+  private async guarded(
+    runId: string,
+    step: string,
+    severity: 'warn' | 'error',
+    action: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.logger[severity](`Run ${runId}: ${step} failed at the end: ${RunRegistry.describe(error)}`);
+    }
+  }
+
+  private static internalError(texts: AgentTexts | null): RunOutcome {
+    const fallbackAnswer = '문제가 생겨 작업을 끝내지 못했습니다. 잠시 뒤에 다시 시도해 주세요.';
+    return {
+      status: 'failed',
+      answer: texts?.say('failure.internal_error') ?? fallbackAnswer,
+      result: 'failed',
+      failureCode: 'internal_error',
+    };
+  }
+
+  private static describe(error: unknown): string {
+    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
+  }
+}

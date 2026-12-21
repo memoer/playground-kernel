@@ -34,6 +34,15 @@ export class QuestionAdapter implements QuestionPort {
     return rows.map((row) => this.toRow(row));
   }
 
+  public async findPendingByConversationId(conversationId: string): Promise<QuestionRow | null> {
+    const row = await this.selectRows()
+      .where('runs.conversation_id', '=', conversationId)
+      .where('questions.status', '=', 'pending')
+      .orderBy('questions.expires_at')
+      .executeTakeFirst();
+    return row ? this.toRow(row) : null;
+  }
+
   private selectRows() {
     return this.db
       .selectFrom('questions')

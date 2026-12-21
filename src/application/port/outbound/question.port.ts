@@ -26,6 +26,7 @@ export interface QuestionPort {
   insert(question: NewQuestionRow): Promise<void>;
   findById(questionId: string): Promise<QuestionRow | null>;
   findAllPending(): Promise<QuestionRow[]>;
+  findPendingByConversationId(conversationId: string): Promise<QuestionRow | null>;
   updateToAnswered(questionId: string, answer: object): Promise<boolean>;
   updateToClosed(questionId: string, status: 'expired' | 'cancelled'): Promise<boolean>;
 }
