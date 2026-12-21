@@ -31,10 +31,20 @@ interface PageState {
   fingerprint: string;
 }
 
+interface OperatorTimes {
+  navigationMs: number;
+  actionMs: number;
+  changeWaitMs: number;
+  changePollMs: number;
+}
+
 export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
-  private static readonly ACTION_TIMEOUT_MS = 5_000;
-  private static readonly CHANGE_WAIT_MS = 3_000;
-  private static readonly CHANGE_POLL_MS = 300;
+  private static readonly DEFAULT_TIMES: OperatorTimes = {
+    navigationMs: 20_000,
+    actionMs: 5_000,
+    changeWaitMs: 3_000,
+    changePollMs: 300,
+  };
 
   private static readonly FACTS_OF_ELEMENT = String.raw`(el) => {
     const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
@@ -143,11 +153,15 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     page.on('dialog', handler);
   `;
 
+  private readonly times: OperatorTimes;
+
   public constructor(
     private readonly session: BrowserSession,
     private readonly reader: PageReader,
-    private readonly options: { navigationTimeoutMs?: number } = {},
-  ) {}
+    times: Partial<OperatorTimes> = {},
+  ) {
+    this.times = { ...PageOperator.DEFAULT_TIMES, ...times };
+  }
 
   public async open(url: string): Promise<PageView> {
     const navigation = await this.navigate(url);
@@ -178,7 +192,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       if ((await locator.count()) === 0) {
         return null;
       }
-      const facts = await locator.first().evaluate(${PageOperator.FACTS_OF_ELEMENT}, undefined, { timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+      const facts = await locator.first().evaluate(${PageOperator.FACTS_OF_ELEMENT}, undefined, { timeout: ${this.times.actionMs} });
       return { ...facts, pageUrl: page.url() };
     `);
   }
@@ -191,7 +205,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       if ((await locator.count()) === 0) {
         return false;
       }
-      await locator.first().click({ trial: true, timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+      await locator.first().click({ trial: true, timeout: ${this.times.actionMs} });
       return true;
     `,
       { repeatable: true },
@@ -203,7 +217,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       `
       let stage = 'act';
       try {
-        await ${PageOperator.locator(ref)}.first().click({ timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+        await ${PageOperator.locator(ref)}.first().click({ timeout: ${this.times.actionMs} });
         return { dialogs, error: null, stage };
       } catch (error) {
         return { dialogs, error: String(error && error.message).slice(0, 200), stage };
@@ -232,10 +246,10 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       let stage = 'check';
       const field = ${PageOperator.locator(ref)}.first();
       try {
-        await field.fill(${JSON.stringify(text)}, { timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+        await field.fill(${JSON.stringify(text)}, { timeout: ${this.times.actionMs} });
         stage = 'act';
         if (${pressEnter}) {
-          await field.press('Enter', { timeout: ${PageOperator.ACTION_TIMEOUT_MS} });
+          await field.press('Enter', { timeout: ${this.times.actionMs} });
         }
         return { dialogs, error: null, stage };
       } catch (error) {
@@ -276,7 +290,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
   }
 
   private async navigate(url: string): Promise<Navigation> {
-    const timeout = this.options.navigationTimeoutMs ?? 20_000;
+    const timeout = this.times.navigationMs;
     const result = await this.session.execute(
       `
       try {
@@ -368,10 +382,10 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
   }
 
   private async waitForChange(before: PageState): Promise<PageView | null> {
-    const deadline = Date.now() + PageOperator.CHANGE_WAIT_MS;
+    const deadline = Date.now() + this.times.changeWaitMs;
     try {
       while (Date.now() < deadline) {
-        await setTimeout(PageOperator.CHANGE_POLL_MS);
+        await setTimeout(this.times.changePollMs);
         await this.activateNewTab(before.tabs);
         if ((await this.stateOf()).fingerprint !== before.fingerprint) {
           return await this.reader.read(1);

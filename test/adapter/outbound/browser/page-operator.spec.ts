@@ -120,7 +120,12 @@ describe('PageOperator', () => {
   const build = (inner: BrowserSession, captchaWaitMs = 500): void => {
     session = inner;
     reader = new PageReader(session, { captchaWaitMs, captchaPollMs: 100 });
-    operator = new PageOperator(session, reader, { navigationTimeoutMs: 1500 });
+    operator = new PageOperator(session, reader, {
+      navigationMs: 1_500,
+      actionMs: 1_000,
+      changeWaitMs: 600,
+      changePollMs: 100,
+    });
   };
 
   const refOf = async (role: string, name: string): Promise<string> => {
