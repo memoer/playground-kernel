@@ -1,0 +1,695 @@
+[
+  {
+    "name": "네이버",
+    "aliases": ["naver", "엔이버"],
+    "category": "portal",
+    "homeUrl": "https://www.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 포털이며, 새 기기나 해외 IP에서는 캡차나 2단계 인증이 자주 나옵니다."
+  },
+  {
+    "name": "네이버 메일",
+    "aliases": ["naver mail", "네이버 이메일"],
+    "category": "mail",
+    "homeUrl": "https://mail.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login?url=https%3A%2F%2Fmail.naver.com",
+    "passwordLogin": "yes",
+    "notes": "네이버 계정으로 로그인하는 메일이며, 2단계 인증이 켜져 있으면 앱 승인이 필요합니다."
+  },
+  {
+    "name": "다음",
+    "aliases": ["daum"],
+    "category": "portal",
+    "homeUrl": "https://www.daum.net/",
+    "loginUrl": "https://logins.daum.net/accounts/loginform.do",
+    "passwordLogin": "yes",
+    "notes": "다음 포털이며, 로그인은 카카오계정으로 통합되어 있어 2단계 인증이 나올 수 있습니다."
+  },
+  {
+    "name": "다음 메일",
+    "aliases": ["한메일", "한메일넷", "daum mail"],
+    "category": "mail",
+    "homeUrl": "https://mail.daum.net/",
+    "loginUrl": "https://logins.daum.net/accounts/loginform.do",
+    "passwordLogin": "yes",
+    "notes": "다음(한메일) 메일이며, 카카오계정으로 로그인합니다."
+  },
+  {
+    "name": "카카오",
+    "aliases": ["kakao", "카카오계정", "카카오톡"],
+    "category": "portal",
+    "homeUrl": "https://www.kakaocorp.com/",
+    "loginUrl": "https://accounts.kakao.com/login/?continue=https%3A%2F%2Fwww.kakao.com",
+    "passwordLogin": "yes",
+    "notes": "카카오계정 로그인이며, QR이나 푸시 로그인이 먼저 보이고 새 환경에서는 휴대폰 인증이 나올 수 있습니다."
+  },
+  {
+    "name": "쿠팡",
+    "aliases": ["coupang", "쿠팡 와우"],
+    "category": "shopping",
+    "homeUrl": "https://www.coupang.com/",
+    "loginUrl": "https://login.coupang.com/login/login.pang",
+    "passwordLogin": "yes",
+    "notes": "쿠팡 구매자 사이트이며, 봇 차단이 강해 접속이 막힐 수 있고 판매자는 쿠팡 Wing입니다."
+  },
+  {
+    "name": "11번가",
+    "aliases": ["십일번가", "11st"],
+    "category": "shopping",
+    "homeUrl": "https://www.11st.co.kr/",
+    "loginUrl": "https://login.11st.co.kr/auth/front/login.tmall",
+    "passwordLogin": "yes",
+    "notes": "11번가 구매자 사이트이며, 네이버나 카카오 간편 로그인도 함께 있습니다."
+  },
+  {
+    "name": "G마켓",
+    "aliases": ["지마켓", "gmarket"],
+    "category": "shopping",
+    "homeUrl": "https://www.gmarket.co.kr/",
+    "loginUrl": "https://signin.gmarket.co.kr/LogIn/LogIn",
+    "passwordLogin": "yes",
+    "notes": "G마켓 구매자 사이트이며, 옥션과 계정을 함께 씁니다."
+  },
+  {
+    "name": "옥션",
+    "aliases": ["auction"],
+    "category": "shopping",
+    "homeUrl": "https://www.auction.co.kr/",
+    "loginUrl": "https://memberssl.auction.co.kr/Authenticate/default.aspx",
+    "passwordLogin": "yes",
+    "notes": "옥션 구매자 사이트이며, G마켓과 계정을 함께 씁니다."
+  },
+  {
+    "name": "SSG닷컴",
+    "aliases": ["쓱", "쓱닷컴", "ssg", "신세계몰", "이마트몰"],
+    "category": "shopping",
+    "homeUrl": "https://www.ssg.com/",
+    "loginUrl": "https://member.ssg.com/member/login.ssg",
+    "passwordLogin": "yes",
+    "notes": "SSG닷컴(이마트몰, 신세계몰) 구매자 사이트입니다."
+  },
+  {
+    "name": "롯데온",
+    "aliases": ["lotteon", "롯데on"],
+    "category": "shopping",
+    "homeUrl": "https://www.lotteon.com/",
+    "loginUrl": "https://www.lotteon.com/p/member/login/common",
+    "passwordLogin": "yes",
+    "notes": "롯데 통합 쇼핑몰입니다."
+  },
+  {
+    "name": "무신사",
+    "aliases": ["musinsa"],
+    "category": "shopping",
+    "homeUrl": "https://www.musinsa.com/",
+    "loginUrl": "https://www.musinsa.com/auth/login",
+    "passwordLogin": "yes",
+    "notes": "무신사 패션 쇼핑몰입니다."
+  },
+  {
+    "name": "올리브영",
+    "aliases": ["올영", "oliveyoung", "CJ올리브영"],
+    "category": "shopping",
+    "homeUrl": "https://www.oliveyoung.co.kr/",
+    "loginUrl": "https://www.oliveyoung.co.kr/store/login/loginForm.do",
+    "passwordLogin": "yes",
+    "notes": "올리브영 쇼핑몰이며, 봇 차단으로 접속이 막힐 수 있습니다."
+  },
+  {
+    "name": "컬리",
+    "aliases": ["마켓컬리", "kurly"],
+    "category": "shopping",
+    "homeUrl": "https://www.kurly.com/",
+    "loginUrl": "https://www.kurly.com/member/login",
+    "passwordLogin": "yes",
+    "notes": "컬리(옛 마켓컬리) 새벽배송 쇼핑몰입니다."
+  },
+  {
+    "name": "오늘의집",
+    "aliases": ["오집", "ohou"],
+    "category": "shopping",
+    "homeUrl": "https://ohou.se/",
+    "loginUrl": "https://ohou.se/users/sign_in",
+    "passwordLogin": "yes",
+    "notes": "오늘의집 인테리어 쇼핑몰이며, 주소는 ohou.se이고 소셜 로그인도 있습니다."
+  },
+  {
+    "name": "당근",
+    "aliases": ["당근마켓", "daangn"],
+    "category": "shopping",
+    "homeUrl": "https://www.daangn.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "당근 중고거래이며, 웹 로그인은 휴대폰 번호 인증이 필요합니다."
+  },
+  {
+    "name": "네이버 쇼핑",
+    "aliases": ["naver shopping"],
+    "category": "shopping",
+    "homeUrl": "https://shopping.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 쇼핑 구매자 사이트이며, 네이버 계정으로 로그인합니다."
+  },
+  {
+    "name": "배달의민족",
+    "aliases": ["배민", "baemin", "우아한형제들"],
+    "category": "delivery",
+    "homeUrl": "https://www.baemin.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "배달의민족 주문(구매자) 사이트이며, 앱 중심이라 웹 기능이 제한적이고 사장님은 배민 사장님광장입니다."
+  },
+  {
+    "name": "요기요",
+    "aliases": ["yogiyo"],
+    "category": "delivery",
+    "homeUrl": "https://www.yogiyo.co.kr/",
+    "loginUrl": null,
+    "passwordLogin": "unknown",
+    "notes": "요기요 주문(구매자) 사이트이며, 소셜이나 휴대폰 로그인 중심이고 사장님은 요기요 사장님입니다."
+  },
+  {
+    "name": "쿠팡이츠",
+    "aliases": ["coupang eats"],
+    "category": "delivery",
+    "homeUrl": "https://www.coupangeats.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "쿠팡이츠 주문(구매자) 사이트이며, 앱 중심이고 사장님은 쿠팡이츠 스토어입니다."
+  },
+  {
+    "name": "배민 사장님광장",
+    "aliases": ["사장님광장", "배민 사장님", "배민"],
+    "category": "owner_portal",
+    "homeUrl": "https://ceo.baemin.com/",
+    "loginUrl": "https://ceo.baemin.com/login",
+    "passwordLogin": "yes",
+    "notes": "배민 사장님 포털이며, 주문과 매출 조회는 배민셀프서비스에서 하고 계정은 서로 같습니다."
+  },
+  {
+    "name": "배민셀프서비스",
+    "aliases": ["배민 사장님 셀프", "배민"],
+    "category": "owner_portal",
+    "homeUrl": "https://self.baemin.com/",
+    "loginUrl": "https://ceo.baemin.com/login",
+    "passwordLogin": "yes",
+    "notes": "배민 사장님의 입점, 주문, 정산, 매출 확인 화면이며, 사장님광장과 계정을 함께 씁니다."
+  },
+  {
+    "name": "요기요 사장님",
+    "aliases": ["요기요 사장님사이트", "요기요 사장님 포털", "yogiyo ceo", "요기요"],
+    "category": "owner_portal",
+    "homeUrl": "https://ceo.yogiyo.co.kr/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "요기요 사장님 전용 사이트이며, 로그인 주소는 홈에서 찾아가야 합니다."
+  },
+  {
+    "name": "쿠팡이츠 스토어",
+    "aliases": ["쿠팡이츠 사장님", "쿠팡이츠 매장", "쿠팡이츠 판매자", "쿠팡이츠 파트너", "쿠팡이츠"],
+    "category": "owner_portal",
+    "homeUrl": "https://store.coupangeats.com/",
+    "loginUrl": "https://store.coupangeats.com/merchant/login",
+    "passwordLogin": "yes",
+    "notes": "쿠팡이츠 사장님의 매출과 정산 조회 사이트이며, 봇 차단으로 접속이 막힐 수 있습니다."
+  },
+  {
+    "name": "땡겨요 사장님",
+    "aliases": ["땡겨요", "신한 땡겨요"],
+    "category": "owner_portal",
+    "homeUrl": "https://boss.ddangyo.com/",
+    "loginUrl": null,
+    "passwordLogin": "unknown",
+    "notes": "신한 땡겨요 사장님 사이트이며, 앱 중심이라 웹 주소가 달라질 수 있습니다."
+  },
+  {
+    "name": "쿠팡 Wing",
+    "aliases": ["쿠팡 윙", "쿠팡 판매자", "wing", "쿠팡 셀러", "쿠팡"],
+    "category": "seller_center",
+    "homeUrl": "https://wing.coupang.com/",
+    "loginUrl": "https://wing.coupang.com/login",
+    "passwordLogin": "yes",
+    "notes": "쿠팡 판매자(마켓플레이스) 센터이며, OTP나 2단계 인증이 나올 수 있습니다."
+  },
+  {
+    "name": "네이버 스마트스토어센터",
+    "aliases": ["스마트스토어", "스마트스토어센터", "스스", "네이버 판매자센터", "sell.smartstore"],
+    "category": "seller_center",
+    "homeUrl": "https://sell.smartstore.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login?url=https%3A%2F%2Fsell.smartstore.naver.com",
+    "passwordLogin": "yes",
+    "notes": "네이버 스마트스토어 판매자 센터이며, 네이버 계정이나 커머스 ID로 로그인하고 2단계 인증이 나올 수 있습니다."
+  },
+  {
+    "name": "네이버 스마트플레이스",
+    "aliases": ["스마트플레이스", "네이버 플레이스", "네이버 사장님", "스플"],
+    "category": "seller_center",
+    "homeUrl": "https://new.smartplace.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 업체 관리(리뷰, 예약) 사이트이며, 네이버 계정으로 로그인합니다."
+  },
+  {
+    "name": "11번가 셀러오피스",
+    "aliases": ["셀러오피스", "11번가 판매자", "11번가 셀러", "11번가"],
+    "category": "seller_center",
+    "homeUrl": "https://soffice.11st.co.kr/",
+    "loginUrl": "https://login.11st.co.kr/auth/front/selleroffice/login.tmall",
+    "passwordLogin": "yes",
+    "notes": "11번가 판매자 사이트이며, 구매자 사이트와 로그인 주소가 다릅니다."
+  },
+  {
+    "name": "ESM Plus",
+    "aliases": ["이에스엠플러스", "ESM", "지마켓 판매자", "옥션 판매자"],
+    "category": "seller_center",
+    "homeUrl": "https://www.esmplus.com/",
+    "loginUrl": "https://www.esmplus.com/Member/AdminLogin",
+    "passwordLogin": "yes",
+    "notes": "G마켓과 옥션의 통합 판매자 센터입니다."
+  },
+  {
+    "name": "카페24",
+    "aliases": ["cafe24", "카페이십사"],
+    "category": "seller_center",
+    "homeUrl": "https://www.cafe24.com/",
+    "loginUrl": "https://eclogin.cafe24.com/Shop/",
+    "passwordLogin": "yes",
+    "notes": "카페24 쇼핑몰 운영자 사이트이며, 운영자 로그인과 호스팅 로그인이 서로 다릅니다."
+  },
+  {
+    "name": "아임웹",
+    "aliases": ["imweb"],
+    "category": "seller_center",
+    "homeUrl": "https://imweb.me/",
+    "loginUrl": "https://imweb.me/login",
+    "passwordLogin": "yes",
+    "notes": "아임웹 홈페이지와 쇼핑몰 빌더입니다."
+  },
+  {
+    "name": "토스플레이스",
+    "aliases": ["toss place", "토스 포스"],
+    "category": "seller_center",
+    "homeUrl": "https://www.tossplace.com/",
+    "loginUrl": "https://dashboard.tossplace.com/",
+    "passwordLogin": "unknown",
+    "notes": "토스플레이스 POS 매출 대시보드이며, 휴대폰 간편 로그인일 가능성이 높습니다."
+  },
+  {
+    "name": "캐시노트",
+    "aliases": ["cashnote"],
+    "category": "tax_finance",
+    "homeUrl": "https://cashnote.kr/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "캐시노트 사장님 매출관리이며, 웹은 소개 위주라 앱이나 휴대폰 인증이 필요합니다."
+  },
+  {
+    "name": "홈택스",
+    "aliases": ["국세청", "국세청 홈택스", "세금계산서", "부가세", "hometax"],
+    "category": "tax_finance",
+    "homeUrl": "https://www.hometax.go.kr/",
+    "loginUrl": "https://hometax.go.kr/websquare/websquare.html?w2xPath=/ui/pp/index_pp.xml",
+    "passwordLogin": "no",
+    "notes": "국세청 홈택스(세금계산서, 현금영수증, 부가세)이며, 공동·금융·간편 인증이 필요합니다."
+  },
+  {
+    "name": "위택스",
+    "aliases": ["wetax", "지방세"],
+    "category": "tax_finance",
+    "homeUrl": "https://www.wetax.go.kr/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "지방세 납부와 조회 사이트이며, 공동인증서나 간편인증이 필요합니다."
+  },
+  {
+    "name": "여신금융협회 카드매출조회",
+    "aliases": ["여신금융협회", "카드매출", "카드매출조회"],
+    "category": "tax_finance",
+    "homeUrl": "https://www.cardsales.or.kr/",
+    "loginUrl": "https://www.cardsales.or.kr/signin",
+    "passwordLogin": "yes",
+    "notes": "가맹점의 카드 매출 조회 사이트이며, 사업자 인증과 휴대폰 본인인증이 나올 수 있습니다."
+  },
+  {
+    "name": "여신금융협회",
+    "aliases": ["여신협회", "kcfa"],
+    "category": "tax_finance",
+    "homeUrl": "https://www.crefia.or.kr/",
+    "loginUrl": null,
+    "passwordLogin": "unknown",
+    "notes": "여신금융협회 본 사이트이며, 카드 매출 조회는 카드매출조회 사이트에서 합니다."
+  },
+  {
+    "name": "정부24",
+    "aliases": ["정부이십사", "gov24", "민원24"],
+    "category": "government",
+    "homeUrl": "https://www.gov.kr/",
+    "loginUrl": "https://www.gov.kr/nlogin/?Mcode=1100",
+    "passwordLogin": "no",
+    "notes": "정부24 민원 사이트이며, 공동·금융·간편 인증이 필요합니다."
+  },
+  {
+    "name": "국민건강보험",
+    "aliases": ["건강보험", "건보", "건보공단", "국민건강보험공단"],
+    "category": "government",
+    "homeUrl": "https://www.nhis.or.kr/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "국민건강보험 개인 사이트이며, 공동이나 간편 인증이 필요하고 사업장용은 edi.nhis.or.kr입니다."
+  },
+  {
+    "name": "국민연금",
+    "aliases": ["국민연금공단"],
+    "category": "government",
+    "homeUrl": "https://www.nps.or.kr/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "국민연금 사이트이며, 공동이나 간편 인증이 필요하고 민원은 minwon.nps.or.kr입니다."
+  },
+  {
+    "name": "고용24",
+    "aliases": ["워크넷", "work24", "고용센터", "고용보험"],
+    "category": "government",
+    "homeUrl": "https://www.work24.go.kr/cm/main.do",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "고용24(옛 워크넷, 고용보험) 사이트이며, 공동·간편 인증이나 아이디 로그인을 씁니다."
+  },
+  {
+    "name": "코레일",
+    "aliases": ["korail", "KTX", "코레일톡", "기차"],
+    "category": "travel",
+    "homeUrl": "https://www.korail.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "코레일 KTX와 일반열차 예매이며, 대기열과 봇 방지가 있습니다."
+  },
+  {
+    "name": "SRT",
+    "aliases": ["에스알티", "수서고속철도"],
+    "category": "travel",
+    "homeUrl": "https://etk.srail.kr/",
+    "loginUrl": "https://etk.srail.kr/cmc/01/selectLoginForm.do",
+    "passwordLogin": "yes",
+    "notes": "SRT 예매이며, 대기열과 보안문자가 나올 수 있습니다."
+  },
+  {
+    "name": "야놀자",
+    "aliases": ["yanolja"],
+    "category": "travel",
+    "homeUrl": "https://www.yanolja.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "야놀자 숙박 예약이며, 소셜이나 휴대폰 로그인 중심이고 NOL 주소로 넘어갈 수 있습니다."
+  },
+  {
+    "name": "여기어때",
+    "aliases": ["goodchoice", "여기", "yeogi"],
+    "category": "travel",
+    "homeUrl": "https://www.yeogi.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "여기어때(yeogi.com) 숙박 예약이며, 소셜이나 휴대폰 로그인 중심입니다."
+  },
+  {
+    "name": "네이버 예약",
+    "aliases": ["naver booking"],
+    "category": "travel",
+    "homeUrl": "https://booking.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 예약이며, 네이버 계정으로 로그인합니다."
+  },
+  {
+    "name": "인터파크 트리플",
+    "aliases": ["인터파크", "놀티켓", "nol", "인터파크티켓", "트리플"],
+    "category": "travel",
+    "homeUrl": "https://tickets.interpark.com/",
+    "loginUrl": null,
+    "passwordLogin": "unknown",
+    "notes": "인터파크 티켓이며, NOL(야놀자 그룹)로 통합되어 주소가 넘어갈 수 있고 로그인 방식은 확인되지 않았습니다."
+  },
+  {
+    "name": "캐치테이블",
+    "aliases": ["catchtable"],
+    "category": "travel",
+    "homeUrl": "https://www.catchtable.net/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "캐치테이블 식당 예약이며, 앱 중심이고 휴대폰이나 소셜 로그인을 씁니다."
+  },
+  {
+    "name": "사람인",
+    "aliases": ["saramin"],
+    "category": "jobs",
+    "homeUrl": "https://www.saramin.co.kr/",
+    "loginUrl": "https://www.saramin.co.kr/zf_user/auth",
+    "passwordLogin": "yes",
+    "notes": "사람인 채용 사이트이며, 개인과 기업 로그인이 나뉘어 있습니다."
+  },
+  {
+    "name": "잡코리아",
+    "aliases": ["jobkorea"],
+    "category": "jobs",
+    "homeUrl": "https://www.jobkorea.co.kr/",
+    "loginUrl": "https://www.jobkorea.co.kr/Login/Login_Tot.asp",
+    "passwordLogin": "yes",
+    "notes": "잡코리아 채용 사이트이며, 개인과 기업 로그인이 나뉘어 있습니다."
+  },
+  {
+    "name": "원티드",
+    "aliases": ["wanted"],
+    "category": "jobs",
+    "homeUrl": "https://www.wanted.co.kr/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "원티드 채용 사이트이며, 이메일 인증코드나 소셜 로그인을 씁니다."
+  },
+  {
+    "name": "직방",
+    "aliases": ["zigbang"],
+    "category": "realestate",
+    "homeUrl": "https://www.zigbang.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "직방 부동산이며, 소셜이나 휴대폰 로그인을 씁니다."
+  },
+  {
+    "name": "네이버 부동산",
+    "aliases": ["naver land", "부동산"],
+    "category": "realestate",
+    "homeUrl": "https://new.land.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 부동산이며, 매물 조회는 로그인 없이 되고 호스트가 바뀔 수 있습니다."
+  },
+  {
+    "name": "유튜브",
+    "aliases": ["youtube", "yt"],
+    "category": "media",
+    "homeUrl": "https://www.youtube.com/",
+    "loginUrl": "https://accounts.google.com/ServiceLogin?service=youtube",
+    "passwordLogin": "yes",
+    "notes": "유튜브이며, 구글 계정으로 로그인하고 새 기기에서는 2단계 인증이나 자동화 차단이 자주 나옵니다."
+  },
+  {
+    "name": "네이버 블로그",
+    "aliases": ["블로그"],
+    "category": "media",
+    "homeUrl": "https://blog.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 블로그이며, 네이버 계정으로 로그인합니다."
+  },
+  {
+    "name": "티스토리",
+    "aliases": ["tistory"],
+    "category": "media",
+    "homeUrl": "https://www.tistory.com/",
+    "loginUrl": "https://www.tistory.com/auth/login",
+    "passwordLogin": "yes",
+    "notes": "티스토리 블로그이며, 카카오계정으로 로그인합니다."
+  },
+  {
+    "name": "멜론",
+    "aliases": ["melon"],
+    "category": "media",
+    "homeUrl": "https://www.melon.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "멜론 음악 서비스이며, 카카오 계정 연동 로그인이 있습니다."
+  },
+  {
+    "name": "왓챠",
+    "aliases": ["watcha"],
+    "category": "media",
+    "homeUrl": "https://watcha.com/",
+    "loginUrl": "https://watcha.com/sign_in",
+    "passwordLogin": "yes",
+    "notes": "왓챠 영상 서비스이며, 서비스가 축소되거나 바뀐 적이 있습니다."
+  },
+  {
+    "name": "티빙",
+    "aliases": ["tving"],
+    "category": "media",
+    "homeUrl": "https://www.tving.com/",
+    "loginUrl": "https://user.tving.com/pc/user/login.tving",
+    "passwordLogin": "yes",
+    "notes": "티빙 영상 서비스이며, 웨이브와 합병이 추진되고 있습니다."
+  },
+  {
+    "name": "웨이브",
+    "aliases": ["wavve"],
+    "category": "media",
+    "homeUrl": "https://www.wavve.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "웨이브 영상 서비스이며, 티빙과 합병이 추진되고 있습니다."
+  },
+  {
+    "name": "쿠팡플레이",
+    "aliases": ["coupang play"],
+    "category": "media",
+    "homeUrl": "https://www.coupangplay.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "쿠팡플레이 영상 서비스이며, 쿠팡 와우 계정으로 로그인합니다."
+  },
+  {
+    "name": "디시인사이드",
+    "aliases": ["디시", "dcinside", "dc"],
+    "category": "community",
+    "homeUrl": "https://www.dcinside.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "디시인사이드 커뮤니티이며, 갤러리는 gall.dcinside.com이고 로그인 없이 읽을 수 있습니다."
+  },
+  {
+    "name": "에펨코리아",
+    "aliases": ["fmkorea", "펨코", "에펨"],
+    "category": "community",
+    "homeUrl": "https://www.fmkorea.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "에펨코리아 커뮤니티이며, 봇 차단이 강합니다."
+  },
+  {
+    "name": "루리웹",
+    "aliases": ["ruliweb"],
+    "category": "community",
+    "homeUrl": "https://bbs.ruliweb.com/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "루리웹 커뮤니티입니다."
+  },
+  {
+    "name": "클리앙",
+    "aliases": ["clien"],
+    "category": "community",
+    "homeUrl": "https://www.clien.net/",
+    "loginUrl": "https://www.clien.net/service/auth/login",
+    "passwordLogin": "yes",
+    "notes": "클리앙 커뮤니티입니다."
+  },
+  {
+    "name": "더쿠",
+    "aliases": ["theqoo"],
+    "category": "community",
+    "homeUrl": "https://theqoo.net/",
+    "loginUrl": null,
+    "passwordLogin": "yes",
+    "notes": "더쿠 커뮤니티입니다."
+  },
+  {
+    "name": "네이버 카페",
+    "aliases": ["카페"],
+    "category": "community",
+    "homeUrl": "https://section.cafe.naver.com/",
+    "loginUrl": "https://nid.naver.com/nidlogin.login",
+    "passwordLogin": "yes",
+    "notes": "네이버 카페이며, 네이버 계정으로 로그인합니다."
+  },
+  {
+    "name": "KB국민은행",
+    "aliases": ["국민은행", "kb", "케이비", "kb스타뱅킹"],
+    "category": "bank",
+    "homeUrl": "https://www.kbstar.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "KB국민은행이며, 공동·금융인증서, 보안프로그램, 보안키패드가 필요합니다."
+  },
+  {
+    "name": "신한은행",
+    "aliases": ["신한", "shinhan"],
+    "category": "bank",
+    "homeUrl": "https://www.shinhan.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "신한은행이며, 공동·금융인증서, 보안프로그램, OTP가 필요합니다."
+  },
+  {
+    "name": "우리은행",
+    "aliases": ["우리", "woori"],
+    "category": "bank",
+    "homeUrl": "https://spib.wooribank.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "우리은행이며, 공동·금융인증서와 보안프로그램이 필요합니다."
+  },
+  {
+    "name": "하나은행",
+    "aliases": ["하나", "hana"],
+    "category": "bank",
+    "homeUrl": "https://www.kebhana.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "하나은행이며, 공동·금융인증서와 보안프로그램이 필요합니다."
+  },
+  {
+    "name": "NH농협은행",
+    "aliases": ["농협", "nh", "농협은행"],
+    "category": "bank",
+    "homeUrl": "https://banking.nonghyup.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "NH농협은행이며, 공동·금융인증서와 보안프로그램이 필요합니다."
+  },
+  {
+    "name": "IBK기업은행",
+    "aliases": ["기업은행", "ibk"],
+    "category": "bank",
+    "homeUrl": "https://www.ibk.co.kr/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "IBK기업은행 사업자 인터넷뱅킹이며, 공동·금융인증서와 OTP가 필요합니다."
+  },
+  {
+    "name": "카카오뱅크",
+    "aliases": ["카뱅", "kakaobank"],
+    "category": "bank",
+    "homeUrl": "https://www.kakaobank.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "카카오뱅크이며, 앱 전용이라 웹뱅킹이 없습니다."
+  },
+  {
+    "name": "토스뱅크",
+    "aliases": ["토뱅", "toss bank"],
+    "category": "bank",
+    "homeUrl": "https://www.tossbank.com/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "토스뱅크이며, 앱 전용입니다."
+  },
+  {
+    "name": "토스",
+    "aliases": ["toss"],
+    "category": "bank",
+    "homeUrl": "https://toss.im/",
+    "loginUrl": null,
+    "passwordLogin": "no",
+    "notes": "토스이며, 앱 중심이고 웹 로그인은 휴대폰 승인이 필요합니다."
+  }
+]
