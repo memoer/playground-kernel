@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright';
 import type { BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
 import { PageReader } from '@/adapter/outbound/browser/page-reader.js';
-import { SecretOnPageError } from '@/application/port/outbound/browser-page.port.js';
+import { SecretOnPageError } from '@/application/port/outbound/secret-on-page-error.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
 
 const SECRET = 'S3cret-Pw-9137';

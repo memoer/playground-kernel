@@ -1,9 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BROWSER_PAGES,
-  BrowserRestartedError,
-  PageReadError,
-  SecretOnPageError,
   type ActionResult,
   type BrowserPage,
   type BrowserPages,
@@ -11,6 +8,9 @@ import {
   type PageDialog,
   type PageView,
 } from '@/application/port/outbound/browser-page.port.js';
+import { BrowserRestartedError } from '@/application/port/outbound/browser-restarted-error.js';
+import { PageReadError } from '@/application/port/outbound/page-read-error.js';
+import { SecretOnPageError } from '@/application/port/outbound/secret-on-page-error.js';
 import type { ToolContent } from '@/application/port/outbound/model-session.port.js';
 import type { BlockSymptom, RunResult } from '@/domain/enums/run-outcome.js';
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';

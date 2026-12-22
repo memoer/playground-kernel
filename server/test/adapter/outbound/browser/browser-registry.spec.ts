@@ -8,8 +8,8 @@ import {
   type CodeResult,
 } from '@/adapter/outbound/browser/browser-driver.js';
 import { BrowserRegistry } from '@/adapter/outbound/browser/browser-registry.js';
-import { SecretOnPageError } from '@/application/port/outbound/browser-page.port.js';
-import { BrowserRestartedError } from '@/application/port/outbound/browser-page.port.js';
+import { SecretOnPageError } from '@/application/port/outbound/secret-on-page-error.js';
+import { BrowserRestartedError } from '@/application/port/outbound/browser-restarted-error.js';
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import { RunFailedError } from '@/application/service/run/run-failed-error.js';
 import type { RunContext } from '@/application/service/run/run-context.js';

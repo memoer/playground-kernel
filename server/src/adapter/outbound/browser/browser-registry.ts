@@ -10,18 +10,18 @@ import {
 } from '@/adapter/outbound/browser/browser-driver.js';
 import { PageOperator } from '@/adapter/outbound/browser/page-operator.js';
 import { PageReader } from '@/adapter/outbound/browser/page-reader.js';
-import {
-  BrowserRestartedError,
-  type ActionResult,
-  type BrowserPage,
-  type BrowserPages,
-  type BrowserSummary,
-  type ElementFacts,
-  type PageDialog,
-  type PageView,
-  type ScreenPoint,
-  type TemporaryLink,
+import type {
+  ActionResult,
+  BrowserPage,
+  BrowserPages,
+  BrowserSummary,
+  ElementFacts,
+  PageDialog,
+  PageView,
+  ScreenPoint,
+  TemporaryLink,
 } from '@/application/port/outbound/browser-page.port.js';
+import { BrowserRestartedError } from '@/application/port/outbound/browser-restarted-error.js';
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import { RunFailedError } from '@/application/service/run/run-failed-error.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
