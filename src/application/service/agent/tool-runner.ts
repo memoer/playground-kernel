@@ -24,7 +24,7 @@ import {
   type SiteDirectory,
   type UserQuestions,
 } from './collaborators.js';
-import type { SentenceKey } from './agent-texts.js';
+import type { AgentTexts, SentenceKey } from './agent-texts.js';
 import { PermissionPolicy, type PermissionAction, type PermissionDecision } from './permission-policy.js';
 import { TOOL_INPUTS, type ToolInput, type ToolName } from './tools.js';
 
@@ -32,15 +32,6 @@ export interface ToolOutcome {
   content: ToolContent[];
   isError: boolean;
   finish?: { answer: string; result: RunResult };
-}
-
-export interface ToolRunnerDeps {
-  page: BrowserPage;
-  policy: PermissionPolicy;
-  questions: UserQuestions;
-  events: RunEvents;
-  sites: SiteDirectory;
-  login: LoginDesk;
 }
 
 type ResultCode =
@@ -71,19 +62,21 @@ export class ToolRunners {
   ) {}
 
   public forRun(run: RunContext): ToolRunner {
-    return new ToolRunner(run, {
-      page: this.pages.forRun(run),
-      policy: this.policy,
-      questions: this.questions,
-      events: this.events,
-      sites: this.sites,
-      login: this.login,
-    });
+    return new ToolRunner(
+      run,
+      this.pages.forRun(run),
+      this.policy,
+      this.questions,
+      this.events,
+      this.sites,
+      this.login,
+    );
   }
 }
 
 export class ToolRunner {
   private readonly logger = new Logger(ToolRunner.name);
+  private readonly texts: AgentTexts;
   private readonly seenUrls = new Set<string>();
   private readonly blockedHosts = new Set<string>();
   private lastBlockedHost: string | null = null;
@@ -110,8 +103,14 @@ export class ToolRunner {
 
   public constructor(
     private readonly context: RunContext,
-    private readonly deps: ToolRunnerDeps,
+    private readonly page: BrowserPage,
+    private readonly policy: PermissionPolicy,
+    private readonly questions: UserQuestions,
+    private readonly events: RunEvents,
+    private readonly sites: SiteDirectory,
+    private readonly login: LoginDesk,
   ) {
+    this.texts = context.texts;
     const urlPattern = /https?:\/\/[^\s<>"'`]+/gu;
     const trailingPunctuation = /[.,;:!?)\]}]+$/u;
     const found = this.context.userText.match(urlPattern) ?? [];
@@ -142,11 +141,12 @@ export class ToolRunner {
     const toolName = name as ToolName;
     const parsed = TOOL_INPUTS[toolName].strict().safeParse(input);
     if (!parsed.success) {
-      return this.failure('INVALID_INPUT', parsed.error.issues.map((issue) => issue.path.join('.')).join(', '));
-    }
-    const problem = this.rangeProblem(toolName, parsed.data);
-    if (problem !== null) {
-      return this.failure('INVALID_INPUT', problem);
+      return this.failure(
+        'INVALID_INPUT',
+        parsed.error.issues
+          .map((issue) => (issue.code === 'custom' ? `${issue.path.join('.')} ${issue.message}` : issue.path.join('.')))
+          .join(', '),
+      );
     }
     const whileUnknown: readonly ToolName[] = ['read_page', 'look', 'hand_over', 'ask_user', 'finish'];
     if (this.unknownOutcome && !whileUnknown.includes(toolName)) {
@@ -169,76 +169,12 @@ export class ToolRunner {
     }
   }
 
-  private rangeProblem(name: ToolName, data: unknown): string | null {
-    const maxScrollSteps = 50;
-    const maxOptions = 5;
-    const blank = (text: string): boolean => text.trim() === '';
-    const badPoint = (...values: number[]): boolean => values.some((value) => !Number.isFinite(value) || value < 0);
-    switch (name) {
-      case 'read_page': {
-        const { part } = data as ToolInput<'read_page'>;
-        return Number.isInteger(part) && part >= 1 ? null : 'part must be a whole number from 1';
-      }
-      case 'scroll': {
-        const { x, y, steps } = data as ToolInput<'scroll'>;
-        if (badPoint(x, y)) {
-          return 'x and y must be zero or more';
-        }
-        const valid = Number.isInteger(steps) && steps !== 0 && Math.abs(steps) <= maxScrollSteps;
-        return valid ? null : `steps must be a whole number from -${maxScrollSteps} to ${maxScrollSteps}, not 0`;
-      }
-      case 'click':
-      case 'type': {
-        const { ref, note } = data as ToolInput<'click'>;
-        return blank(ref) || blank(note) ? 'ref and note must not be empty' : null;
-      }
-      case 'open_url':
-      case 'drag': {
-        const { note } = data as ToolInput<'open_url'>;
-        const points =
-          name === 'drag' ? Object.values(data as ToolInput<'drag'>).filter((v) => typeof v === 'number') : [];
-        if (blank(note) || badPoint(...(points as number[]))) {
-          return 'note must not be empty and points must be zero or more';
-        }
-        return null;
-      }
-      case 'click_at': {
-        const { x, y, note } = data as ToolInput<'click_at'>;
-        return blank(note) || badPoint(x, y) ? 'note must not be empty and x, y must be zero or more' : null;
-      }
-      case 'log_in': {
-        const { username_ref, password_ref, submit_ref } = data as ToolInput<'log_in'>;
-        const refs = [username_ref, password_ref, submit_ref].filter((ref) => ref !== null);
-        return refs.some(blank) ? 'a ref must not be empty' : null;
-      }
-      case 'ask_user': {
-        const { question, options, recommended } = data as ToolInput<'ask_user'>;
-        if (blank(question) || options.length > maxOptions || options.some(blank)) {
-          return `question must not be empty and options are 0 to ${maxOptions} non-empty texts`;
-        }
-        const inside =
-          recommended === null || (Number.isInteger(recommended) && recommended >= 0 && recommended < options.length);
-        return inside ? null : 'recommended must be the number of one of the options';
-      }
-      case 'finish': {
-        const { answer } = data as ToolInput<'finish'>;
-        return blank(answer) ? 'answer must not be empty' : null;
-      }
-      case 'show_screen': {
-        const { caption } = data as ToolInput<'show_screen'>;
-        return blank(caption) ? 'caption must not be empty' : null;
-      }
-      default:
-        return null;
-    }
-  }
-
   private async findSite(input: ToolInput<'find_site'>): Promise<ToolOutcome> {
-    const matches = await this.deps.sites.find(
+    const matches = await this.sites.find(
       this.context.userId,
       input.name,
       this.context.userText,
-      this.context.texts.words.owner,
+      this.texts.words.owner,
     );
     if (matches.length === 0) {
       return this.text('NOT_LISTED');
@@ -261,17 +197,17 @@ export class ToolRunner {
     if (host === null) {
       return this.failure('URL_NOT_ALLOWED');
     }
-    const answer = await this.deps.questions.ask(this.context, {
+    const answer = await this.questions.ask(this.context, {
       kind: 'confirm_site',
-      text: this.context.texts.say('question.confirm_site', { name: input.name, host }),
+      text: this.say('question.confirm_site', { name: input.name, host }),
       options: [
-        { id: 'yes', label: this.context.texts.say('option.yes') },
-        { id: 'no', label: this.context.texts.say('option.no') },
+        { id: 'yes', label: this.say('option.yes') },
+        { id: 'no', label: this.say('option.no') },
       ],
       allowsText: true,
     });
     if (answer.optionId === 'yes') {
-      await this.deps.sites.remember(this.context.userId, { name: input.name, url: input.url });
+      await this.sites.remember(this.context.userId, { name: input.name, url: input.url });
       return this.text('CONFIRMED');
     }
     if (answer.text === undefined) {
@@ -282,7 +218,7 @@ export class ToolRunner {
     if (parsed === null || this.openableHost(parsed.href) === null) {
       return this.failure('URL_NOT_ALLOWED');
     }
-    await this.deps.sites.remember(this.context.userId, { name: input.name, url: parsed.href });
+    await this.sites.remember(this.context.userId, { name: input.name, url: parsed.href });
     return this.text(`CONFIRMED_ADDRESS ${parsed.href}`);
   }
 
@@ -307,28 +243,28 @@ export class ToolRunner {
       return this.failure('USER_REJECTED');
     }
     await this.saveStep(input.note);
-    return this.showView(await this.deps.page.open(input.url));
+    return this.showView(await this.page.open(input.url));
   }
 
   private async readPage(input: ToolInput<'read_page'>): Promise<ToolOutcome> {
-    const view = await this.deps.page.read(input.part);
+    const view = await this.page.read(input.part);
     this.unknownOutcome = false;
     return this.showView(view);
   }
 
   private async look(): Promise<ToolOutcome> {
-    return this.image(await this.deps.page.look());
+    return this.image(await this.page.look());
   }
 
   private async scroll(input: ToolInput<'scroll'>): Promise<ToolOutcome> {
-    return this.image(await this.deps.page.scroll(input.x, input.y, input.steps));
+    return this.image(await this.page.scroll(input.x, input.y, input.steps));
   }
 
   private click(input: ToolInput<'click'>): Promise<ToolOutcome> {
     const action: PermissionAction = { tool: 'click', effect: input.effect };
     const describe = (facts: ElementFacts): string => this.say('action.click', { element: this.elementLabel(facts) });
     return this.onElement('click', input.ref, input.note, action, describe, (accept) =>
-      this.deps.page.click(input.ref, accept),
+      this.page.click(input.ref, accept),
     );
   }
 
@@ -340,7 +276,7 @@ export class ToolRunner {
         text: this.cardText(input.text, 1_000),
       });
     return this.onElement('type', input.ref, input.note, action, describe, (accept) =>
-      this.deps.page.type(input.ref, input.text, input.press_enter, accept),
+      this.page.type(input.ref, input.text, input.press_enter, accept),
     );
   }
 
@@ -351,13 +287,13 @@ export class ToolRunner {
       input.text === null
         ? this.say('action.click_at', place)
         : this.say('action.click_at_type', { ...place, text: this.cardText(input.text, 1_000) });
-    return this.onPoint(described, input.note, action, () => this.deps.page.clickAt(input.x, input.y, input.text));
+    return this.onPoint(described, input.note, action, () => this.page.clickAt(input.x, input.y, input.text));
   }
 
   private drag(input: ToolInput<'drag'>): Promise<ToolOutcome> {
     const action: PermissionAction = { tool: 'drag', effect: input.effect };
     return this.onPoint(this.say('action.drag'), input.note, action, () =>
-      this.deps.page.drag({ x: input.from_x, y: input.from_y }, { x: input.to_x, y: input.to_y }),
+      this.page.drag({ x: input.from_x, y: input.from_y }, { x: input.to_x, y: input.to_y }),
     );
   }
 
@@ -374,7 +310,7 @@ export class ToolRunner {
     if (this.blockedHosts.has(host)) {
       return this.failure('SITE_BLOCKED');
     }
-    let facts = await this.deps.page.inspect(ref);
+    let facts = await this.page.inspect(ref);
     if (facts === null) {
       return this.failure('ELEMENT_NOT_FOUND');
     }
@@ -389,7 +325,7 @@ export class ToolRunner {
       if (!(await this.approve(host, describe(facts)))) {
         return this.failure('USER_REJECTED');
       }
-      const again = await this.deps.page.inspect(ref);
+      const again = await this.page.inspect(ref);
       if (again === null) {
         return this.failure('ELEMENT_NOT_FOUND');
       }
@@ -440,22 +376,22 @@ export class ToolRunner {
       submitRef: input.submit_ref,
       methods: input.methods,
     };
-    const keptLogin = await this.deps.login.willUseKeptLogin(this.context, request);
+    const keptLogin = await this.login.willUseKeptLogin(this.context, request);
     const decision = await this.decide({ tool: 'log_in', keptLogin }, null, host);
     if (decision.ask && !(await this.approve(host, this.say('action.log_in')))) {
       return this.failure('USER_REJECTED');
     }
-    const status = await this.deps.login.logIn(this.context, request);
+    const status = await this.login.logIn(this.context, request);
     return this.withPage(`LOGIN_STATUS ${status}`);
   }
 
   private async confirmLogin(input: ToolInput<'confirm_login'>): Promise<ToolOutcome> {
-    await this.deps.login.confirmLogin(this.context, input.signed_in);
+    await this.login.confirmLogin(this.context, input.signed_in);
     return this.text('OK');
   }
 
   private async handOver(input: ToolInput<'hand_over'>): Promise<ToolOutcome> {
-    const result = await this.deps.login.handOver(this.context, input.request);
+    const result = await this.login.handOver(this.context, input.request);
     return this.withPage(result === 'done' ? 'DONE' : 'CANCELLED');
   }
 
@@ -471,9 +407,9 @@ export class ToolRunner {
     const retryHost =
       this.lastBlockedHost !== null && this.blockedHosts.has(this.lastBlockedHost) ? this.lastBlockedHost : null;
     if (retryHost !== null) {
-      options.push({ id: 'retry', label: this.context.texts.say('option.retry') });
+      options.push({ id: 'retry', label: this.say('option.retry') });
     }
-    const answer = await this.deps.questions.ask(this.context, {
+    const answer = await this.questions.ask(this.context, {
       kind: 'ask_user',
       text: input.question,
       options,
@@ -491,8 +427,8 @@ export class ToolRunner {
   }
 
   private async showScreen(input: ToolInput<'show_screen'>): Promise<ToolOutcome> {
-    const shot = await this.deps.page.look();
-    await this.deps.events.image(this.context, shot, input.caption);
+    const shot = await this.page.look();
+    await this.events.image(this.context, shot, input.caption);
     return this.text('SHOWN');
   }
 
@@ -509,30 +445,30 @@ export class ToolRunner {
     facts: ElementFacts | null,
     host: string,
   ): Promise<PermissionDecision> {
-    return this.deps.policy.decide(this.context.permissionLevel, action, facts, {
+    return this.policy.decide(this.context.permissionLevel, action, facts, {
       hostApproved: await this.isApproved(host),
       seenUrls: this.seenUrls,
-      words: this.context.texts.words,
+      words: this.texts.words,
     });
   }
 
   private async isApproved(host: string): Promise<boolean> {
-    return host !== '' && (await this.deps.sites.isApproved(this.context.userId, host));
+    return host !== '' && (await this.sites.isApproved(this.context.userId, host));
   }
 
   private async approve(host: string, action: string): Promise<boolean> {
-    const answer = await this.deps.questions.ask(this.context, {
+    const answer = await this.questions.ask(this.context, {
       kind: 'approve_action',
-      text: this.context.texts.say('question.approve_action', { host, action }),
+      text: this.say('question.approve_action', { host, action }),
       options: this.approvalOptions(),
     });
     return answer.optionId === 'approve';
   }
 
   private async approveDialog(host: string, message: string): Promise<boolean> {
-    const answer = await this.deps.questions.ask(this.context, {
+    const answer = await this.questions.ask(this.context, {
       kind: 'approve_action',
-      text: this.context.texts.say('question.approve_dialog', { host, message: this.cardText(message, 500) }),
+      text: this.say('question.approve_dialog', { host, message: this.cardText(message, 500) }),
       options: this.approvalOptions(),
     });
     return answer.optionId === 'approve';
@@ -540,13 +476,13 @@ export class ToolRunner {
 
   private approvalOptions(): { id: string; label: string }[] {
     return [
-      { id: 'approve', label: this.context.texts.say('option.approve') },
-      { id: 'reject', label: this.context.texts.say('option.reject') },
+      { id: 'approve', label: this.say('option.approve') },
+      { id: 'reject', label: this.say('option.reject') },
     ];
   }
 
   private async saveStep(note: string): Promise<void> {
-    await this.deps.events.step(this.context, note);
+    await this.events.step(this.context, note);
     this.step = note;
   }
 
@@ -570,7 +506,7 @@ export class ToolRunner {
   }
 
   private say(key: SentenceKey, params?: Record<string, string>): string {
-    return this.context.texts.say(key, params);
+    return this.texts.say(key, params);
   }
 
   private sameTarget(before: ElementFacts, after: ElementFacts): boolean {
@@ -641,7 +577,7 @@ export class ToolRunner {
 
   private async observe(host: string, symptom: BlockSymptom): Promise<void> {
     try {
-      await this.deps.events.observe(this.context, host, symptom);
+      await this.events.observe(this.context, host, symptom);
     } catch (error) {
       if (this.context.signal.aborted) {
         throw new RunCancelledError('The run was cancelled while an observation was recorded', { cause: error });
@@ -651,14 +587,14 @@ export class ToolRunner {
   }
 
   private async withPage(head: string): Promise<ToolOutcome> {
-    const page = await this.showView(await this.deps.page.read(1));
+    const page = await this.showView(await this.page.read(1));
     return { ...page, content: [{ type: 'text', text: head }, ...page.content] };
   }
 
   private async afterRestart(): Promise<ToolOutcome> {
     const failed = this.failure('BROWSER_RESTARTED');
     try {
-      const page = await this.showView(await this.deps.page.read(1));
+      const page = await this.showView(await this.page.read(1));
       return { ...failed, content: [...failed.content, ...page.content] };
     } catch (error) {
       if (error instanceof BrowserRestartedError) {
@@ -669,16 +605,15 @@ export class ToolRunner {
   }
 
   private async currentHost(): Promise<string> {
-    return this.parse(await this.deps.page.currentUrl())?.hostname.toLowerCase() ?? '';
+    return this.parse(await this.page.currentUrl())?.hostname.toLowerCase() ?? '';
   }
 
   private openableHost(url: string): string | null {
-    const decision = this.deps.policy.decide(
-      this.context.permissionLevel,
-      { tool: 'open_url', effect: 'read', url },
-      null,
-      { hostApproved: false, seenUrls: this.seenUrls, words: this.context.texts.words },
-    );
+    const decision = this.policy.decide(this.context.permissionLevel, { tool: 'open_url', effect: 'read', url }, null, {
+      hostApproved: false,
+      seenUrls: this.seenUrls,
+      words: this.texts.words,
+    });
     return decision.refused === undefined ? (this.parse(url)?.hostname.toLowerCase() ?? null) : null;
   }
 

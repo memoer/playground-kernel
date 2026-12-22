@@ -5,12 +5,11 @@ export class ImageStore {
   private readonly byConversation = new Map<string, Map<string, Buffer>>();
   private totalBytes = 0;
 
-  public put(conversationId: string, png: Buffer): string {
-    const imagesPerConversation = 20;
-    const imageId = crypto.randomUUID();
+  public put(conversationId: string, imageId: string, png: Buffer): void {
     const images = this.byConversation.get(conversationId) ?? new Map<string, Buffer>();
     images.set(imageId, png);
     this.totalBytes += png.length;
+    const imagesPerConversation = 20;
     for (const [oldId, oldPng] of images) {
       if (images.size <= imagesPerConversation) {
         break;
@@ -21,7 +20,6 @@ export class ImageStore {
     this.byConversation.delete(conversationId);
     this.byConversation.set(conversationId, images);
     this.dropOldestWhileOverTotalLimit();
-    return imageId;
   }
 
   public get(conversationId: string, imageId: string): Buffer | null {

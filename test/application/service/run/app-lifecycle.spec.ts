@@ -37,7 +37,7 @@ describe('AppLifecycle', () => {
     });
     lifecycle = new AppLifecycle(
       { load: () => Promise.resolve() } as unknown as AgentTextBook,
-      { interruptLeftovers: () => Promise.resolve(0), abortAll: () => Promise.resolve() } as unknown as RunRegistry,
+      { interruptLeftovers: () => Promise.resolve(), abortAll: () => Promise.resolve() } as unknown as RunRegistry,
       { expireLeftovers: () => Promise.resolve() } as unknown as QuestionDesk,
       { deleteAll: (signal?: AbortSignal) => deleteAll(signal) } as unknown as BrowserPages,
       { sweepAtBoot: (signal?: AbortSignal) => sweep(signal) } as unknown as LoginGuide,

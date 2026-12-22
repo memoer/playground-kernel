@@ -107,7 +107,7 @@ export class RunRegistry {
     await Promise.all(this.reporting);
   }
 
-  public async interruptLeftovers(): Promise<number> {
+  public async interruptLeftovers(): Promise<void> {
     const answer = (await this.book.load()).say('failure.server_restarted');
     const interrupted = await this.runs.updateUnfinishedToInterrupted();
     for (const run of interrupted) {
@@ -120,7 +120,6 @@ export class RunRegistry {
         }),
       );
     }
-    return interrupted.length;
   }
 
   private launch(record: RunRecord, permissionLevel: PermissionLevel): void {

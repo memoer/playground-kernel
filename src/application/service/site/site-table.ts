@@ -1,18 +1,27 @@
+import { Injectable } from '@nestjs/common';
 import type { WellKnownSite } from '@/application/port/outbound/well-known-site.port.js';
 import type { SiteMatch } from '../agent/collaborators.js';
 
+@Injectable()
 export class SiteTable {
-  public constructor(private readonly entries: WellKnownSite[]) {}
+  public nameKey(name: string): string {
+    return name.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+  }
 
-  public find(name: string, requestText: string, ownerWords: readonly string[]): SiteMatch[] {
-    const normalize = (text: string): string => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
-    const keysOf = (entry: WellKnownSite): Set<string> => new Set([entry.name, ...entry.aliases].map(normalize));
-    const ownerCategories: ReadonlySet<string> = new Set(['owner_portal', 'seller_center']);
-    const key = normalize(name);
+  public find(
+    entries: readonly WellKnownSite[],
+    name: string,
+    requestText: string,
+    ownerWords: readonly string[],
+  ): SiteMatch[] {
+    const key = this.nameKey(name);
     if (key === '') {
       return [];
     }
-    const matched = this.entries.filter((entry) => keysOf(entry).has(key));
+    const keysOf = (entry: WellKnownSite): Set<string> =>
+      new Set([entry.name, ...entry.aliases].map((text) => this.nameKey(text)));
+    const matched = entries.filter((entry) => keysOf(entry).has(key));
+    const ownerCategories: ReadonlySet<string> = new Set(['owner_portal', 'seller_center']);
     const wantsOwner = ownerWords.some((word) => requestText.includes(word));
     const preferred = matched.filter((entry) => ownerCategories.has(entry.category) === wantsOwner);
     return (preferred.length > 0 ? preferred : matched).map((entry) => ({
@@ -25,7 +34,7 @@ export class SiteTable {
     }));
   }
 
-  public hosts(): ReadonlySet<string> {
+  public hosts(entries: readonly WellKnownSite[]): ReadonlySet<string> {
     const hostOf = (url: string): string | null => {
       try {
         return new URL(url).host;
@@ -34,7 +43,7 @@ export class SiteTable {
       }
     };
     const hosts = new Set<string>();
-    for (const entry of this.entries) {
+    for (const entry of entries) {
       for (const url of [entry.homeUrl, entry.loginUrl]) {
         const host = url === null ? null : hostOf(url);
         if (host !== null) {

@@ -37,6 +37,7 @@ import { AppLifecycle } from './service/run/app-lifecycle.js';
 import { RunRegistry } from './service/run/run-registry.js';
 import { RunReporter } from './service/run/run-reporter.js';
 import { SavedSiteDirectory } from './service/site/site-directory.js';
+import { SiteTable } from './service/site/site-table.js';
 
 const handlers = [
   { provide: ANSWER_QUESTION, useClass: AnswerQuestionHandler },
@@ -64,6 +65,7 @@ const handlers = [
     QuestionDesk,
     { provide: QuestionClock, useFactory: (desk: QuestionDesk) => new QuestionClock(desk), inject: [QuestionDesk] },
     { provide: USER_QUESTIONS, useExisting: QuestionClock },
+    SiteTable,
     SavedSiteDirectory,
     { provide: SITE_DIRECTORY, useExisting: SavedSiteDirectory },
     LoginGuide,

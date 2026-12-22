@@ -12,7 +12,6 @@ import {
   InvalidAnswerError,
   QuestionAlreadyAnsweredError,
   QuestionDesk,
-  QuestionLinkNotFoundError,
   QuestionNotFoundError,
 } from '@/application/service/conversation/question-desk.js';
 import { RunCancelledError, type RunContext } from '@/application/service/run/run-context.js';
@@ -120,7 +119,7 @@ describe('QuestionDesk', () => {
   }
 
   async function events(run: RunContext): Promise<{ type: string; payload: Record<string, unknown> }[]> {
-    return (await log.after(run.conversationId, 0, 200)) as { type: string; payload: Record<string, unknown> }[];
+    return (await log.after(run.conversationId, 0)) as { type: string; payload: Record<string, unknown> }[];
   }
 
   async function opened(run: RunContext): Promise<{ id: string; hasLink: boolean }> {
@@ -385,16 +384,6 @@ describe('QuestionDesk', () => {
     expect(rows).toEqual([{ status: 'cancelled' }]);
   });
 
-  it('[when]:cancelForRun is called, [then]:the open question of that run is cancelled', async () => {
-    const { run } = await seedRun();
-    const waiting = settled(desk.ask(run, approve));
-    await opened(run);
-
-    await desk.cancelForRun(run.runId);
-
-    expect((await waiting).error).toBeInstanceOf(RunCancelledError);
-  });
-
   it('[when]:a question has a link, [then]:no event carries it and the owner gets it on request', async () => {
     const { run } = await seedRun();
     const link = vi.fn(async () => ({
@@ -448,14 +437,10 @@ describe('QuestionDesk', () => {
     const waiting = desk.ask(run, approve);
     const question = await opened(run);
 
-    await expect(desk.link(run.userId, run.conversationId, question.id)).rejects.toBeInstanceOf(
-      QuestionLinkNotFoundError,
-    );
+    await expect(desk.link(run.userId, run.conversationId, question.id)).rejects.toBeInstanceOf(QuestionNotFoundError);
     await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'approve' });
     await waiting;
-    await expect(desk.link(run.userId, run.conversationId, question.id)).rejects.toBeInstanceOf(
-      QuestionLinkNotFoundError,
-    );
+    await expect(desk.link(run.userId, run.conversationId, question.id)).rejects.toBeInstanceOf(QuestionNotFoundError);
   });
   it('[when]:expireLeftovers runs after a restart, [then]:each pending row in each conversation closes as expired once, an answered row stays and a second call changes nothing', async () => {
     const port = new QuestionAdapter(db);

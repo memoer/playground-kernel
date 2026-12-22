@@ -15,7 +15,6 @@ export class GetEventsHandler implements GetEvents {
     if (!conversation) {
       return { status: 'not_found' };
     }
-    const pageSize = 200;
-    return { status: 'found', events: await this.log.after(conversation.id, input.after, pageSize) };
+    return { status: 'found', events: await this.log.after(conversation.id, input.after) };
   }
 }

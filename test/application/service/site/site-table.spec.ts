@@ -21,8 +21,15 @@ beforeAll(async () => {
 
 const names = (matches: { name: string }[]): string[] => matches.map((m) => m.name);
 
+const siteTable = new SiteTable();
+const tableOf = (entries: WellKnownSite[]) => ({
+  find: (name: string, requestText: string, ownerWords: readonly string[]) =>
+    siteTable.find(entries, name, requestText, ownerWords),
+  hosts: () => siteTable.hosts(entries),
+});
+
 describe('SiteTable names and hosts', () => {
-  const table = new SiteTable([
+  const table = tableOf([
     site({
       name: '네이버 메일',
       aliases: ['naver mail'],
@@ -67,7 +74,7 @@ describe('SiteTable names and hosts', () => {
   });
 
   it('[when]:an address cannot be parsed, [then]:its host is left out and the others stay', () => {
-    const broken = new SiteTable([
+    const broken = tableOf([
       site({ name: 'x', homeUrl: 'https://[' }),
       site({ name: 'y', homeUrl: 'https://ok.example/' }),
     ]);
@@ -77,24 +84,24 @@ describe('SiteTable names and hosts', () => {
 
 describe('SiteTable lookup rules', () => {
   it('[when]:an alias is shared by two entries of one group, [then]:both come back', () => {
-    const table = new SiteTable([site({ name: 'a', aliases: ['공용'] }), site({ name: 'b', aliases: ['공용'] })]);
+    const table = tableOf([site({ name: 'a', aliases: ['공용'] }), site({ name: 'b', aliases: ['공용'] })]);
     expect(names(table.find('공용', '', ownerWords))).toEqual(['a', 'b']);
   });
 
   it('[when]:an owner word is in the request but only customer entries match, [then]:they come back', () => {
-    const table = new SiteTable([site({ name: 'a', aliases: ['공용'] })]);
+    const table = tableOf([site({ name: 'a', aliases: ['공용'] })]);
     expect(names(table.find('공용', '매출', ownerWords))).toEqual(['a']);
   });
 
   it('[when]:no owner word is in the request but only owner entries match, [then]:they come back', () => {
-    const table = new SiteTable([site({ name: 'a', aliases: ['공용'], category: 'seller_center' })]);
+    const table = tableOf([site({ name: 'a', aliases: ['공용'], category: 'seller_center' })]);
     expect(names(table.find('공용', '', ownerWords))).toEqual(['a']);
   });
 
   it.each(['매출', '정산', '사장님', '매장', '판매자', '셀러', '입점'])(
     '[when]:the request holds %s, [then]:the owner entry wins over the customer one',
     (word) => {
-      const table = new SiteTable([
+      const table = tableOf([
         site({ name: 'c', aliases: ['공용'] }),
         site({ name: 'o', aliases: ['공용'], category: 'owner_portal' }),
       ]);
@@ -105,10 +112,7 @@ describe('SiteTable lookup rules', () => {
 
 describe('SiteTable owner words come from the caller', () => {
   const both = () =>
-    new SiteTable([
-      site({ name: 'c', aliases: ['공용'] }),
-      site({ name: 'o', aliases: ['공용'], category: 'owner_portal' }),
-    ]);
+    tableOf([site({ name: 'c', aliases: ['공용'] }), site({ name: 'o', aliases: ['공용'], category: 'owner_portal' })]);
 
   it('[when]:an owner word is added to the list, [then]:a request with it prefers the owner entry', () => {
     expect(names(both().find('공용', '법인 카드 보여줘', ['법인']))).toEqual(['o']);

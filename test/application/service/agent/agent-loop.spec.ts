@@ -11,7 +11,6 @@ import {
   type NewQuestion,
   type UserQuestions,
 } from '@/application/service/agent/collaborators.js';
-import { firstMessage } from '@/application/service/agent/prompt.js';
 import type { ToolOutcome, ToolRunner, ToolRunners } from '@/application/service/agent/tool-runner.js';
 import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
 import { loadSeededTexts } from '../../../__support__/agent-texts.js';
@@ -133,7 +132,7 @@ describe('AgentLoop', () => {
     expect(outcome).toEqual({ status: 'completed', answer: '어제 매출은 확인하지 못했어요.', result: 'unknown' });
     expect(opened[0]?.system).toBe(texts.system);
     expect(opened[0]?.tools).toEqual(texts.tools());
-    expect(inputs).toEqual([{ kind: 'start', history: run.history, text: firstMessage(run) }]);
+    expect(inputs).toEqual([{ kind: 'start', history: run.history, text: run.texts.firstMessage(run) }]);
   });
 
   it('[when]:the model calls tools and then finish, [then]:each result goes back and the finish answer ends the run', async () => {

@@ -5,13 +5,12 @@ import { LoginHost } from '@/domain/vo/login-host.js';
 import type { SiteDirectory, SiteMatch } from '../agent/collaborators.js';
 import { SiteTable } from './site-table.js';
 
-const nameKey = (name: string): string => name.normalize('NFC').toLowerCase().replace(/\s+/g, '');
-
 @Injectable()
 export class SavedSiteDirectory implements SiteDirectory {
   public constructor(
     @Inject(CONFIRMED_SITE_PORT) private readonly confirmedSites: ConfirmedSitePort,
     @Inject(WELL_KNOWN_SITE_PORT) private readonly wellKnownSites: WellKnownSitePort,
+    private readonly table: SiteTable,
   ) {}
 
   public async find(
@@ -20,8 +19,8 @@ export class SavedSiteDirectory implements SiteDirectory {
     requestText: string,
     ownerWords: readonly string[],
   ): Promise<SiteMatch[]> {
-    const confirmed = await this.confirmedSites.findByUserIdAndNameKey(userId, nameKey(name));
-    const table = new SiteTable(await this.wellKnownSites.findAll());
+    const confirmed = await this.confirmedSites.findByUserIdAndNameKey(userId, this.table.nameKey(name));
+    const entries = await this.wellKnownSites.findAll();
     return [
       ...confirmed.map((site) => ({
         name: site.name,
@@ -31,7 +30,7 @@ export class SavedSiteDirectory implements SiteDirectory {
         notes: '',
         confirmed: true,
       })),
-      ...table.find(name, requestText, ownerWords),
+      ...this.table.find(entries, name, requestText, ownerWords),
     ];
   }
 
@@ -44,8 +43,8 @@ export class SavedSiteDirectory implements SiteDirectory {
     if (approved === null) {
       return false;
     }
-    const table = new SiteTable(await this.wellKnownSites.findAll());
-    const tableHosts = [...table.hosts()].map(approvalHost);
+    const entries = await this.wellKnownSites.findAll();
+    const tableHosts = [...this.table.hosts(entries)].map(approvalHost);
     if (tableHosts.includes(approved)) {
       return true;
     }
@@ -75,7 +74,7 @@ export class SavedSiteDirectory implements SiteDirectory {
       userId,
       host,
       name: site.name,
-      nameKey: nameKey(site.name),
+      nameKey: this.table.nameKey(site.name),
       url: site.url,
     });
   }

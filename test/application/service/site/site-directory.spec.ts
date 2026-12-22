@@ -2,6 +2,7 @@ import { sql, type Kysely } from 'kysely';
 import { ConfirmedSiteAdapter } from '@/adapter/outbound/repository/confirmed-site.adapter.js';
 import { WellKnownSiteAdapter } from '@/adapter/outbound/repository/well-known-site.adapter.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
+import { SiteTable } from '@/application/service/site/site-table.js';
 import { SavedSiteDirectory } from '@/application/service/site/site-directory.js';
 import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
@@ -24,7 +25,7 @@ describe('SavedSiteDirectory', () => {
         ('mall', 'shopping', 'https://www.mall.example/', 'https://Accounts.Mall.example/in'),
         ('shared', 'shopping', 'https://www.shared.example/', NULL)`.execute(db);
     await sql`UPDATE well_known_sites SET aliases = ARRAY['공유'] WHERE name = 'shared'`.execute(db);
-    directory = new SavedSiteDirectory(new ConfirmedSiteAdapter(db), new WellKnownSiteAdapter(db));
+    directory = new SavedSiteDirectory(new ConfirmedSiteAdapter(db), new WellKnownSiteAdapter(db), new SiteTable());
   }, 90_000);
 
   afterAll(async () => {

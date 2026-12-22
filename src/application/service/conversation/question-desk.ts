@@ -16,7 +16,6 @@ import { RunCancelledError, type RunContext } from '../run/run-context.js';
 import { EventLog } from './event-log.js';
 
 export class QuestionNotFoundError extends Error {}
-export class QuestionLinkNotFoundError extends QuestionNotFoundError {}
 export class QuestionAlreadyAnsweredError extends Error {}
 export class InvalidAnswerError extends Error {}
 
@@ -164,14 +163,14 @@ export class QuestionDesk implements UserQuestions {
       if (!row || row.userId !== userId || row.conversationId !== conversationId) {
         throw new QuestionNotFoundError();
       }
-      throw new QuestionLinkNotFoundError();
+      throw new QuestionNotFoundError();
     }
     if (entry.userId !== userId || entry.conversationId !== conversationId) {
       throw new QuestionNotFoundError();
     }
     const makeLink = entry.makeLink;
     if (!makeLink) {
-      throw new QuestionLinkNotFoundError();
+      throw new QuestionNotFoundError();
     }
     const cached = await entry.cachedLink?.catch(() => undefined);
     if (cached && Date.parse(cached.expiresAt) > this.clock().getTime()) {
@@ -194,11 +193,6 @@ export class QuestionDesk implements UserQuestions {
         await this.log.append(row.conversationId, 'question_closed', { questionId: row.id, status: 'expired' });
       }
     }
-  }
-
-  public async cancelForRun(runId: string): Promise<void> {
-    const entries = [...this.open.values()].filter((entry) => entry.runId === runId);
-    await Promise.all(entries.map((entry) => this.closeOrFail(entry, 'cancelled')));
   }
 
   private validate(row: QuestionRow, answer: UserAnswer): UserAnswer {

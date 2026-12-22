@@ -9,7 +9,6 @@ import {
 import type { FailureCode } from '@/domain/enums/run-outcome.js';
 import { RunCancelledError, RunFailedError, type RunContext, type RunOutcome } from '../run/run-context.js';
 import { QuestionExpiredError, type NewQuestion, type UserAnswer, type UserQuestions } from './collaborators.js';
-import { firstMessage } from './prompt.js';
 import { ToolRunners, type ToolRunner } from './tool-runner.js';
 
 export class QuestionClock implements UserQuestions {
@@ -54,7 +53,7 @@ export class AgentLoop {
       let input: ModelInput = {
         kind: 'start',
         history: this.recentHistory(run.history),
-        text: firstMessage(run),
+        text: run.texts.firstMessage(run),
       };
       let calls = 0;
       let reminded = false;

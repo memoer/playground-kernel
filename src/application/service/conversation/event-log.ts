@@ -17,13 +17,13 @@ export class EventLog implements RunEvents {
     private readonly images: ImageStore,
   ) {}
 
-  public append(conversationId: string, type: ConversationEventType, payload: object): Promise<number> {
-    return this.events.insertNextByConversationId(conversationId, type, payload);
+  public async append(conversationId: string, type: ConversationEventType, payload: object): Promise<void> {
+    await this.events.insertNextByConversationId(conversationId, type, payload);
   }
 
-  public after(conversationId: string, seq: number, limit: number): Promise<ConversationEvent[]> {
+  public after(conversationId: string, seq: number): Promise<ConversationEvent[]> {
     const maxEventsPerRead = 200;
-    return this.events.findAllByConversationIdAfterSeq(conversationId, seq, Math.min(limit, maxEventsPerRead));
+    return this.events.findAllByConversationIdAfterSeq(conversationId, seq, maxEventsPerRead);
   }
 
   public async step(run: RunContext, text: string): Promise<void> {
@@ -35,7 +35,8 @@ export class EventLog implements RunEvents {
   }
 
   public async image(run: RunContext, pngBase64: string, caption: string): Promise<void> {
-    const imageId = this.images.put(run.conversationId, Buffer.from(pngBase64, 'base64'));
+    const imageId = crypto.randomUUID();
+    this.images.put(run.conversationId, imageId, Buffer.from(pngBase64, 'base64'));
     await this.append(run.conversationId, 'image', { runId: run.runId, imageId, caption });
   }
 

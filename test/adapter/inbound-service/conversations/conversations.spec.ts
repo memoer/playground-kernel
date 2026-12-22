@@ -59,6 +59,7 @@ import { AccessKey } from '@/lib/access-key.js';
 import { CLOCK, KoreaDate } from '@/lib/korea-date.js';
 import { LOGIN_DESK } from '@/application/service/agent/collaborators.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
+import { putImage } from '../../../__support__/put-image.js';
 
 const approve: NewQuestion = {
   kind: 'approve_action',
@@ -443,7 +444,7 @@ describe('conversation routes', () => {
     it('[when]:the image exists, [then]:200 image/png with no-store and the bytes', async () => {
       const id = await newConversation();
       const png = Buffer.from([137, 80, 78, 71, 1, 2, 3]);
-      const imageId = images.put(id, png);
+      const imageId = putImage(images, id, png);
 
       const response = await api('get', `/conversations/${id}/images/${imageId}`)
         .buffer(true)
@@ -625,7 +626,7 @@ describe('conversation routes', () => {
       blockUntilCancelled();
       const id = await newConversation();
       const runId = (await send(id)).body.runId as string;
-      const imageId = images.put(id, Buffer.from([1]));
+      const imageId = putImage(images, id, Buffer.from([1]));
       await vi.waitFor(() => expect(seen).toHaveLength(1));
 
       const response = await api('delete', `/conversations/${id}`);

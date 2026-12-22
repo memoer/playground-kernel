@@ -75,7 +75,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
 
   async function currentOrder(runId: string): Promise<string> {
     const run = await runs.findById(runId);
-    const ended = (await log.after(run?.conversationId ?? '', 0, 200)).some((e) => e.type === 'run_ended');
+    const ended = (await log.after(run?.conversationId ?? '', 0)).some((e) => e.type === 'run_ended');
     return `${run?.status}/${ended ? 'event' : 'no-event'}`;
   }
 
@@ -196,7 +196,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
   }
 
   async function eventTypes(forConversation = conversationId): Promise<string[]> {
-    return (await log.after(forConversation, 0, 200)).map((event) => event.type);
+    return (await log.after(forConversation, 0)).map((event) => event.type);
   }
 
   describe('starting a run', () => {
@@ -250,7 +250,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
 
       await finished();
 
-      const events = await log.after(conversationId, 0, 200);
+      const events = await log.after(conversationId, 0);
       expect(events.map((e) => [e.type, e.payload])).toEqual([
         ['user_message', { text: '안녕' }],
         ['run_started', { runId }],
@@ -265,7 +265,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
 
       await finished();
 
-      const ended = (await log.after(conversationId, 0, 200)).find((e) => e.type === 'run_ended');
+      const ended = (await log.after(conversationId, 0)).find((e) => e.type === 'run_ended');
       expect(ended?.payload).toEqual({ runId, status: 'failed', answer: '못 했어요', failureCode: 'turn_limit' });
     });
 
@@ -567,7 +567,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       const types = await eventTypes();
       expect(types.filter((type) => type === 'question_closed')).toHaveLength(1);
       expect(types.indexOf('question_closed')).toBeLessThan(types.indexOf('run_ended'));
-      const closed = (await log.after(conversationId, 0, 200)).find((e) => e.type === 'question_closed');
+      const closed = (await log.after(conversationId, 0)).find((e) => e.type === 'question_closed');
       expect(closed?.payload).toMatchObject({ status: 'cancelled' });
       expect(types.filter((type) => type === 'run_ended')).toHaveLength(1);
       expect((await runs.findById(runId))?.status).toBe('cancelled');
@@ -647,12 +647,11 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       expect(reporterSignal?.aborted).toBe(true);
     });
 
-    it('[when]:the server starts with runs left running, [then]:they become interrupted and the count returns', async () => {
+    it('[when]:the server starts with runs left running, [then]:they become interrupted', async () => {
       const row = await runs.insert({ conversationId, userId, clientMessageId: 'left', userText: 'x' });
 
-      const count = await registry.interruptLeftovers();
+      await registry.interruptLeftovers();
 
-      expect(count).toBe(1);
       expect((await runs.findById(row.run.id))?.status).toBe('interrupted');
     });
   });

@@ -142,14 +142,7 @@ function setup(options: Setup = {}) {
     signal: new AbortController().signal,
     texts,
   };
-  const runner = new ToolRunner(run, {
-    page: page as BrowserPage,
-    policy: new PermissionPolicy(),
-    questions,
-    events,
-    sites,
-    login,
-  });
+  const runner = new ToolRunner(run, page as BrowserPage, new PermissionPolicy(), questions, events, sites, login);
   return { runner, page, questions, events, sites, login, run };
 }
 
