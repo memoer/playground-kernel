@@ -19,10 +19,14 @@ class KernelCli {
   public async run(args: string[]): Promise<string> {
     const execFileAsync = promisify(execFile);
     try {
-      const { stdout } = await execFileAsync('kernel', args, { env: this.env, maxBuffer: 10 * 1024 * 1024 });
+      const { stdout } = await execFileAsync('kernel', args, {
+        env: this.env,
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: 60_000,
+      });
       return stdout;
     } catch (error) {
-      throw new KernelCliError(error);
+      throw new KernelCliError(args, error);
     }
   }
 }
@@ -31,11 +35,12 @@ class KernelCliError extends Error {
   public readonly missing: boolean;
   public readonly detail: string;
 
-  public constructor(cause: unknown) {
-    super('kernel command failed');
+  public constructor(args: string[], cause: unknown) {
     const failure = cause as { code?: unknown; stderr?: string; message?: string };
+    const detail = (failure.stderr || failure.message || '').trim();
+    super(`kernel ${args.slice(0, 2).join(' ')} failed: ${detail}`, { cause });
     this.missing = failure.code === 'ENOENT';
-    this.detail = (failure.stderr || failure.message || '').trim();
+    this.detail = detail;
   }
 }
 
@@ -140,7 +145,7 @@ class SetupKernel {
     try {
       await this.kernel.run(['projects', 'create', environment]);
     } catch (error) {
-      throw new SetupFailure(this.refusedProject(environment, error));
+      throw new SetupFailure(this.refusedProject(environment, error), { cause: error });
     }
     const created = (await this.listProjects()).find((project) => project.name === environment);
     if (created === undefined) {
@@ -178,21 +183,32 @@ class SetupKernel {
       return projectsSchema.parse(JSON.parse(out)).projects;
     } catch (error) {
       if (error instanceof KernelCliError && error.missing) {
-        throw new SetupFailure('kernel 명령을 찾을 수 없습니다. Kernel CLI를 설치한 뒤 다시 실행하세요.');
+        throw new SetupFailure('kernel 명령을 찾을 수 없습니다. Kernel CLI를 설치한 뒤 다시 실행하세요.', {
+          cause: error,
+        });
       }
       if (error instanceof KernelCliError) {
         throw new SetupFailure(
           `Kernel에 로그인되어 있지 않은 것 같습니다. 'kernel login' 을 실행한 뒤 다시 시도하세요. (${error.detail})`,
+          { cause: error },
         );
       }
-      throw new SetupFailure('Kernel 프로젝트 목록 응답을 읽을 수 없습니다.');
+      throw new SetupFailure(`Kernel 프로젝트 목록 응답을 읽을 수 없습니다: ${SetupKernel.describe(error)}`, {
+        cause: error,
+      });
     }
   }
 
   private async findKeyId(name: string, projectId: string): Promise<string | undefined> {
     const keysSchema = z.array(z.object({ id: z.string(), name: z.string() }));
     const out = await this.kernel.run(['api-keys', 'list', '--name', name, '--project-id', projectId, '-o', 'json']);
-    return keysSchema.parse(JSON.parse(out)).find((key) => key.name === name)?.id;
+    try {
+      return keysSchema.parse(JSON.parse(out)).find((key) => key.name === name)?.id;
+    } catch (error) {
+      throw new SetupFailure(`kernel api-keys list 응답을 읽을 수 없습니다: ${SetupKernel.describe(error)}`, {
+        cause: error,
+      });
+    }
   }
 
   private async createKey(name: string, projectId: string): Promise<string> {
@@ -214,7 +230,15 @@ class SetupKernel {
       '-o',
       'json',
     ]);
-    return createdKeySchema.parse(JSON.parse(out)).key;
+    try {
+      return createdKeySchema.parse(JSON.parse(out)).key;
+    } catch (error) {
+      throw new SetupFailure('kernel api-keys create 응답에서 키 값을 읽을 수 없습니다.', { cause: error });
+    }
+  }
+
+  private static describe(error: unknown): string {
+    return error instanceof Error ? error.message : 'unknown error';
   }
 
   private async readSettings(path: string): Promise<string[] | undefined> {

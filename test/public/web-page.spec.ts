@@ -257,7 +257,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser.close();
   await api.stop();
-});
+}, 30_000);
 
 beforeEach(async () => {
   api.reset();

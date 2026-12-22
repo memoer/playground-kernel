@@ -7,6 +7,8 @@ interface FakeState {
   signedIn: boolean;
   refuseProjectCreate: boolean;
   refuseKeyCreate: boolean;
+  failKeyList: boolean;
+  garbleKeyList: boolean;
   projects: { id: string; name: string }[];
   keys: { id: string; name: string }[];
 }
@@ -26,6 +28,8 @@ describe('setup-kernel', () => {
         signedIn: true,
         refuseProjectCreate: false,
         refuseKeyCreate: false,
+        failKeyList: false,
+        garbleKeyList: false,
         projects: [{ id: 'proj-default', name: 'Default' }],
         keys: [],
         ...patch,
@@ -64,6 +68,8 @@ if (key === 'projects list') {
   save();
   process.stdout.write('created\\n');
 } else if (key === 'api-keys list') {
+  if (state.failKeyList) fail('upstream exploded');
+  if (state.garbleKeyList) { process.stdout.write('<html>gateway</html>'); process.exit(0); }
   const name = args[args.indexOf('--name') + 1];
   process.stdout.write(JSON.stringify(state.keys.filter((k) => k.name === name)));
 } else if (key === 'api-keys create') {
@@ -266,5 +272,23 @@ if (key === 'projects list') {
 
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.some((line) => line.includes(SECRET))).toBe(false);
+  });
+
+  it('[when]:the key list command fails unexpectedly, [then]:the thrown error names the command and its output', async () => {
+    await writeState({ failKeyList: true });
+
+    const failure = await run('staging').catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain('api-keys list');
+    expect((failure as Error).message).toContain('upstream exploded');
+  });
+
+  it('[when]:the key list answer is not JSON, [then]:the setup stops with a message that says what could not be read', async () => {
+    await writeState({ garbleKeyList: true });
+
+    expect(await run('staging')).toBe(1);
+
+    expect(lines.join('\n')).toContain('api-keys list');
   });
 });
