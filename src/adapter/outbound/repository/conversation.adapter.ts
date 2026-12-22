@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
@@ -29,23 +28,6 @@ export class ConversationAdapter implements ConversationPort {
       return null;
     }
     return { id: row.id, userId: row.user_id, lastEventSeq: row.last_event_seq, endedAt: row.ended_at };
-  }
-
-  public async findLastEventSeq(id: string): Promise<number | null> {
-    const row = await this.db
-      .selectFrom('conversations')
-      .select('last_event_seq')
-      .where('id', '=', id)
-      .executeTakeFirst();
-    return row?.last_event_seq ?? null;
-  }
-
-  public async end(id: string): Promise<void> {
-    await this.db
-      .updateTable('conversations')
-      .set({ ended_at: sql<Date>`COALESCE(ended_at, now())` })
-      .where('id', '=', id)
-      .execute();
   }
 
   public async deleteById(id: string): Promise<void> {
