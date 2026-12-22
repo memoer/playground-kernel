@@ -597,7 +597,7 @@ describe('LoginGuide', () => {
       expect(vault.waitAfter).toEqual([null, 2]);
     });
 
-    it('[when]:a kept login fails and the user cancels the new card, [then]:the stale login is removed', async () => {
+    it('[when]:a kept login fails and the user cancels the new card, [then]:the login stays as needs_update with its vault item', async () => {
       const run = await seedRun();
       await seedRow(run, 'nid.naver.com', 'kept', null);
       formResults.push('form_still_shown');
@@ -607,7 +607,23 @@ describe('LoginGuide', () => {
       const status = await guide.logIn(run, passwordLogin);
 
       expect(status).toBe('user_cancelled');
-      expect(await statusOf(run)).toBeNull();
+      expect(await statusOf(run)).toBe('needs_update');
+      expect(vault.items.has('nid.naver.com')).toBe(true);
+    });
+
+    it('[when]:a kept login fails and the user picks another way at the card, [then]:the login stays as needs_update with its vault item', async () => {
+      const run = await seedRun();
+      await seedRow(run, 'nid.naver.com', 'kept', null);
+      formResults.push('form_still_shown');
+      answers.fill_login = ['another_way'];
+      answers.use_live_view = ['done'];
+
+      await guide.logIn(run, passwordLogin);
+      const status = await guide.logIn(run, passwordLogin);
+
+      expect(status).toBe('done_in_live_view');
+      expect(await statusOf(run)).toBe('needs_update');
+      expect(vault.items.has('nid.naver.com')).toBe(true);
     });
   });
 

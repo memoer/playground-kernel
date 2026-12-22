@@ -233,7 +233,11 @@ export class LoginGuide implements LoginDesk {
     await this.pause(run);
     const answer = await this.askFillLogin(attempt, item, reopening);
     if (answer !== 'submitted') {
-      await this.discard(row);
+      if (reopening && (previous.status === 'kept' || previous.status === 'needs_update')) {
+        await this.restore(row, previous);
+      } else {
+        await this.discard(row);
+      }
       return answer === 'another_way' ? this.liveViewLogin(attempt, attempt.site) : 'user_cancelled';
     }
     await this.logins.updateStatusById(row.id, 'trial');
