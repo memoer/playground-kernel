@@ -12,12 +12,12 @@ export class GetEventsController {
   public constructor(@Inject(GET_EVENTS) private readonly getEvents: GetEvents) {}
 
   @Get()
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Query('after', { schema: afterSchema }) after: number,
   ): Promise<{ events: object[] }> {
-    const result = await this.getEvents.execute({ userId: user.id, conversationId: id, after });
+    const result = await this.getEvents.handle({ userId: user.id, conversationId: id, after });
     if (result.status === 'not_found') {
       throw new NotFoundException();
     }

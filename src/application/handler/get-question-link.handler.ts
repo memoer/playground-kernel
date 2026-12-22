@@ -10,7 +10,7 @@ import { QuestionDesk, QuestionNotFoundError } from '@/application/service/conve
 export class GetQuestionLinkHandler implements GetQuestionLink {
   public constructor(private readonly desk: QuestionDesk) {}
 
-  public async execute(input: GetQuestionLinkInput): Promise<GetQuestionLinkResult> {
+  public async handle(input: GetQuestionLinkInput): Promise<GetQuestionLinkResult> {
     try {
       const link = await this.desk.link(input.userId, input.conversationId, input.questionId);
       return { status: 'found', url: link.url, expiresAt: link.expiresAt };

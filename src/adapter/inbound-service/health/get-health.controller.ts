@@ -5,7 +5,7 @@ import { Public } from '../shared/public.decorator.js';
 @Public()
 export class GetHealthController {
   @Get()
-  public handle(): { status: 'ok' } {
+  public control(): { status: 'ok' } {
     return { status: 'ok' };
   }
 }

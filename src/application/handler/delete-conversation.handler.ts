@@ -18,7 +18,7 @@ export class DeleteConversationHandler implements DeleteConversation {
     private readonly images: ImageStore,
   ) {}
 
-  public async execute(input: DeleteConversationInput): Promise<DeleteConversationResult> {
+  public async handle(input: DeleteConversationInput): Promise<DeleteConversationResult> {
     const conversation = await this.conversations.findByIdAndUserId(input.conversationId, input.userId);
     if (!conversation) {
       return { status: 'not_found' };

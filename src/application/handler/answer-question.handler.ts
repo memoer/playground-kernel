@@ -16,7 +16,7 @@ import {
 export class AnswerQuestionHandler implements AnswerQuestion {
   public constructor(private readonly desk: QuestionDesk) {}
 
-  public async execute(input: AnswerQuestionInput): Promise<AnswerQuestionResult> {
+  public async handle(input: AnswerQuestionInput): Promise<AnswerQuestionResult> {
     try {
       await this.desk.answer(input.userId, input.conversationId, input.questionId, {
         optionId: input.optionId,

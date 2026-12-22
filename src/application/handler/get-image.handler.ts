@@ -10,7 +10,7 @@ export class GetImageHandler implements GetImage {
     private readonly images: ImageStore,
   ) {}
 
-  public async execute(input: GetImageInput): Promise<GetImageResult> {
+  public async handle(input: GetImageInput): Promise<GetImageResult> {
     const conversation = await this.conversations.findByIdAndUserId(input.conversationId, input.userId);
     const png = conversation ? this.images.get(conversation.id, input.imageId) : null;
     return png ? { status: 'found', png } : { status: 'not_found' };

@@ -9,11 +9,11 @@ export class GetConversationController {
   public constructor(@Inject(GET_CONVERSATION) private readonly getConversation: GetConversation) {}
 
   @Get()
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
   ): Promise<{ conversationId: string; activeRunId: string | null; openQuestion: object | null; lastSeq: number }> {
-    const result = await this.getConversation.execute({ userId: user.id, conversationId: id });
+    const result = await this.getConversation.handle({ userId: user.id, conversationId: id });
     if (result.status === 'not_found') {
       throw new NotFoundException();
     }

@@ -10,8 +10,8 @@ export class DeleteConversationController {
 
   @Delete()
   @HttpCode(204)
-  public async handle(@CurrentUser() user: UserRecord, @Param('id', UuidParamPipe) id: string): Promise<void> {
-    const result = await this.deleteConversation.execute({ userId: user.id, conversationId: id });
+  public async control(@CurrentUser() user: UserRecord, @Param('id', UuidParamPipe) id: string): Promise<void> {
+    const result = await this.deleteConversation.handle({ userId: user.id, conversationId: id });
     if (result.status === 'not_found') {
       throw new NotFoundException();
     }

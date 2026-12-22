@@ -18,7 +18,7 @@ export class DeleteMyLoginsHandler implements DeleteMyLogins {
     @Inject(SAVED_LOGIN_PORT) private readonly logins: SavedLoginPort,
   ) {}
 
-  public async execute(input: DeleteMyLoginsInput): Promise<DeleteMyLoginsResult> {
+  public async handle(input: DeleteMyLoginsInput): Promise<DeleteMyLoginsResult> {
     if ((await this.runs.findActiveByUserId(input.userId)) !== null) {
       return { status: 'run_in_progress' };
     }

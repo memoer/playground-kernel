@@ -18,13 +18,13 @@ export class SendMessageController {
 
   @Post()
   @HttpCode(202)
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Body({ schema: bodySchema }) body: z.infer<typeof bodySchema>,
     @Res({ passthrough: true }) response: Response,
   ): Promise<object> {
-    const result = await this.sendMessage.execute({
+    const result = await this.sendMessage.handle({
       userId: user.id,
       permissionLevel: user.permissionLevel,
       conversationId: id,

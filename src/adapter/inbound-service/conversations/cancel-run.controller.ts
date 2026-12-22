@@ -10,12 +10,12 @@ export class CancelRunController {
 
   @Post()
   @HttpCode(202)
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Param('runId', UuidParamPipe) runId: string,
   ): Promise<void> {
-    const result = await this.cancelRun.execute({ userId: user.id, conversationId: id, runId });
+    const result = await this.cancelRun.handle({ userId: user.id, conversationId: id, runId });
     if (result.status === 'not_found') {
       throw new NotFoundException();
     }

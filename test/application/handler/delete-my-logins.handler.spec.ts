@@ -37,7 +37,7 @@ describe('DeleteMyLoginsHandler', () => {
   it('[when]:the user has saved logins, [then]:deletes browser, vault, profile and rows in that order', async () => {
     const { handler, calls } = build();
 
-    const result = await handler.execute({ userId: 'u1' });
+    const result = await handler.handle({ userId: 'u1' });
 
     expect(result).toEqual({ status: 'deleted' });
     expect(calls).toEqual(['browser:u1', 'vault:u1', 'profile:u1', 'rows:u1']);
@@ -46,7 +46,7 @@ describe('DeleteMyLoginsHandler', () => {
   it('[when]:the user has nothing saved, [then]:finishes as deleted', async () => {
     const { handler, state } = build({ savedUserIds: ['u2'] });
 
-    await expect(handler.execute({ userId: 'u1' })).resolves.toEqual({ status: 'deleted' });
+    await expect(handler.handle({ userId: 'u1' })).resolves.toEqual({ status: 'deleted' });
     expect(state.rows).toEqual(['u2']);
   });
 
@@ -58,26 +58,26 @@ describe('DeleteMyLoginsHandler', () => {
   ])('[when]:the %s step fails, [then]:stops there and a repeat finishes everything', async (failAt, expectedCalls) => {
     const { handler, calls, state } = build({ failAt });
 
-    await expect(handler.execute({ userId: 'u1' })).rejects.toThrow(`${failAt} failed`);
+    await expect(handler.handle({ userId: 'u1' })).rejects.toThrow(`${failAt} failed`);
     expect(calls).toEqual(expectedCalls);
     expect(state.rows).toContain('u1');
 
     state.failAt = undefined;
-    await expect(handler.execute({ userId: 'u1' })).resolves.toEqual({ status: 'deleted' });
+    await expect(handler.handle({ userId: 'u1' })).resolves.toEqual({ status: 'deleted' });
     expect(state.rows).not.toContain('u1');
   });
 
   it('[when]:a run of the user is active, [then]:refuses and deletes nothing', async () => {
     const { handler, calls } = build({ activeRunUserIds: ['u1'] });
 
-    await expect(handler.execute({ userId: 'u1' })).resolves.toEqual({ status: 'run_in_progress' });
+    await expect(handler.handle({ userId: 'u1' })).resolves.toEqual({ status: 'run_in_progress' });
     expect(calls).toEqual([]);
   });
 
   it("[when]:the user deletes, [then]:another user's data is untouched", async () => {
     const { handler, calls, state } = build({ activeRunUserIds: ['u2'] });
 
-    await handler.execute({ userId: 'u1' });
+    await handler.handle({ userId: 'u1' });
 
     expect(calls.every((call) => call.endsWith(':u1'))).toBe(true);
     expect(state.rows).toEqual(['u2']);

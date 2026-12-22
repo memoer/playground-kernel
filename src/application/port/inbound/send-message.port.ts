@@ -17,5 +17,5 @@ export type SendMessageResult =
   | { status: 'not_found' };
 
 export interface SendMessage {
-  execute(input: SendMessageInput): Promise<SendMessageResult>;
+  handle(input: SendMessageInput): Promise<SendMessageResult>;
 }

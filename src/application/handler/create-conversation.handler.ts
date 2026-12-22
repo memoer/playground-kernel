@@ -10,7 +10,7 @@ import { CONVERSATION_PORT, type ConversationPort } from '@/application/port/out
 export class CreateConversationHandler implements CreateConversation {
   public constructor(@Inject(CONVERSATION_PORT) private readonly conversations: ConversationPort) {}
 
-  public async execute(input: CreateConversationInput): Promise<CreateConversationResult> {
+  public async handle(input: CreateConversationInput): Promise<CreateConversationResult> {
     return { conversationId: await this.conversations.insertByUserId(input.userId) };
   }
 }

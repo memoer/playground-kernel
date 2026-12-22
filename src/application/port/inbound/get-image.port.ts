@@ -9,5 +9,5 @@ export interface GetImageInput {
 export type GetImageResult = { status: 'found'; png: Buffer } | { status: 'not_found' };
 
 export interface GetImage {
-  execute(input: GetImageInput): Promise<GetImageResult>;
+  handle(input: GetImageInput): Promise<GetImageResult>;
 }

@@ -15,6 +15,7 @@ import { GetHealthController } from './health/get-health.controller.js';
 import { DeleteMyLoginsController } from './me/delete-my-logins.controller.js';
 import { GetMeController } from './me/get-me.controller.js';
 import { UpdateMyPermissionController } from './me/update-my-permission.controller.js';
+import { GetAssetController } from './page/get-asset.controller.js';
 import { GetPageController } from './page/get-page.controller.js';
 import { AccessKeyGuard } from './shared/access-key.guard.js';
 import { HttpErrorFilter } from './shared/http-error.filter.js';
@@ -35,6 +36,7 @@ import { HttpErrorFilter } from './shared/http-error.filter.js';
     AnswerQuestionController,
     CancelRunController,
     GetPageController,
+    GetAssetController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AccessKeyGuard },

@@ -10,7 +10,7 @@ export class SendMessageHandler implements SendMessage {
     private readonly registry: RunRegistry,
   ) {}
 
-  public async execute(input: SendMessageInput): Promise<SendMessageResult> {
+  public async handle(input: SendMessageInput): Promise<SendMessageResult> {
     const conversation = await this.conversations.findByIdAndUserId(input.conversationId, input.userId);
     if (!conversation) {
       return { status: 'not_found' };

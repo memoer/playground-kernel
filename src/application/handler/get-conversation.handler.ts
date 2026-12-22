@@ -16,7 +16,7 @@ export class GetConversationHandler implements GetConversation {
     @Inject(QUESTION_PORT) private readonly questions: QuestionPort,
   ) {}
 
-  public async execute(input: GetConversationInput): Promise<GetConversationResult> {
+  public async handle(input: GetConversationInput): Promise<GetConversationResult> {
     const conversation = await this.conversations.findByIdAndUserId(input.conversationId, input.userId);
     if (!conversation) {
       return { status: 'not_found' };

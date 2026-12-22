@@ -10,12 +10,12 @@ export class GetImageController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Param('imageId', UuidParamPipe) imageId: string,
   ): Promise<StreamableFile> {
-    const result = await this.getImage.execute({ userId: user.id, conversationId: id, imageId });
+    const result = await this.getImage.handle({ userId: user.id, conversationId: id, imageId });
     if (result.status === 'not_found') {
       throw new NotFoundException();
     }

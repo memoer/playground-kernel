@@ -10,8 +10,8 @@ export class DeleteMyLoginsController {
 
   @Delete()
   @HttpCode(204)
-  public async handle(@CurrentUser() user: UserRecord): Promise<void> {
-    const result = await this.deleteMyLogins.execute({ userId: user.id });
+  public async control(@CurrentUser() user: UserRecord): Promise<void> {
+    const result = await this.deleteMyLogins.handle({ userId: user.id });
     if (result.status === 'run_in_progress') {
       throw new ApiException(409, 'RUN_IN_PROGRESS', '작업이 진행 중이라 저장된 로그인을 지울 수 없습니다.');
     }

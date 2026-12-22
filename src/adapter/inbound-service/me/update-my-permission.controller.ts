@@ -15,10 +15,10 @@ export class UpdateMyPermissionController {
   public constructor(@Inject(UPDATE_MY_PERMISSION) private readonly updateMyPermission: UpdateMyPermission) {}
 
   @Put()
-  public handle(
+  public control(
     @CurrentUser() user: UserRecord,
     @Body({ schema: bodySchema }) body: z.infer<typeof bodySchema>,
   ): Promise<UpdateMyPermissionResult> {
-    return this.updateMyPermission.execute({ userId: user.id, level: body.level });
+    return this.updateMyPermission.handle({ userId: user.id, level: body.level });
   }
 }

@@ -10,7 +10,7 @@ export class GetEventsHandler implements GetEvents {
     private readonly log: EventLog,
   ) {}
 
-  public async execute(input: GetEventsInput): Promise<GetEventsResult> {
+  public async handle(input: GetEventsInput): Promise<GetEventsResult> {
     const conversation = await this.conversations.findByIdAndUserId(input.conversationId, input.userId);
     if (!conversation) {
       return { status: 'not_found' };

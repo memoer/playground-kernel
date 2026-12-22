@@ -3,7 +3,7 @@ import type { GetMe, GetMeInput, GetMeResult } from '@/application/port/inbound/
 
 @Injectable()
 export class GetMeHandler implements GetMe {
-  public execute(input: GetMeInput): Promise<GetMeResult> {
+  public handle(input: GetMeInput): Promise<GetMeResult> {
     return Promise.resolve({ displayName: input.displayName, permissionLevel: input.permissionLevel });
   }
 }

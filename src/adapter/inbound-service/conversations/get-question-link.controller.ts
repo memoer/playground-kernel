@@ -10,12 +10,12 @@ export class GetQuestionLinkController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Param('questionId', UuidParamPipe) questionId: string,
   ): Promise<{ url: string; expiresAt: string }> {
-    const result = await this.getQuestionLink.execute({ userId: user.id, conversationId: id, questionId });
+    const result = await this.getQuestionLink.handle({ userId: user.id, conversationId: id, questionId });
     if (result.status === 'not_found') {
       throw new NotFoundException();
     }

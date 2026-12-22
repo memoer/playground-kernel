@@ -9,5 +9,5 @@ export interface CancelRunInput {
 export type CancelRunResult = { status: 'accepted' } | { status: 'not_found' };
 
 export interface CancelRun {
-  execute(input: CancelRunInput): Promise<CancelRunResult>;
+  handle(input: CancelRunInput): Promise<CancelRunResult>;
 }

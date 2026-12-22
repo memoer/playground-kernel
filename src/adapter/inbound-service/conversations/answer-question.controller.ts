@@ -14,13 +14,13 @@ export class AnswerQuestionController {
 
   @Post()
   @HttpCode(200)
-  public async handle(
+  public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Param('questionId', UuidParamPipe) questionId: string,
     @Body({ schema: bodySchema }) body: z.infer<typeof bodySchema>,
   ): Promise<{ status: 'answered' }> {
-    const result = await this.answerQuestion.execute({
+    const result = await this.answerQuestion.handle({
       userId: user.id,
       conversationId: id,
       questionId,

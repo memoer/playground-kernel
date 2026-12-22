@@ -13,5 +13,5 @@ export type AnswerQuestionResult = {
 };
 
 export interface AnswerQuestion {
-  execute(input: AnswerQuestionInput): Promise<AnswerQuestionResult>;
+  handle(input: AnswerQuestionInput): Promise<AnswerQuestionResult>;
 }

@@ -9,5 +9,5 @@ export interface GetQuestionLinkInput {
 export type GetQuestionLinkResult = { status: 'found'; url: string; expiresAt: string } | { status: 'not_found' };
 
 export interface GetQuestionLink {
-  execute(input: GetQuestionLinkInput): Promise<GetQuestionLinkResult>;
+  handle(input: GetQuestionLinkInput): Promise<GetQuestionLinkResult>;
 }

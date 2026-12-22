@@ -9,5 +9,5 @@ export interface CreateConversationResult {
 }
 
 export interface CreateConversation {
-  execute(input: CreateConversationInput): Promise<CreateConversationResult>;
+  handle(input: CreateConversationInput): Promise<CreateConversationResult>;
 }

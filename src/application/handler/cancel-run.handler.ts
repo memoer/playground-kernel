@@ -12,7 +12,7 @@ export class CancelRunHandler implements CancelRun {
     private readonly registry: RunRegistry,
   ) {}
 
-  public async execute(input: CancelRunInput): Promise<CancelRunResult> {
+  public async handle(input: CancelRunInput): Promise<CancelRunResult> {
     const conversation = await this.conversations.findByIdAndUserId(input.conversationId, input.userId);
     const run = conversation ? await this.runs.findById(input.runId) : null;
     if (!run || run.conversationId !== conversation?.id) {

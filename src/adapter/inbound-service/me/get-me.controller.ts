@@ -8,7 +8,7 @@ export class GetMeController {
   public constructor(@Inject(GET_ME) private readonly getMe: GetMe) {}
 
   @Get()
-  public handle(@CurrentUser() user: UserRecord): Promise<GetMeResult> {
-    return this.getMe.execute({ displayName: user.displayName, permissionLevel: user.permissionLevel });
+  public control(@CurrentUser() user: UserRecord): Promise<GetMeResult> {
+    return this.getMe.handle({ displayName: user.displayName, permissionLevel: user.permissionLevel });
   }
 }

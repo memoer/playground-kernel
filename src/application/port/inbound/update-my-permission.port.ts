@@ -12,5 +12,5 @@ export interface UpdateMyPermissionResult {
 }
 
 export interface UpdateMyPermission {
-  execute(input: UpdateMyPermissionInput): Promise<UpdateMyPermissionResult>;
+  handle(input: UpdateMyPermissionInput): Promise<UpdateMyPermissionResult>;
 }

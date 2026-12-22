@@ -13,5 +13,5 @@ export interface GetMeResult {
 }
 
 export interface GetMe {
-  execute(input: GetMeInput): Promise<GetMeResult>;
+  handle(input: GetMeInput): Promise<GetMeResult>;
 }

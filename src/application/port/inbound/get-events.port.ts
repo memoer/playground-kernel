@@ -11,5 +11,5 @@ export type GetEventsResult =
   | { status: 'not_found' };
 
 export interface GetEvents {
-  execute(input: GetEventsInput): Promise<GetEventsResult>;
+  handle(input: GetEventsInput): Promise<GetEventsResult>;
 }

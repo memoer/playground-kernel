@@ -12,7 +12,7 @@ export class CreateConversationController {
   public constructor(@Inject(CREATE_CONVERSATION) private readonly createConversation: CreateConversation) {}
 
   @Post()
-  public handle(@CurrentUser() user: UserRecord): Promise<CreateConversationResult> {
-    return this.createConversation.execute({ userId: user.id });
+  public control(@CurrentUser() user: UserRecord): Promise<CreateConversationResult> {
+    return this.createConversation.handle({ userId: user.id });
   }
 }

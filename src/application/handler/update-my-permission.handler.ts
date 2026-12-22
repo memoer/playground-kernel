@@ -10,7 +10,7 @@ import { USER_PORT, type UserPort } from '@/application/port/outbound/user.port.
 export class UpdateMyPermissionHandler implements UpdateMyPermission {
   public constructor(@Inject(USER_PORT) private readonly users: UserPort) {}
 
-  public async execute(input: UpdateMyPermissionInput): Promise<UpdateMyPermissionResult> {
+  public async handle(input: UpdateMyPermissionInput): Promise<UpdateMyPermissionResult> {
     await this.users.updatePermissionLevelById(input.userId, input.level);
     return { permissionLevel: input.level };
   }

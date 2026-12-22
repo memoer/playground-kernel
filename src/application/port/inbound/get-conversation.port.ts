@@ -16,5 +16,5 @@ export type GetConversationResult =
   | { status: 'not_found' };
 
 export interface GetConversation {
-  execute(input: GetConversationInput): Promise<GetConversationResult>;
+  handle(input: GetConversationInput): Promise<GetConversationResult>;
 }
