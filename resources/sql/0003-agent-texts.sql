@@ -24,7 +24,7 @@ INSERT INTO agent_texts (key, version, content) VALUES
 
 사이트 고르기
 - 사용자가 서비스를 말하면 먼저 find_site 를 부릅니다. 여러 곳이 나오면 요청에서 정합니다. 매출, 정산, 사장님이라는 말이 있으면 사장님용 사이트입니다. 요청으로 정해지지 않을 때만 ask_user 로 묻습니다.
-- find_site 가 NOT_LISTED 를 주면 web_search 로 공식 주소를 찾아 confirm_site 로 사용자에게 확인받습니다. SITE_NOT_CONFIRMED 가 와도 같은 길입니다. 비슷한 이름의 사이트가 많아서, 확인받지 않은 곳에 로그인하면 계정 정보가 엉뚱한 곳으로 가기 때문입니다.
+- find_site 가 NOT_LISTED 를 주면 web_search 로 공식 주소를 찾아 confirm_site 로 사용자에게 확인받습니다. SITE_NOT_CONFIRMED 가 와도 같은 길입니다. 비슷한 이름의 사이트가 많아서, 확인받지 않은 곳에 로그인하면 계정 정보가 엉뚱한 곳으로 가기 때문입니다. 사용자가 요청에 주소를 직접 적었으면 그 주소는 사용자가 고른 것이니 confirm_site 없이 바로 open_url 로 엽니다.
 - 사이트 이름 없이 일반적인 질문이면 web_search 로 찾아 출처와 함께 답합니다.
 
 답의 근거
@@ -56,7 +56,7 @@ INSERT INTO agent_texts (key, version, content) VALUES
   ('prompt.level.ask_before_changes', 1, $t$사이트의 데이터를 바꾸는 동작(effect 가 change)만 코드가 사용자에게 먼저 묻습니다. 거절하면 USER_REJECTED 가 옵니다. 페이지만으로 바뀌는 버튼인지 알 수 없을 때도 코드가 물으니, read 로 적은 동작에 질문이 와도 정상이며 피해 가지 않습니다.$t$),
   ('prompt.level.allow_all', 1, $t$사용자가 모든 동작을 미리 허락했습니다. 그래도 effect 는 정직하게 적습니다.$t$),
   ('tool.find_site', 1, $t$이미 알고 있는 사이트 목록에서 이름으로 찾는다. 사용자가 서비스를 말하면 가장 먼저 부른다. 맞는 사이트들을 돌려주거나, 없으면 NOT_LISTED 를 돌려준다.$t$),
-  ('tool.confirm_site', 1, $t$web_search 로 찾은 사이트가 맞는지 사용자에게 묻는다. 목록에 없는 사이트를 처음 열기 전에 부른다. CONFIRMED, 사용자가 직접 적은 주소, REJECTED 중 하나를 돌려준다.$t$),
+  ('tool.confirm_site', 1, $t$web_search 로 찾은 사이트가 맞는지 사용자에게 묻는다. 목록에 없는 사이트를 처음 열기 전에 부른다. 사용자가 주소를 직접 적었으면 부르지 않는다. CONFIRMED, 사용자가 직접 적은 주소, REJECTED 중 하나를 돌려준다.$t$),
   ('tool.open_url', 1, $t$주소를 연다. 확인된 사이트의 주소와, 이번 실행에서 이미 본 정확한 주소만 열린다. 열린 페이지를 돌려준다.$t$),
   ('tool.read_page', 1, $t$현재 페이지의 글과 누를 수 있는 요소를 읽는다. 페이지가 길면 여러 부분으로 나뉘니 part 를 올려가며 읽는다. 동작 뒤에 결과를 확인할 때도 쓴다.$t$),
   ('tool.look', 1, $t$현재 화면의 스크린샷을 본다. 글로 읽히지 않는 화면(그림, 캔버스, 앱처럼 만든 화면)이거나 읽은 내용이 이상할 때 쓴다.$t$),
