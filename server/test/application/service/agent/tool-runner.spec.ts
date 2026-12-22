@@ -95,6 +95,7 @@ function setup(options: Setup = {}) {
     read: vi.fn(async () => view()),
     look: vi.fn(async () => 'SHOT'),
     inspect: vi.fn(async () => facts()),
+    inspectAt: vi.fn(async () => facts()),
     click: vi.fn(async () => done()),
     type: vi.fn(async () => done()),
     clickAt: vi.fn(async () => done()),

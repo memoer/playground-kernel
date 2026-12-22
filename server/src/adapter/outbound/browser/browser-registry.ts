@@ -140,6 +140,10 @@ class RunPage implements BrowserPage {
     return this.act((entry) => entry.operator.inspect(ref));
   }
 
+  public inspectAt(x: number, y: number): Promise<ElementFacts | null> {
+    return this.act((entry) => entry.operator.inspectAt(x, y));
+  }
+
   public click(ref: string, acceptDialog?: PageDialog | 'any'): Promise<ActionResult> {
     return this.act((entry) => entry.operator.click(ref, acceptDialog));
   }

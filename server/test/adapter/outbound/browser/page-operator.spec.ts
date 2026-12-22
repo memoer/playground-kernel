@@ -12,8 +12,62 @@ class Fixtures {
     return `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
   }
 
+  private static nested(frames: number): string {
+    if (frames === 0) {
+      return '<button style="position:absolute;left:0;top:0;width:100px;height:30px">깊은 곳</button>';
+    }
+    const inner = Fixtures.nested(frames - 1)
+      .replaceAll('&', '&amp;')
+      .replaceAll('"', '&quot;');
+    return `<iframe style="position:absolute;left:0;top:0;width:300px;height:200px;border:0" srcdoc="${inner}"></iframe>`;
+  }
+
   private static html(path: string): string | null {
     switch (path) {
+      case '/targets':
+        return Fixtures.page(
+          'targets',
+          `<style>.at { position: absolute; top: 20px; width: 120px; height: 40px; margin: 0; box-sizing: border-box }</style>
+          <button class="at" style="left:20px">저장</button>
+          <div style="cursor:pointer"><button class="at" style="left:160px;text-align:left;border:0;padding:0"><span style="display:inline-block;width:20px;height:20px;background:#000"></span>삭제</button>행 전체</div>
+          <a class="at" style="left:300px" href="/orders">주문 내역</a>
+          <div class="at" style="left:440px;cursor:pointer"><span>장바구니</span> <b>비우기</b></div>
+          <label class="at" style="left:580px" for="agree">약관 동의</label><input type="checkbox" id="agree" style="position:absolute;left:720px;top:20px">
+          <div class="at" style="left:860px" id="shadow"></div>
+          <input class="at" style="left:1000px" type="password">
+          <form method="post" action="/delete"><div style="position:absolute;left:20px;top:200px;width:600px;height:300px"><p style="width:200px">삭제할 항목이 있습니다</p></div></form>
+          <canvas style="position:absolute;left:700px;top:200px;width:200px;height:100px"></canvas>
+          <button class="at" style="left:20px;top:600px" onclick="document.body.append('위 눌림')">위</button>
+          <button class="at" style="left:20px;top:687px" onclick="document.body.append('아래 눌림')">아래</button>
+          <script>document.querySelector('#shadow').attachShadow({ mode: 'open' }).innerHTML = '<button style="width:120px;height:40px">그림자</button>';</script>`,
+        );
+      case '/components':
+        return Fixtures.page(
+          'components',
+          `<div id="slotted" style="position:absolute;left:20px;top:20px"><span slot="icon" style="display:inline-block;width:20px;height:20px;background:#000"></span>계정 삭제</div>
+          <div id="labelled" style="position:absolute;left:300px;top:20px;width:120px;height:40px;cursor:pointer"></div>
+          <div id="panel" style="position:absolute;left:20px;top:200px;width:600px;height:300px"></div>
+          <script>
+            const shadowOf = (id, html) => (document.querySelector(id).attachShadow({ mode: 'open' }).innerHTML = html);
+            shadowOf('#slotted', '<button style="width:160px;height:40px;text-align:left;border:0;padding:0"><slot name="icon"></slot><slot></slot></button>');
+            shadowOf('#labelled', '<style>div { height: 40px }</style><div><span>회원 탈퇴</span></div>');
+            shadowOf('#panel', '<p style="width:200px">삭제할 항목이 있습니다</p>');
+          </script>`,
+        );
+      case '/framed':
+        return Fixtures.page(
+          'framed',
+          `<iframe src="/frame-inner" title="틀" style="position:absolute;left:100px;top:100px;width:300px;height:200px;border:20px solid;padding:10px"></iframe>`,
+        );
+      case '/frame-inner':
+        return Fixtures.page(
+          'inner',
+          `<button style="position:absolute;left:0;top:0;width:100px;height:30px">틀 안</button><button style="position:absolute;left:0;top:40px;width:100px;height:30px">틀 아래</button>`,
+        );
+      case '/five-frames':
+        return Fixtures.page('five frames', Fixtures.nested(5));
+      case '/six-frames':
+        return Fixtures.page('six frames', Fixtures.nested(6));
       case '/changes':
         return Fixtures.page('changes', `<button onclick="document.body.append('다녀옴')">추가</button>`);
       case '/nothing':
@@ -486,6 +540,137 @@ describe('PageOperator', () => {
       const facts = await operator.inspect(await refOf('textbox', '비밀번호'));
 
       expect(facts?.isGuarded).toBe(true);
+    });
+  });
+
+  describe('inspectAt', () => {
+    beforeEach(async () => {
+      await operator.open(`${origin}/targets`);
+    });
+
+    it('[when]:the point is on a button, [then]:the facts name it', async () => {
+      const facts = await operator.inspectAt(80, 40);
+
+      expect(facts).toMatchObject({ name: '저장', tag: 'button', pageUrl: `${origin}/targets` });
+    });
+
+    it('[when]:the point is on an icon inside a button in a clickable row, [then]:the button is the target', async () => {
+      const facts = await operator.inspectAt(170, 40);
+
+      expect(facts).toMatchObject({ name: '삭제', tag: 'button' });
+    });
+
+    it('[when]:the point is on a link, [then]:the facts hold its name and address', async () => {
+      const facts = await operator.inspectAt(320, 30);
+
+      expect(facts).toMatchObject({ name: '주문 내역', tag: 'a', href: `${origin}/orders` });
+    });
+
+    it('[when]:the point is inside a clickable div without a role, [then]:the whole div is named', async () => {
+      const facts = await operator.inspectAt(450, 28);
+
+      expect(facts).toMatchObject({ name: '장바구니 비우기', tag: 'div', role: null });
+    });
+
+    it('[when]:the point is on a label, [then]:its control is the target', async () => {
+      const facts = await operator.inspectAt(590, 30);
+
+      expect(facts).toMatchObject({ name: '약관 동의', tag: 'input', inputType: 'checkbox' });
+    });
+
+    it('[when]:the button is in an open shadow root, [then]:the facts name it', async () => {
+      const facts = await operator.inspectAt(920, 40);
+
+      expect(facts).toMatchObject({ name: '그림자', tag: 'button' });
+    });
+
+    it('[when]:the field at the point is a password field, [then]:it is guarded', async () => {
+      const facts = await operator.inspectAt(1060, 40);
+
+      expect(facts).toMatchObject({ tag: 'input', isGuarded: true });
+    });
+
+    it('[when]:the point is empty space over a container with text, [then]:there is no name, address or form', async () => {
+      const facts = await operator.inspectAt(500, 400);
+
+      expect(facts).toMatchObject({ name: '', tag: 'div', href: null, formMethod: null, formAction: null });
+    });
+
+    it('[when]:the point is on a canvas, [then]:the name is empty', async () => {
+      const facts = await operator.inspectAt(800, 250);
+
+      expect(facts).toMatchObject({ name: '', tag: 'canvas' });
+    });
+
+    it('[when]:the point is outside the page, [then]:the facts are null', async () => {
+      expect(await operator.inspectAt(2000, 2000)).toBeNull();
+    });
+
+    it.each([
+      { y: 620, name: '위' },
+      { y: 707, name: '아래' },
+    ])('[when]:two buttons are stacked, [then]:the one named $name at y $y is the one pressed', async ({ y, name }) => {
+      const facts = await operator.inspectAt(80, y);
+      await operator.clickAt(80, y, null);
+
+      expect(facts?.name).toBe(name);
+      expect(await bodyText()).toContain(`${name} 눌림`);
+    });
+  });
+
+  describe('inspectAt in web components', () => {
+    beforeEach(async () => {
+      await operator.open(`${origin}/components`);
+    });
+
+    it.each([
+      { part: 'icon', x: 30 },
+      { part: 'text', x: 50 },
+    ])('[when]:the point is on the slotted $part of a button, [then]:the button is named', async ({ x }) => {
+      const facts = await operator.inspectAt(x, 40);
+
+      expect(facts).toMatchObject({ name: '계정 삭제', tag: 'button' });
+    });
+
+    it('[when]:a clickable host draws its label in its shadow root, [then]:the label is the name', async () => {
+      const facts = await operator.inspectAt(320, 30);
+
+      expect(facts).toMatchObject({ name: '회원 탈퇴', tag: 'div' });
+    });
+
+    it('[when]:the point is empty space in a host with shadow content, [then]:the name is empty', async () => {
+      const facts = await operator.inspectAt(500, 400);
+
+      expect(facts).toMatchObject({ name: '', tag: 'div' });
+    });
+  });
+
+  describe('inspectAt in frames', () => {
+    it('[when]:the button is in an iframe with a border and padding, [then]:it is named with the main page address', async () => {
+      await operator.open(`${origin}/framed`);
+
+      const facts = await operator.inspectAt(180, 145);
+
+      expect(facts).toMatchObject({ name: '틀 안', tag: 'button', pageUrl: `${origin}/framed` });
+    });
+
+    it('[when]:the point is on the border of an iframe, [then]:the iframe is the target', async () => {
+      await operator.open(`${origin}/framed`);
+
+      const facts = await operator.inspectAt(105, 105);
+
+      expect(facts).toMatchObject({ tag: 'iframe' });
+    });
+
+    it.each([
+      { page: 'five-frames', tag: 'button' },
+      { page: 'six-frames', tag: 'iframe' },
+    ])('[when]:the button is in $page, [then]:the target is the $tag', async ({ page: path, tag }) => {
+      await operator.open(`${origin}/${path}`);
+
+      const facts = await operator.inspectAt(20, 10);
+
+      expect(facts?.tag).toBe(tag);
     });
   });
 
