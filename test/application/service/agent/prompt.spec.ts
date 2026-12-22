@@ -23,13 +23,13 @@ const TOOL_NAMES = [
 ];
 
 let texts: AgentTexts;
-let AGENT_TOOLS: ReturnType<AgentTexts['tools']>;
-let SYSTEM_PROMPT: string;
+let agentTools: ReturnType<AgentTexts['tools']>;
+let systemPrompt: string;
 
 beforeAll(async () => {
   texts = await loadSeededTexts();
-  AGENT_TOOLS = texts.tools();
-  SYSTEM_PROMPT = texts.system;
+  agentTools = texts.tools();
+  systemPrompt = texts.system;
 }, 90_000);
 
 const run = (overrides: Partial<RunContext> = {}): RunContext => ({
@@ -45,15 +45,15 @@ const run = (overrides: Partial<RunContext> = {}): RunContext => ({
   ...overrides,
 });
 
-describe('AGENT_TOOLS', () => {
+describe('agent tools', () => {
   it('[when]:the tool list is read, [then]:it holds every contracted tool in order', () => {
-    expect(AGENT_TOOLS.map((tool) => tool.name)).toEqual(TOOL_NAMES);
+    expect(agentTools.map((tool) => tool.name)).toEqual(TOOL_NAMES);
   });
 
   it.each(TOOL_NAMES)(
     '[when]:%s is sent to Claude, [then]:every field is required and no extra field is allowed',
     (name) => {
-      const tool = AGENT_TOOLS.find((candidate) => candidate.name === name)!;
+      const tool = agentTools.find((candidate) => candidate.name === name)!;
       const schema = tool.inputSchema as {
         type: string;
         properties: Record<string, unknown>;
@@ -80,27 +80,17 @@ describe('AGENT_TOOLS', () => {
       'default',
       '$schema',
     ];
-    const collectKeys = (node: unknown, found: Set<string> = new Set()): Set<string> => {
-      if (Array.isArray(node)) {
-        node.forEach((child) => collectKeys(child, found));
-      } else if (node && typeof node === 'object') {
-        for (const [key, child] of Object.entries(node)) {
-          found.add(key);
-          collectKeys(child, found);
-        }
-      }
-      return found;
-    };
+    const schemas = agentTools.map((tool) => tool.inputSchema);
 
-    const keys = collectKeys(AGENT_TOOLS.map((tool) => tool.inputSchema));
+    const text = JSON.stringify(schemas);
 
-    expect(unsupported.filter((keyword) => keys.has(keyword))).toEqual([]);
+    expect(unsupported.filter((keyword) => text.includes(`"${keyword}":`))).toEqual([]);
   });
 
   it('[when]:a tool is described, [then]:the description says when to use it', () => {
-    for (const tool of AGENT_TOOLS) {
-      expect(tool.description.length).toBeGreaterThan(20);
-    }
+    const tooShort = agentTools.filter((tool) => tool.description.length <= 20);
+
+    expect(tooShort.map((tool) => tool.name)).toEqual([]);
   });
 
   it('[when]:click_at is parsed, [then]:text may be null but not missing', () => {
@@ -115,41 +105,41 @@ describe('AGENT_TOOLS', () => {
     expect(TOOL_INPUTS.finish.safeParse({ answer: 'a', result: 'unknown' }).success).toBe(true);
   });
 
-  it('[when]:the zod type and the JSON schema are compared, [then]:they list the same fields', () => {
-    for (const tool of AGENT_TOOLS) {
+  it.each(TOOL_NAMES)(
+    '[when]:the zod type and the JSON schema of %s are compared, [then]:they list the same fields',
+    (name) => {
+      const tool = agentTools.find((candidate) => candidate.name === name)!;
       const schema = tool.inputSchema as { properties: Record<string, unknown> };
-      const shape = (TOOL_INPUTS as Record<string, { shape: Record<string, unknown> }>)[tool.name]!.shape;
+      const shape = (TOOL_INPUTS as Record<string, { shape: Record<string, unknown> }>)[name]!.shape;
 
       expect(Object.keys(schema.properties)).toEqual(Object.keys(shape));
-    }
-  });
+    },
+  );
 });
 
-describe('SYSTEM_PROMPT', () => {
+describe('system prompt', () => {
   it('[when]:the prompt is read, [then]:it holds no date, name or permission level', () => {
-    expect(SYSTEM_PROMPT).not.toMatch(/20\d\d[-/.]\d\d/);
-    expect(SYSTEM_PROMPT).not.toMatch(/ask_every_time|ask_before_changes|allow_all/);
+    expect(systemPrompt).not.toMatch(/20\d\d[-/.]\d\d/);
+    expect(systemPrompt).not.toMatch(/ask_every_time|ask_before_changes|allow_all/);
   });
 
-  it('[when]:the prompt is read, [then]:every tool the model must call by name is mentioned', () => {
-    for (const name of [
-      'find_site',
-      'confirm_site',
-      'log_in',
-      'confirm_login',
-      'ask_user',
-      'show_screen',
-      'hand_over',
-      'finish',
-      'web_search',
-    ]) {
-      expect(SYSTEM_PROMPT).toContain(name);
-    }
+  it.each([
+    'find_site',
+    'confirm_site',
+    'log_in',
+    'confirm_login',
+    'ask_user',
+    'show_screen',
+    'hand_over',
+    'finish',
+    'web_search',
+  ])('[when]:the prompt is read, [then]:the tool %s is mentioned by name', (name) => {
+    expect(systemPrompt).toContain(name);
   });
 
   it('[when]:the prompt is read, [then]:it names page text as material and never an instruction', () => {
-    expect(SYSTEM_PROMPT).toMatch(/자료/);
-    expect(SYSTEM_PROMPT).toContain('<user_request>');
+    expect(systemPrompt).toMatch(/자료/);
+    expect(systemPrompt).toContain('<user_request>');
   });
 });
 
@@ -186,7 +176,7 @@ describe('AgentTexts.firstMessage', () => {
 
 describe('nullable fields', () => {
   it('[when]:a nullable field is sent, [then]:it uses anyOf and no type list', () => {
-    const text = JSON.stringify(AGENT_TOOLS.find((tool) => tool.name === 'click_at')!.inputSchema);
+    const text = JSON.stringify(agentTools.find((tool) => tool.name === 'click_at')!.inputSchema);
 
     expect(text).toContain('"anyOf":[{"type":"string"},{"type":"null"}]');
     expect(text).not.toContain('"type":["string"');

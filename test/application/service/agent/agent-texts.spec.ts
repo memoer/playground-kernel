@@ -35,106 +35,105 @@ describe('AgentTextBook', () => {
     await stop();
   });
 
-  const portOf = (data: AgentTextData): AgentTextPort => ({ findAll: () => Promise.resolve(data) });
-  const without = (key: string): AgentTextData => ({ ...seeded, texts: seeded.texts.filter((row) => row.key !== key) });
-  const replaced = (key: string, content: string): AgentTextData => ({
-    ...seeded,
-    texts: seeded.texts.map((row) => (row.key === key ? { key, content } : row)),
-  });
-
   describe('the seeded database', () => {
-    it('[when]:the seeded database is loaded, [then]:every sentence of the contract is said with its placeholders filled', async () => {
-      const sentenceKeys: SentenceKey[] = [
-        'failure.kernel_unavailable',
-        'failure.browser_limit',
-        'failure.model_unavailable',
-        'failure.model_rejected',
-        'failure.model_refused',
-        'failure.turn_limit',
-        'failure.time_limit',
-        'failure.context_limit',
-        'failure.question_expired',
-        'failure.server_restarted',
-        'failure.internal_error',
-        'failure.cancelled',
-        'failure.last_step',
-        'question.approve_action',
-        'action.click',
-        'action.type',
-        'action.type_enter',
-        'action.click_at',
-        'action.click_at_type',
-        'action.drag',
-        'action.open_url',
-        'action.log_in',
-        'element.unnamed',
-        'question.approve_dialog',
-        'question.confirm_site',
-        'question.confirm_login_host',
-        'question.login_method',
-        'question.fill_login',
-        'question.save_login',
-        'question.live_view_login',
-        'question.live_view_request',
-        'notice.login_remembered',
-        'notice.vault_full',
-        'reminder.finish_now',
-        'option.approve',
-        'option.reject',
-        'option.yes',
-        'option.no',
-        'option.password',
-        'option.forgot',
-        'option.cancel',
-        'option.submitted',
-        'option.another_way',
-        'option.keep',
-        'option.discard',
-        'option.done',
-        'option.retry',
-        'option.text',
-      ];
+    const sentenceKeys: SentenceKey[] = [
+      'failure.kernel_unavailable',
+      'failure.browser_limit',
+      'failure.model_unavailable',
+      'failure.model_rejected',
+      'failure.model_refused',
+      'failure.turn_limit',
+      'failure.time_limit',
+      'failure.context_limit',
+      'failure.question_expired',
+      'failure.server_restarted',
+      'failure.internal_error',
+      'failure.cancelled',
+      'failure.last_step',
+      'question.approve_action',
+      'action.click',
+      'action.type',
+      'action.type_enter',
+      'action.click_at',
+      'action.click_at_type',
+      'action.drag',
+      'action.open_url',
+      'action.log_in',
+      'element.unnamed',
+      'question.approve_dialog',
+      'question.confirm_site',
+      'question.confirm_login_host',
+      'question.login_method',
+      'question.fill_login',
+      'question.save_login',
+      'question.live_view_login',
+      'question.live_view_request',
+      'notice.login_remembered',
+      'notice.vault_full',
+      'reminder.finish_now',
+      'option.approve',
+      'option.reject',
+      'option.yes',
+      'option.no',
+      'option.password',
+      'option.forgot',
+      'option.cancel',
+      'option.submitted',
+      'option.another_way',
+      'option.keep',
+      'option.discard',
+      'option.done',
+      'option.retry',
+      'option.text',
+    ];
 
+    it.each(sentenceKeys)('[when]:%s is said, [then]:it is not blank and has no placeholder left', async (key) => {
       const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
 
-      for (const key of sentenceKeys) {
-        const said = texts.say(key, values);
-        expect(said, key).not.toBe('');
-        expect(said, key).not.toMatch(/\{\w+\}/);
-      }
+      const said = texts.say(key, values);
+
+      expect(said).not.toBe('');
+      expect(said).not.toMatch(/\{\w+\}/);
     });
 
-    it('[when]:the seeded database is loaded, [then]:the prompt, the three levels and every tool are there', async () => {
-      const toolNames = [
-        'find_site',
-        'confirm_site',
-        'open_url',
-        'read_page',
-        'look',
-        'click',
-        'type',
-        'click_at',
-        'drag',
-        'scroll',
-        'log_in',
-        'confirm_login',
-        'ask_user',
-        'show_screen',
-        'hand_over',
-        'finish',
-      ];
+    const toolNames = [
+      'find_site',
+      'confirm_site',
+      'open_url',
+      'read_page',
+      'look',
+      'click',
+      'type',
+      'click_at',
+      'drag',
+      'scroll',
+      'log_in',
+      'confirm_login',
+      'ask_user',
+      'show_screen',
+      'hand_over',
+      'finish',
+    ];
 
+    it('[when]:the seeded database is loaded, [then]:the prompt, the three levels and every tool are there', async () => {
       const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
 
       expect(texts.system).toContain('<user_request>');
-      expect(
-        new Set(['ask_every_time', 'ask_before_changes', 'allow_all'].map((l) => texts.level(l as never))).size,
-      ).toBe(3);
+      const levels = ['ask_every_time', 'ask_before_changes', 'allow_all'].map((l) => texts.level(l as never));
+      expect(new Set(levels).size).toBe(3);
       expect(texts.tools().map((tool) => tool.name)).toEqual(toolNames);
-      for (const tool of texts.tools()) {
-        expect(tool.description.length).toBeGreaterThan(20);
-      }
     });
+
+    it.each(toolNames)(
+      '[when]:the %s tool is loaded, [then]:its description is longer than 20 characters',
+      async (name) => {
+        const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
+
+        const description = texts.tools().find((tool) => tool.name === name)?.description;
+
+        expect(description?.length).toBeGreaterThan(20);
+      },
+    );
 
     it.each([
       ['question.confirm_site', '제가 찾은 사이트는 N(H)예요. 이게 맞나요?'],
@@ -175,41 +174,62 @@ describe('AgentTextBook', () => {
         db,
       );
 
+      const after = await book.load();
+
       expect(before.say('option.retry')).toBe('한 번 더 시도하기');
-      expect((await book.load()).say('option.retry')).toBe('다시 해 볼게요');
+      expect(after.say('option.retry')).toBe('다시 해 볼게요');
     });
 
     it('[when]:the old text is inserted again as a newer version, [then]:it is the one in use', async () => {
-      const book = new AgentTextBook(new AgentTextAdapter(db));
       await sql`INSERT INTO agent_texts (key, version, content) VALUES
         ('option.retry', 2, '다시 해 볼게요'), ('option.retry', 3, '한 번 더 시도하기')`.execute(db);
+      const book = new AgentTextBook(new AgentTextAdapter(db));
 
-      expect((await book.load()).say('option.retry')).toBe('한 번 더 시도하기');
+      const texts = await book.load();
+
+      expect(texts.say('option.retry')).toBe('한 번 더 시도하기');
     });
 
-    it('[when]:a text is blank or its version is not positive, [then]:the table refuses it', async () => {
-      await expect(
-        sql`INSERT INTO agent_texts (key, version, content) VALUES ('option.retry', 2, '  ')`.execute(db),
-      ).rejects.toThrow(/check constraint/);
-      await expect(
-        sql`INSERT INTO agent_texts (key, version, content) VALUES ('option.retry', 0, 'x')`.execute(db),
-      ).rejects.toThrow(/check constraint/);
+    it.each([
+      ['blank', "('option.retry', 2, '  ')"],
+      ['not positive', "('option.retry', 0, 'x')"],
+    ])('[when]:a text is %s, [then]:the table refuses it', async (_case, row) => {
+      const insert = sql`INSERT INTO agent_texts (key, version, content) VALUES ${sql.raw(row)}`;
+
+      await expect(insert.execute(db)).rejects.toThrow(/check constraint/);
     });
   });
 
+  const portOf = (data: AgentTextData): AgentTextPort => ({ findAll: () => Promise.resolve(data) });
+  const replaced = (key: string, content: string): AgentTextData => ({
+    ...seeded,
+    texts: seeded.texts.map((row) => (row.key === key ? { key, content } : row)),
+  });
+
   describe('the check at load', () => {
+    const without = (key: string): AgentTextData => ({
+      ...seeded,
+      texts: seeded.texts.filter((row) => row.key !== key),
+    });
+
     it('[when]:a text key is missing, [then]:the error names the key', async () => {
-      await expect(new AgentTextBook(portOf(without('tool.drag'))).load()).rejects.toThrow(/tool\.drag/);
+      const port = portOf(without('tool.drag'));
+
+      await expect(new AgentTextBook(port).load()).rejects.toThrow(/tool\.drag/);
     });
 
     it('[when]:the system prompt is missing, [then]:the error names it', async () => {
-      await expect(new AgentTextBook(portOf(without('prompt.system'))).load()).rejects.toThrow(/prompt\.system/);
+      const port = portOf(without('prompt.system'));
+
+      await expect(new AgentTextBook(port).load()).rejects.toThrow(/prompt\.system/);
     });
 
     it('[when]:a sentence lost its placeholder, [then]:the error names the key and the placeholder', async () => {
       const data = replaced('question.confirm_site', '제가 찾은 사이트는 {name}예요. 이게 맞나요?');
 
-      await expect(new AgentTextBook(portOf(data)).load()).rejects.toThrow(/question\.confirm_site.*\{host\}/);
+      const book = new AgentTextBook(portOf(data));
+
+      await expect(book.load()).rejects.toThrow(/question\.confirm_site.*\{host\}/);
     });
 
     it.each(['change', 'read', 'owner'] as const)(
@@ -217,14 +237,18 @@ describe('AgentTextBook', () => {
       async (kind) => {
         const data = { ...seeded, words: seeded.words.filter((row) => row.kind !== kind) };
 
-        await expect(new AgentTextBook(portOf(data)).load()).rejects.toThrow(new RegExp(`word list.*${kind}`));
+        const book = new AgentTextBook(portOf(data));
+
+        await expect(book.load()).rejects.toThrow(new RegExp(`word list.*${kind}`));
       },
     );
 
     it('[when]:several things are wrong, [then]:one error names them all', async () => {
       const data = { texts: without('tool.drag').texts.filter((row) => row.key !== 'option.yes'), words: [] };
 
-      await expect(new AgentTextBook(portOf(data)).load()).rejects.toThrow(/tool\.drag.*option\.yes.*change/s);
+      const book = new AgentTextBook(portOf(data));
+
+      await expect(book.load()).rejects.toThrow(/tool\.drag.*option\.yes.*change/s);
     });
   });
 

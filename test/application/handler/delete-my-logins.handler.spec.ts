@@ -55,17 +55,28 @@ describe('DeleteMyLoginsHandler', () => {
     ['vault', ['browser:u1', 'vault:u1']],
     ['profile', ['browser:u1', 'vault:u1', 'profile:u1']],
     ['rows', ['browser:u1', 'vault:u1', 'profile:u1', 'rows:u1']],
-  ])('[when]:the %s step fails, [then]:stops there and a repeat finishes everything', async (failAt, expectedCalls) => {
+  ])('[when]:the %s step fails, [then]:stops there and keeps the rows', async (failAt, expectedCalls) => {
     const { handler, calls, state } = build({ failAt });
 
     await expect(handler.handle({ userId: 'u1' })).rejects.toThrow(`${failAt} failed`);
+
     expect(calls).toEqual(expectedCalls);
     expect(state.rows).toContain('u1');
-
-    state.failAt = undefined;
-    await expect(handler.handle({ userId: 'u1' })).resolves.toEqual({ status: 'deleted' });
-    expect(state.rows).not.toContain('u1');
   });
+
+  it.each<Step>(['browser', 'vault', 'profile', 'rows'])(
+    '[when]:a repeat follows a failed %s step, [then]:finishes everything',
+    async (failAt) => {
+      const { handler, state } = build({ failAt });
+      await handler.handle({ userId: 'u1' }).catch(() => undefined);
+      state.failAt = undefined;
+
+      const result = await handler.handle({ userId: 'u1' });
+
+      expect(result).toEqual({ status: 'deleted' });
+      expect(state.rows).not.toContain('u1');
+    },
+  );
 
   it('[when]:a run of the user is active, [then]:refuses and deletes nothing', async () => {
     const { handler, calls } = build({ activeRunUserIds: ['u1'] });

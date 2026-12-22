@@ -75,8 +75,7 @@ function build(setup: Setup = {}) {
       replyIndex += 1;
       if (next === undefined) {
         throw new Error('script ended');
-      }
-      if (next instanceof Error) {
+      } else if (next instanceof Error) {
         throw next;
       }
       return next;
@@ -110,8 +109,11 @@ function build(setup: Setup = {}) {
   return { loop: new AgentLoop(sessions, runners, clock), inputs, opened, calls, runner, clock };
 }
 
-const sentence = (key: Parameters<RunContext['texts']['say']>[0], step?: string): string =>
-  step === undefined ? texts.say(key) : `${texts.say(key)} ${texts.say('failure.last_step', { step })}`;
+type SentenceKey = Parameters<RunContext['texts']['say']>[0];
+
+const sentence = (key: SentenceKey): string => texts.say(key);
+const sentenceAfterStep = (key: SentenceKey, step: string): string =>
+  `${texts.say(key)} ${texts.say('failure.last_step', { step })}`;
 
 describe('AgentLoop', () => {
   beforeEach(() => {
@@ -124,19 +126,39 @@ describe('AgentLoop', () => {
   });
 
   it('[when]:the model answers in plain text, [then]:the answer is returned as an unknown result', async () => {
-    const { loop, inputs, opened } = build({ replies: [answer('어제 매출은 확인하지 못했어요.')] });
-    const run = runContext({ history: [{ role: 'user', text: '안녕' }] });
+    const { loop } = build({ replies: [answer('어제 매출은 확인하지 못했어요.')] });
 
-    const outcome = await loop.run(run);
+    const outcome = await loop.run(runContext());
 
     expect(outcome).toEqual({ status: 'completed', answer: '어제 매출은 확인하지 못했어요.', result: 'unknown' });
+  });
+
+  it('[when]:a run starts, [then]:the session opens with the system prompt and tools and starts with the first message', async () => {
+    const { loop, inputs, opened } = build({ replies: [answer('끝')] });
+    const history = [{ role: 'user' as const, text: '안녕' }];
+
+    await loop.run(runContext({ history }));
+
     expect(opened[0]?.system).toBe(texts.system);
     expect(opened[0]?.tools).toEqual(texts.tools());
-    expect(inputs).toEqual([{ kind: 'start', history: run.history, text: run.texts.firstMessage(run) }]);
+    expect(inputs).toEqual([
+      {
+        kind: 'start',
+        history,
+        text: [
+          '오늘: 2026-12-22',
+          `허락 수준: ${texts.level('ask_before_changes')}`,
+          '',
+          '<user_request>',
+          '어제 매출 알려줘',
+          '</user_request>',
+        ].join('\n'),
+      },
+    ]);
   });
 
   it('[when]:the model calls tools and then finish, [then]:each result goes back and the finish answer ends the run', async () => {
-    const { loop, inputs, calls, runner } = build({
+    const { loop, inputs, calls } = build({
       replies: [
         { ...toolCall('t1', 'open_url'), seenUrls: ['https://a.example.kr'] },
         toolCall('t2', 'read_page'),
@@ -149,8 +171,6 @@ describe('AgentLoop', () => {
 
     expect(outcome).toEqual({ status: 'completed', answer: '매출은 100원이에요.', result: 'succeeded' });
     expect(calls.map((call) => call.name)).toEqual(['open_url', 'read_page', 'finish']);
-    expect(runner.noteSeenUrls).toHaveBeenCalledWith(['https://a.example.kr']);
-    expect(runner.noteSeenUrls.mock.invocationCallOrder[0]).toBeLessThan(runner.run.mock.invocationCallOrder[0] ?? 0);
     expect(inputs[1]).toEqual({
       kind: 'tool_result',
       toolUseId: 't1',
@@ -160,10 +180,23 @@ describe('AgentLoop', () => {
     expect(inputs[2]).toMatchObject({ toolUseId: 't2', isError: true });
   });
 
+  it('[when]:a reply carries seen URLs, [then]:the runner is told about them before the tool runs', async () => {
+    const { loop, runner } = build({
+      replies: [{ ...toolCall('t1', 'open_url'), seenUrls: ['https://a.example.kr'] }, answer('끝')],
+    });
+
+    await loop.run(runContext());
+
+    expect(runner.noteSeenUrls).toHaveBeenCalledWith(['https://a.example.kr']);
+    expect(runner.noteSeenUrls.mock.invocationCallOrder[0]).toBeLessThan(runner.run.mock.invocationCallOrder[0] ?? 0);
+  });
+
   it('[when]:finish reports a failed result, [then]:the run is still completed with that result', async () => {
     const { loop } = build({ replies: [toolCall('t1', 'finish')], outcomes: [finishing('failed')] });
 
-    expect(await loop.run(runContext())).toMatchObject({ status: 'completed', result: 'failed' });
+    const outcome = await loop.run(runContext());
+
+    expect(outcome).toMatchObject({ status: 'completed', result: 'failed' });
   });
 
   describe('limits', () => {
@@ -175,7 +208,7 @@ describe('AgentLoop', () => {
       expect(calls).toHaveLength(40);
       expect(outcome).toEqual({
         status: 'failed',
-        answer: sentence('failure.turn_limit', '상품 보기'),
+        answer: sentenceAfterStep('failure.turn_limit', '상품 보기'),
         result: 'failed',
         failureCode: 'turn_limit',
       });
@@ -183,32 +216,42 @@ describe('AgentLoop', () => {
 
     it('[when]:the 40th call is finish, [then]:the run completes', async () => {
       const { loop } = build({
-        repeat: (index) => toolCall(`t${index}`, index === 39 ? 'finish' : 'read_page'),
-        outcomes: Array.from({ length: 40 }, (_, index) => (index === 39 ? finishing() : ok())),
+        replies: [...Array.from({ length: 39 }, (_, index) => toolCall(`t${index}`)), toolCall('t39', 'finish')],
+        outcomes: [...Array.from({ length: 39 }, () => ok()), finishing()],
       });
 
-      expect(await loop.run(runContext())).toMatchObject({ status: 'completed' });
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toMatchObject({ status: 'completed' });
     });
 
-    it('[when]:exactly 60 minutes passed, [then]:the run goes on; one millisecond more ends it as time_limit', async () => {
-      const exact = build({
+    it('[when]:exactly 60 minutes passed, [then]:the run goes on', async () => {
+      const { loop } = build({
         replies: [toolCall('t1'), answer('끝')],
         outcomes: [() => (vi.advanceTimersByTime(60 * minute), ok())],
       });
-      expect(await exact.loop.run(runContext())).toMatchObject({ status: 'completed' });
 
-      const over = build({
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toMatchObject({ status: 'completed' });
+    });
+
+    it('[when]:60 minutes and one millisecond passed, [then]:the run ends as time_limit', async () => {
+      const { loop, calls } = build({
         replies: [toolCall('t1'), toolCall('t2')],
         outcomes: [() => (vi.advanceTimersByTime(60 * minute + 1), ok())],
         lastStep: '기다림',
       });
-      expect(await over.loop.run(runContext())).toEqual({
+
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toEqual({
         status: 'failed',
-        answer: sentence('failure.time_limit', '기다림'),
+        answer: sentenceAfterStep('failure.time_limit', '기다림'),
         result: 'failed',
         failureCode: 'time_limit',
       });
-      expect(over.calls).toHaveLength(1);
+      expect(calls).toHaveLength(1);
     });
 
     it('[when]:the user took two hours to answer a question, [then]:that wait is not counted', async () => {
@@ -230,21 +273,31 @@ describe('AgentLoop', () => {
         ] as unknown as Setup['outcomes'],
       });
 
-      expect(await loop.run(runContext())).toMatchObject({ status: 'completed', answer: '끝' });
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toMatchObject({ status: 'completed', answer: '끝' });
     });
 
-    it('[when]:input tokens reach 150,000 on a tool call, [then]:the run ends as context_limit; 149,999 still runs', async () => {
-      const below = build({ replies: [toolCall('t1', 'read_page', 149_999), answer('끝')] });
-      expect(await below.loop.run(runContext())).toMatchObject({ status: 'completed' });
+    it('[when]:input tokens are 149,999 on a tool call, [then]:the run still goes on', async () => {
+      const { loop } = build({ replies: [toolCall('t1', 'read_page', 149_999), answer('끝')] });
 
-      const hit = build({ replies: [toolCall('t1', 'read_page', 150_000)], lastStep: '읽는 중' });
-      expect(await hit.loop.run(runContext())).toEqual({
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toMatchObject({ status: 'completed' });
+    });
+
+    it('[when]:input tokens reach 150,000 on a tool call, [then]:the run ends as context_limit', async () => {
+      const { loop, calls } = build({ replies: [toolCall('t1', 'read_page', 150_000)], lastStep: '읽는 중' });
+
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toEqual({
         status: 'failed',
-        answer: sentence('failure.context_limit', '읽는 중'),
+        answer: sentenceAfterStep('failure.context_limit', '읽는 중'),
         result: 'failed',
         failureCode: 'context_limit',
       });
-      expect(hit.calls).toHaveLength(0);
+      expect(calls).toHaveLength(0);
     });
   });
 
@@ -263,14 +316,15 @@ describe('AgentLoop', () => {
       expect(inputs[37]?.kind === 'tool_result' && inputs[37].content[0]).toEqual({ type: 'text', text: 'page' });
     });
 
-    it('[when]:input tokens reach 120,000, [then]:that tool result carries the reminder; 119,999 does not', async () => {
-      const low = build({ replies: [toolCall('t1', 'read_page', 119_999), answer('끝')] });
-      await low.loop.run(runContext());
-      expect(reminded(low.inputs[1])).toBe(false);
+    it.each([
+      [119_999, false],
+      [120_000, true],
+    ])('[when]:input tokens are %i, [then]:the tool result reminder is %s', async (inputTokens, expected) => {
+      const { loop, inputs } = build({ replies: [toolCall('t1', 'read_page', inputTokens), answer('끝')] });
 
-      const high = build({ replies: [toolCall('t1', 'read_page', 120_000), answer('끝')] });
-      await high.loop.run(runContext());
-      expect(reminded(high.inputs[1])).toBe(true);
+      await loop.run(runContext());
+
+      expect(reminded(inputs[1])).toBe(expected);
     });
 
     it('[when]:the reminder is due, [then]:it is added to the tool result and never sent as a message of its own', async () => {
@@ -286,7 +340,9 @@ describe('AgentLoop', () => {
     it('[when]:the model refuses, [then]:the run fails as model_refused', async () => {
       const { loop } = build({ replies: [{ turn: { kind: 'refused' }, inputTokens: 1, seenUrls: [] }] });
 
-      expect(await loop.run(runContext())).toEqual({
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toEqual({
         status: 'failed',
         answer: sentence('failure.model_refused'),
         result: 'failed',
@@ -297,15 +353,19 @@ describe('AgentLoop', () => {
     it('[when]:the reply is cut off, [then]:the run fails as context_limit', async () => {
       const { loop } = build({ replies: [{ turn: { kind: 'cut_off' }, inputTokens: 1, seenUrls: [] }] });
 
-      expect(await loop.run(runContext())).toMatchObject({ status: 'failed', failureCode: 'context_limit' });
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toMatchObject({ status: 'failed', failureCode: 'context_limit' });
     });
 
     it('[when]:the tool call is cancelled, [then]:the outcome is cancelled with the cancel sentence and the last step', async () => {
       const { loop } = build({ replies: [toolCall('t1')], outcomes: [new RunCancelledError()], lastStep: '클릭' });
 
-      expect(await loop.run(runContext())).toEqual({
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toEqual({
         status: 'cancelled',
-        answer: sentence('failure.cancelled', '클릭'),
+        answer: sentenceAfterStep('failure.cancelled', '클릭'),
         result: 'failed',
       });
     });
@@ -315,14 +375,18 @@ describe('AgentLoop', () => {
       controller.abort();
       const { loop, inputs } = build({ replies: [answer('x')] });
 
-      expect(await loop.run(runContext({ signal: controller.signal }))).toMatchObject({ status: 'cancelled' });
+      const outcome = await loop.run(runContext({ signal: controller.signal }));
+
+      expect(outcome).toMatchObject({ status: 'cancelled' });
       expect(inputs).toHaveLength(0);
     });
 
     it('[when]:a question expires, [then]:the outcome is cancelled with the question_expired sentence', async () => {
       const { loop } = build({ replies: [toolCall('t1', 'ask_user')], outcomes: [new QuestionExpiredError()] });
 
-      expect(await loop.run(runContext())).toEqual({
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toEqual({
         status: 'cancelled',
         answer: sentence('failure.question_expired'),
         result: 'failed',
@@ -337,9 +401,11 @@ describe('AgentLoop', () => {
         lastStep: '열기',
       });
 
-      expect(await loop.run(runContext())).toEqual({
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toEqual({
         status: 'failed',
-        answer: sentence('failure.kernel_unavailable', '열기'),
+        answer: sentenceAfterStep('failure.kernel_unavailable', '열기'),
         result: 'failed',
         failureCode: 'kernel_unavailable',
       });
@@ -348,14 +414,17 @@ describe('AgentLoop', () => {
     it('[when]:the model call fails the run, [then]:its code is used', async () => {
       const { loop } = build({ replies: [new RunFailedError('model_unavailable')] });
 
-      expect(await loop.run(runContext())).toMatchObject({ failureCode: 'model_unavailable' });
+      const outcome = await loop.run(runContext());
+
+      expect(outcome).toMatchObject({ failureCode: 'model_unavailable' });
     });
 
     it('[when]:an unexpected error happens, [then]:the outcome is internal_error and the cause is logged without user text', async () => {
       const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const cause = new TypeError('root cause');
       const { loop } = build({
         replies: [toolCall('t1')],
-        outcomes: [new Error('boom', { cause: new TypeError('root cause') })],
+        outcomes: [new Error('boom', { cause })],
       });
 
       const outcome = await loop.run(runContext());
@@ -407,7 +476,7 @@ describe('AgentLoop', () => {
 describe('QuestionClock', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('[when]:questions of two runs are answered, [then]:each run counts only its own waiting and forget clears it', async () => {
+  it('[when]:questions of two runs are answered, [then]:each run counts only its own waiting', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const inner: UserQuestions = {
       ask: async () => {
@@ -424,7 +493,20 @@ describe('QuestionClock', () => {
 
     expect(clock.waitedMs('a')).toBe(2000);
     expect(clock.waitedMs('b')).toBe(1000);
+  });
+
+  it('[when]:a run is forgotten, [then]:its waited time is cleared', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const clock = new QuestionClock({
+      ask: async () => {
+        vi.advanceTimersByTime(1000);
+        return { optionId: 'yes' };
+      },
+    });
+    await clock.ask(runContext({ runId: 'a' }), { kind: 'ask_user', text: '?', options: [] });
+
     clock.forget('a');
+
     expect(clock.waitedMs('a')).toBe(0);
   });
 
@@ -437,7 +519,9 @@ describe('QuestionClock', () => {
       },
     });
 
-    await expect(clock.ask(runContext(), { kind: 'ask_user', text: '?', options: [] })).rejects.toThrow(
+    const context = runContext();
+
+    await expect(clock.ask(context, { kind: 'ask_user', text: '?', options: [] })).rejects.toThrow(
       QuestionExpiredError,
     );
     expect(clock.waitedMs('run-1')).toBe(500);

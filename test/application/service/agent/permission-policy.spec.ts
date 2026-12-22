@@ -225,26 +225,31 @@ describe('PermissionPolicy at ask_before_changes', () => {
   });
 
   it('[when]:open_url targets an approved host, [then]:is free', () => {
-    expect(policy.decide(level, open('https://shop.example.kr/'), null, context({ hostApproved: true })).ask).toBe(
-      false,
-    );
+    const approved = context({ hostApproved: true });
+
+    const decision = policy.decide(level, open('https://shop.example.kr/'), null, approved);
+
+    expect(decision.ask).toBe(false);
   });
 
   it('[when]:open_url targets an unknown host, [then]:asks', () => {
-    expect(policy.decide(level, open('https://unknown.example.kr/'), null, context())).toEqual({
-      ask: true,
-      rule: 'open_url',
-    });
+    const decision = policy.decide(level, open('https://unknown.example.kr/'), null, context());
+
+    expect(decision).toEqual({ ask: true, rule: 'open_url' });
   });
 
   it('[when]:open_url targets an exact url seen in the run, [then]:is free', () => {
     const seen = context({ seenUrls: new Set(['https://unknown.example.kr/page?id=1']) });
-    expect(policy.decide(level, open('https://unknown.example.kr/page?id=1'), null, seen).ask).toBe(false);
+    const decision = policy.decide(level, open('https://unknown.example.kr/page?id=1'), null, seen);
+
+    expect(decision.ask).toBe(false);
   });
 
   it('[when]:open_url differs from a seen url by its path, [then]:asks', () => {
     const seen = context({ seenUrls: new Set(['https://unknown.example.kr/page']) });
-    expect(policy.decide(level, open('https://unknown.example.kr/other'), null, seen).ask).toBe(true);
+    const decision = policy.decide(level, open('https://unknown.example.kr/other'), null, seen);
+
+    expect(decision.ask).toBe(true);
   });
 
   it('[when]:the model declares a change on a harmless open_url, [then]:asks', () => {
@@ -258,7 +263,9 @@ describe('PermissionPolicy at ask_before_changes', () => {
   });
 
   it('[when]:the model declares a change on a harmless link, [then]:asks', () => {
-    expect(policy.decide(level, { tool: 'click', effect: 'change' }, link('홈'), context()).ask).toBe(true);
+    const decision = policy.decide(level, { tool: 'click', effect: 'change' }, link('홈'), context());
+
+    expect(decision.ask).toBe(true);
   });
 });
 
@@ -281,7 +288,10 @@ describe('PermissionPolicy refusals', () => {
 
   describe.each(levels)('at %s', (level) => {
     it.each(urls)('[when]:open_url is %s, [then]:refuses without asking', (url) => {
-      const decision = policy.decide(level, open(url), null, context({ hostApproved: true, seenUrls: new Set([url]) }));
+      const seenUrls = new Set([url]);
+
+      const decision = policy.decide(level, open(url), null, context({ hostApproved: true, seenUrls }));
+
       expect(decision).toEqual({ ask: false, rule: 'url_not_allowed', refused: 'URL_NOT_ALLOWED' });
     });
   });
@@ -299,10 +309,11 @@ describe('PermissionPolicy at ask_every_time', () => {
   ];
 
   it.each(acting)('[when]:the tool is $tool, [then]:asks', (action) => {
-    expect(policy.decide(level, action, link('주문내역'), context({ hostApproved: true }))).toEqual({
-      ask: true,
-      rule: 'ask_every_time',
-    });
+    const approved = context({ hostApproved: true });
+
+    const decision = policy.decide(level, action, link('주문내역'), approved);
+
+    expect(decision).toEqual({ ask: true, rule: 'ask_every_time' });
   });
 
   const quiet: PermissionAction[] = [
@@ -313,7 +324,9 @@ describe('PermissionPolicy at ask_every_time', () => {
   ];
 
   it.each(quiet)('[when]:the tool is $tool, [then]:does not ask', (action) => {
-    expect(policy.decide(level, action, null, context()).ask).toBe(false);
+    const decision = policy.decide(level, action, null, context());
+
+    expect(decision.ask).toBe(false);
   });
 });
 
@@ -325,17 +338,19 @@ describe('PermissionPolicy at allow_all', () => {
     { tool: 'drag', effect: 'change' },
     { tool: 'open_url', effect: 'change', url: 'https://unknown.example.kr/checkout' },
   ] satisfies PermissionAction[])('[when]:the tool is $tool, [then]:never asks', (action) => {
-    expect(policy.decide('allow_all', action, facts({ name: '결제' }), context())).toEqual({
-      ask: false,
-      rule: 'allow_all',
-    });
+    const payment = facts({ name: '결제' });
+
+    const decision = policy.decide('allow_all', action, payment, context());
+
+    expect(decision).toEqual({ ask: false, rule: 'allow_all' });
   });
 });
 
 describe('PermissionPolicy logging', () => {
   it('[when]:a decision is made, [then]:logs the rule and no page text', () => {
     const spy = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    policy.decide('ask_before_changes', read, facts({ name: '비밀스러운 이름' }), context());
+    const secret = facts({ name: '비밀스러운 이름' });
+    policy.decide('ask_before_changes', read, secret, context());
     const lines = spy.mock.calls.map((call) => JSON.stringify(call));
     spy.mockRestore();
     expect(lines).toHaveLength(1);
@@ -351,8 +366,11 @@ describe('PermissionPolicy words are text', () => {
     readEnding: [],
     owner: [],
   });
-  const decideName = (name: string, change: string[]) =>
-    policy.decide('ask_before_changes', read, facts({ name }), context({ words: custom(change) }));
+  const decideName = (name: string, change: string[]) => {
+    const element = facts({ name });
+    const words = custom(change);
+    return policy.decide('ask_before_changes', read, element, context({ words }));
+  };
 
   it('[when]:a change word holds a dot, [then]:it matches only the dot itself', () => {
     expect(decideName('a.c', ['a.c'])).toEqual({ ask: true, rule: 'change_word' });
