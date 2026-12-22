@@ -86,7 +86,7 @@ class SetupKernel {
     const [first] = argv;
     const found = SetupKernel.ENVIRONMENTS.find((name) => name === first);
     if (argv.length !== 1 || found === undefined) {
-      throw new SetupFailure('사용법: npm run setup:kernel -- <staging|production>');
+      throw new SetupFailure('사용법: pnpm setup:kernel <staging|production>');
     }
     return found;
   }
