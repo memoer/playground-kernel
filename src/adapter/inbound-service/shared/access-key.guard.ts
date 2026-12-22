@@ -48,26 +48,28 @@ export class AccessKeyGuard implements CanActivate {
   private recentFailures(address: string): number[] {
     const windowMs = 60_000;
     const since = Date.now() - windowMs;
-    const recent = (this.failures.get(address) ?? []).filter((at) => at > since);
+    return (this.failures.get(address) ?? []).filter((at) => at > since);
+  }
+
+  private pruneFailures(address: string): void {
+    const recent = this.recentFailures(address);
     if (recent.length === 0) {
       this.failures.delete(address);
     } else {
       this.failures.set(address, recent);
     }
-    return recent;
   }
 
   private recordFailure(address: string): void {
     const sweepAbove = 1_000;
     if (this.failures.size > sweepAbove) {
       for (const known of this.failures.keys()) {
-        this.recentFailures(known);
+        this.pruneFailures(known);
       }
     }
-    const recent = this.recentFailures(address);
-    recent.push(Date.now());
-    this.failures.set(address, recent);
-    if (recent.length === AccessKeyGuard.MAX_FAILURES) {
+    const counted = [...this.recentFailures(address), Date.now()];
+    this.failures.set(address, counted);
+    if (counted.length === AccessKeyGuard.MAX_FAILURES) {
       this.logger.warn(`address ${address} reached ${AccessKeyGuard.MAX_FAILURES} failed access keys in a minute`);
     }
   }

@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import Kernel from '@onkernel/sdk';
 import { sql, type Kysely } from 'kysely';
 import { ClaudeSessions } from '@/adapter/outbound/claude/claude-sessions.js';
-import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
+import { KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AppModule } from '@/app.module.js';
 import {
@@ -13,7 +13,7 @@ import {
   type ModelSetup,
 } from '@/application/port/outbound/model-session.port.js';
 import { AccessKey } from '@/lib/access-key.js';
-import { readSettings, type Settings } from '@/settings.js';
+import { SettingsModule, type Settings } from '@/settings.js';
 import { startTestDatabase } from './test-database.js';
 
 export interface Question {
@@ -67,8 +67,8 @@ export class RealWorld {
     this.stoppers.push(database.stop);
     this.db = database.db;
     process.env.DATABASE_URL = database.url;
-    this.settings = readSettings(process.env);
-    this.kernel = createKernelClient(this.settings);
+    this.settings = SettingsModule.read(process.env);
+    this.kernel = KernelClientFactory.create(this.settings);
     this.accessKey = AccessKey.generate(this.settings.appEnv);
     const user = await this.db
       .insertInto('users')

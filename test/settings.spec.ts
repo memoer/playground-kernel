@@ -1,4 +1,4 @@
-import { readSettings } from '@/settings.js';
+import { SettingsModule } from '@/settings.js';
 
 const full = {
   APP_ENV: 'staging',
@@ -12,16 +12,16 @@ const full = {
 
 function failureOf(env: Record<string, string | undefined>): string {
   try {
-    readSettings(env);
+    SettingsModule.read(env);
   } catch (error) {
     return (error as Error).message;
   }
-  throw new Error('readSettings did not throw');
+  throw new Error('SettingsModule.read did not throw');
 }
 
-describe('readSettings', () => {
+describe('SettingsModule.read', () => {
   it('[when]:a full environment is given, [then]:returns every setting typed', () => {
-    expect(readSettings(full)).toEqual({
+    expect(SettingsModule.read(full)).toEqual({
       appEnv: 'staging',
       databaseUrl: full.DATABASE_URL,
       kernelApiKey: full.KERNEL_API_KEY,
@@ -33,12 +33,12 @@ describe('readSettings', () => {
   });
 
   it('[when]:the settings are read, [then]:the object is frozen', () => {
-    expect(Object.isFrozen(readSettings(full))).toBe(true);
+    expect(Object.isFrozen(SettingsModule.read(full))).toBe(true);
   });
 
   it('[when]:optional settings are absent, [then]:applies the defaults and no Anthropic key', () => {
     const { PORT: _p, HOST: _h, ANTHROPIC_API_KEY: _a, ...minimal } = full;
-    const settings = readSettings(minimal);
+    const settings = SettingsModule.read(minimal);
     expect(settings.port).toBe(3000);
     expect(settings.host).toBe('127.0.0.1');
     expect(settings.anthropicApiKey).toBeUndefined();

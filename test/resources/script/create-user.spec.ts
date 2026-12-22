@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely';
-import { runCreateUser } from '../../../resources/script/create-user.js';
+import { CreateUser } from '../../../resources/script/create-user.js';
+import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AccessKey } from '@/lib/access-key.js';
 import { startTestDatabase } from '../../__support__/test-database.js';
@@ -23,12 +24,12 @@ describe('create-user', () => {
   async function run(argv: string[], appEnv: 'staging' | 'production' = 'staging') {
     const out: string[] = [];
     const err: string[] = [];
-    const code = await runCreateUser(argv, {
+    const code = await new CreateUser({
       appEnv,
-      db,
+      users: new UserAdapter(db),
       print: (line) => out.push(line),
       printError: (line) => err.push(line),
-    });
+    }).run(argv);
     return { code, out: out.join('\n'), err: err.join('\n') };
   }
 

@@ -1,7 +1,7 @@
-import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
+import { KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelReports } from '@/adapter/outbound/kernel/kernel-reports.js';
 import type { TaskObservation } from '@/application/port/outbound/task-report.port.js';
-import { readSettings } from '@/settings.js';
+import { SettingsModule } from '@/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
 const TASKS = '/tasks';
@@ -23,13 +23,13 @@ describe('KernelReports', () => {
   });
   beforeEach(() => {
     stub.reset();
-    const settings = readSettings({
+    const settings = SettingsModule.read({
       APP_ENV: 'staging',
       DATABASE_URL: 'postgres://unused',
       KERNEL_API_KEY: 'key-1',
       KERNEL_PROJECT_ID: 'project-1',
     });
-    reports = new KernelReports(createKernelClient(settings, stub.baseURL));
+    reports = new KernelReports(KernelClientFactory.create(settings, stub.baseURL));
   });
 
   describe('createTask', () => {

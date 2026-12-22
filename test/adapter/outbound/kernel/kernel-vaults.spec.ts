@@ -1,7 +1,7 @@
-import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
+import { KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelVaults } from '@/adapter/outbound/kernel/kernel-vaults.js';
 import { VaultUnavailableError } from '@/application/port/outbound/login-vault.port.js';
-import { readSettings } from '@/settings.js';
+import { SettingsModule } from '@/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
 const VAULTS = '/vaults';
@@ -54,13 +54,13 @@ describe('KernelVaults', () => {
   });
   beforeEach(() => {
     stub.reset();
-    const settings = readSettings({
+    const settings = SettingsModule.read({
       APP_ENV: 'staging',
       DATABASE_URL: 'postgres://unused',
       KERNEL_API_KEY: 'key-1',
       KERNEL_PROJECT_ID: 'project-1',
     });
-    vaults = new KernelVaults(createKernelClient(settings, stub.baseURL));
+    vaults = new KernelVaults(KernelClientFactory.create(settings, stub.baseURL));
     stub.on('POST', VAULTS, { status: 200, body: { id: 'vault-1', name: 'user-u1' } });
   });
 

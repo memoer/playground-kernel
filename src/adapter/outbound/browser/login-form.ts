@@ -4,9 +4,9 @@ import { z } from 'zod';
 import type { LoginForm, LoginFormResult, LoginFormTarget } from '@/application/port/outbound/login-form.port.js';
 import { LOGIN_VAULT, type LoginVault } from '@/application/port/outbound/login-vault.port.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
-import { loginHost } from '@/domain/vo/login-host.js';
+import { LoginHost } from '@/domain/vo/login-host.js';
 import { ACTIVE_BROWSERS, type ActiveBrowser, type ActiveBrowsers, type BrowserSession } from './browser-driver.js';
-import { GuardedFields } from './guarded-fields.js';
+import { EMPTY_ALL_FRAMES } from './guarded-fields.js';
 import { RemoteValue } from './remote-value.js';
 
 const preparedSchema = z.discriminatedUnion('kind', [
@@ -62,7 +62,10 @@ export class LoginFormFiller implements LoginForm {
     if (prepared.kind !== 'ready') {
       return prepared.kind;
     }
-    if (loginHost(prepared.url) !== target.loginHost || loginHost(prepared.frameUrl) !== target.loginHost) {
+    if (
+      LoginHost.fromUrl(prepared.url) !== target.loginHost ||
+      LoginHost.fromUrl(prepared.frameUrl) !== target.loginHost
+    ) {
       return 'wrong_host';
     }
 
@@ -131,7 +134,7 @@ export class LoginFormFiller implements LoginForm {
 
   private async emptyAndVerify(session: BrowserSession): Promise<boolean> {
     const result = await session
-      .execute(`${GuardedFields.EMPTY_ALL_FRAMES} return (await emptyAllFrames()) === 0;`)
+      .execute(`${EMPTY_ALL_FRAMES} return (await emptyAllFrames()) === 0;`)
       .catch((error: unknown) => {
         this.logger.warn(`Emptying the login page failed: ${LoginFormFiller.describe(error)}`);
         return null;
@@ -190,7 +193,7 @@ export class LoginFormFiller implements LoginForm {
       const hostOf = ${LoginFormFiller.HOST_OF};
       const wanted = ${JSON.stringify(target.loginHost)};
       const marker = ${JSON.stringify(marker)};
-      ${GuardedFields.EMPTY_ALL_FRAMES}
+      ${EMPTY_ALL_FRAMES}
       const markedField = async () => {
         for (const frame of page.frames()) {
           if (!frame.isDetached() && (await frame.locator(marker).count().catch(() => 0)) > 0) {

@@ -3,7 +3,8 @@ import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright';
 import type { BrowserSession, CodeResult } from '@/adapter/outbound/browser/browser-driver.js';
 import { PageOperator } from '@/adapter/outbound/browser/page-operator.js';
-import { PageReader, SecretOnPageError } from '@/adapter/outbound/browser/page-reader.js';
+import { PageReader } from '@/adapter/outbound/browser/page-reader.js';
+import { SecretOnPageError } from '@/application/port/outbound/browser-page.port.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
 
 class Fixtures {

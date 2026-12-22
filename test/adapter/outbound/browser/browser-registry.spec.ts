@@ -8,7 +8,7 @@ import {
   type CodeResult,
 } from '@/adapter/outbound/browser/browser-driver.js';
 import { BrowserRegistry } from '@/adapter/outbound/browser/browser-registry.js';
-import { SecretOnPageError } from '@/adapter/outbound/browser/page-reader.js';
+import { SecretOnPageError } from '@/application/port/outbound/browser-page.port.js';
 import { BrowserRestartedError } from '@/application/port/outbound/browser-page.port.js';
 import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
 import type { Settings } from '@/settings.js';

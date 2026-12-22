@@ -1,4 +1,4 @@
-import { loginHost } from '@/domain/vo/login-host.js';
+import { LoginHost } from '@/domain/vo/login-host.js';
 
 describe('loginHost', () => {
   it.each([
@@ -11,7 +11,7 @@ describe('loginHost', () => {
     ['https://www.www.example.com/', 'www.example.com'],
     ['https://www.nid.naver.com/', 'nid.naver.com'],
   ])('[when]:%s, [then]:the host is %s', (url, host) => {
-    expect(loginHost(url)).toBe(host);
+    expect(LoginHost.fromUrl(url)).toBe(host);
   });
 
   it.each([
@@ -30,10 +30,10 @@ describe('loginHost', () => {
     ['a tab inside', 'https://exam\tple.com/'],
     ['a space around', ' https://example.com/'],
   ])('[when]:the URL has %s, [then]:there is no login host', (_label, url) => {
-    expect(loginHost(url)).toBeNull();
+    expect(LoginHost.fromUrl(url)).toBeNull();
   });
 
   it('[when]:the host is an IDN host, [then]:it is written in its ASCII form', () => {
-    expect(loginHost('https://한국.kr/login')).toBe('xn--3e0b707e.kr');
+    expect(LoginHost.fromUrl('https://한국.kr/login')).toBe('xn--3e0b707e.kr');
   });
 });

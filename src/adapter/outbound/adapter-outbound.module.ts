@@ -3,7 +3,7 @@ import { ACTIVE_BROWSERS, BROWSER_DRIVER } from '@/adapter/outbound/browser/brow
 import { BrowserRegistry } from '@/adapter/outbound/browser/browser-registry.js';
 import { LoginFormFiller } from '@/adapter/outbound/browser/login-form.js';
 import { ClaudeSessions } from '@/adapter/outbound/claude/claude-sessions.js';
-import { createKernelClient, KERNEL_CLIENT } from '@/adapter/outbound/kernel/kernel-client.js';
+import { KERNEL_CLIENT, KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelBrowsers } from '@/adapter/outbound/kernel/kernel-browsers.js';
 import { KernelReports } from '@/adapter/outbound/kernel/kernel-reports.js';
 import { KernelVaults } from '@/adapter/outbound/kernel/kernel-vaults.js';
@@ -34,29 +34,16 @@ import { USER_PORT } from '@/application/port/outbound/user.port.js';
 import { WELL_KNOWN_SITE_PORT } from '@/application/port/outbound/well-known-site.port.js';
 import { SETTINGS, type Settings } from '@/settings.js';
 
-const exposed = [
-  AGENT_TEXT_PORT,
-  BROWSER_PAGES,
-  CONFIRMED_SITE_PORT,
-  CONVERSATION_EVENT_PORT,
-  CONVERSATION_PORT,
-  LOGIN_FORM,
-  LOGIN_VAULT,
-  MODEL_SESSIONS,
-  QUESTION_PORT,
-  RUN_PORT,
-  SAVED_LOGIN_PORT,
-  TASK_REPORTS,
-  USER_PORT,
-  WELL_KNOWN_SITE_PORT,
-];
-
 @Global()
 @Module({
   imports: [DatabaseModule.forRoot({ inject: [SETTINGS], useFactory: (settings: Settings) => settings.databaseUrl })],
   providers: [
     SchemaCheck,
-    { provide: KERNEL_CLIENT, useFactory: (settings: Settings) => createKernelClient(settings), inject: [SETTINGS] },
+    {
+      provide: KERNEL_CLIENT,
+      useFactory: (settings: Settings) => KernelClientFactory.create(settings),
+      inject: [SETTINGS],
+    },
     { provide: MODEL_SESSIONS, useFactory: (settings: Settings) => new ClaudeSessions(settings), inject: [SETTINGS] },
     { provide: BROWSER_DRIVER, useClass: KernelBrowsers },
     { provide: LOGIN_VAULT, useClass: KernelVaults },
@@ -75,6 +62,21 @@ const exposed = [
     { provide: USER_PORT, useClass: UserAdapter },
     { provide: WELL_KNOWN_SITE_PORT, useClass: WellKnownSiteAdapter },
   ],
-  exports: [...exposed, ACTIVE_BROWSERS],
+  exports: [
+    AGENT_TEXT_PORT,
+    BROWSER_PAGES,
+    CONFIRMED_SITE_PORT,
+    CONVERSATION_EVENT_PORT,
+    CONVERSATION_PORT,
+    LOGIN_FORM,
+    LOGIN_VAULT,
+    MODEL_SESSIONS,
+    QUESTION_PORT,
+    RUN_PORT,
+    SAVED_LOGIN_PORT,
+    TASK_REPORTS,
+    USER_PORT,
+    WELL_KNOWN_SITE_PORT,
+  ],
 })
 export class AdapterOutboundModule {}

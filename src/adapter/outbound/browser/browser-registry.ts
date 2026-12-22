@@ -95,7 +95,7 @@ interface Entry {
 
 interface RunState {
   readonly run: RunContext;
-  page: BrowserPage | null;
+  readonly page: BrowserPage;
   entry: Entry | null;
   sessionId: string | null;
   siteHost: string;
@@ -179,10 +179,12 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
   ) {}
 
   public forRun(run: RunContext): BrowserPage {
-    return this.stateOf(run).page as BrowserPage;
+    this.register(run);
+    return this.stateOf(run).page;
   }
 
   public async liveViewLink(run: RunContext): Promise<TemporaryLink> {
+    this.register(run);
     const state = this.stateOf(run);
     return this.actFor(state)(async (entry) => {
       await this.pauseReplay(run.runId);
@@ -293,10 +295,9 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     return error instanceof BrowserUnavailableError ? new RunFailedError(error.code, { cause: error }) : error;
   }
 
-  private stateOf(run: RunContext): RunState {
-    const known = this.runs.get(run.runId);
-    if (known) {
-      return known;
+  private register(run: RunContext): void {
+    if (this.runs.has(run.runId)) {
+      return;
     }
     const keptRuns = 200;
     for (const [runId, state] of this.runs) {
@@ -309,7 +310,10 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     }
     const state: RunState = {
       run,
-      page: null,
+      page: new RunPage(
+        (call) => this.actFor(state)(call),
+        (entry, url) => this.afterOpen(state, entry, url),
+      ),
       entry: null,
       sessionId: null,
       siteHost: '',
@@ -320,8 +324,14 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       replayId: null,
       replayIds: [],
     };
-    state.page = new RunPage(this.actFor(state), (entry, url) => this.afterOpen(state, entry, url));
     this.runs.set(run.runId, state);
+  }
+
+  private stateOf(run: RunContext): RunState {
+    const state = this.runs.get(run.runId);
+    if (state === undefined) {
+      throw new Error(`run ${run.runId} has no browser state`);
+    }
     return state;
   }
 

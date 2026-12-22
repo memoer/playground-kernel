@@ -1,5 +1,5 @@
 import { Kysely, sql } from 'kysely';
-import { migrateToLatest } from '@/adapter/outbound/kysely/migrations.js';
+import { Migrate } from '../../../../resources/script/migrate.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
@@ -80,7 +80,7 @@ describe('database migrations', () => {
   });
 
   it('[when]:migrations run a second time, [then]:nothing is applied', async () => {
-    const applied = await migrateToLatest(db);
+    const applied = await new Migrate(db).toLatest();
 
     expect(applied).toEqual([]);
   });

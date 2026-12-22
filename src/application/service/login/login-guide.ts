@@ -13,7 +13,7 @@ import {
   type SavedLoginPort,
   type SavedLoginStatus,
 } from '@/application/port/outbound/saved-login.port.js';
-import { loginHost } from '@/domain/vo/login-host.js';
+import { LoginHost } from '@/domain/vo/login-host.js';
 import { CLOCK, type Clock } from '@/lib/korea-date.js';
 import {
   RUN_EVENTS,
@@ -65,7 +65,7 @@ export class LoginGuide implements LoginDesk {
     if (request.passwordRef === null) {
       return false;
     }
-    const host = loginHost(await this.pages.forRun(run).currentUrl());
+    const host = LoginHost.fromUrl(await this.pages.forRun(run).currentUrl());
     if (host === null) {
       return false;
     }
@@ -136,7 +136,7 @@ export class LoginGuide implements LoginDesk {
   }
 
   private async guideLogIn(run: RunContext, request: LoginRequest): Promise<LoginStatus> {
-    const host = loginHost(await this.pages.forRun(run).currentUrl());
+    const host = LoginHost.fromUrl(await this.pages.forRun(run).currentUrl());
     if (host === null) {
       return 'login_page_not_secure';
     }

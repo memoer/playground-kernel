@@ -6,19 +6,6 @@ import type { Database } from './schema.js';
 
 export const DATABASE = Symbol('DATABASE');
 
-export function createDatabase(connectionString: string): Kysely<Database> {
-  return new Kysely<Database>({
-    dialect: new PostgresDialect({
-      pool: new pg.Pool({
-        connectionString,
-        max: 10,
-        connectionTimeoutMillis: 5_000,
-        statement_timeout: 10_000,
-      }),
-    }),
-  });
-}
-
 @Injectable()
 class DatabaseShutdown implements OnApplicationShutdown {
   public constructor(@Inject(DATABASE) private readonly db: Kysely<Database>) {}
@@ -36,6 +23,19 @@ export interface DatabaseModuleOptions {
 @Global()
 @Module({})
 export class DatabaseModule {
+  public static createDatabase(connectionString: string): Kysely<Database> {
+    return new Kysely<Database>({
+      dialect: new PostgresDialect({
+        pool: new pg.Pool({
+          connectionString,
+          max: 10,
+          connectionTimeoutMillis: 5_000,
+          statement_timeout: 10_000,
+        }),
+      }),
+    });
+  }
+
   public static forRoot(options: DatabaseModuleOptions): DynamicModule {
     return {
       module: DatabaseModule,
@@ -43,7 +43,7 @@ export class DatabaseModule {
         {
           provide: DATABASE,
           inject: options.inject ?? [],
-          useFactory: (...args: never[]) => createDatabase(options.useFactory(...args)),
+          useFactory: (...args: never[]) => DatabaseModule.createDatabase(options.useFactory(...args)),
         },
         DatabaseShutdown,
       ],

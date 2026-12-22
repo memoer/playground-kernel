@@ -1,5 +1,4 @@
-export class GuardedFields {
-  public static readonly IS_GUARDED = String.raw`(field) => {
+export const IS_GUARDED = String.raw`(field) => {
     const tag = field.tagName.toLowerCase();
     if (tag !== 'input' && tag !== 'textarea') {
       return false;
@@ -27,7 +26,7 @@ export class GuardedFields {
     );
   }`;
 
-  public static readonly EMPTY_ALL_FRAMES = String.raw`
+export const EMPTY_ALL_FRAMES = String.raw`
     const emptyAllFrames = async () => {
       let remaining = 0;
       for (const frame of page.frames()) {
@@ -47,7 +46,7 @@ export class GuardedFields {
               }
               return found;
             };
-            const isGuarded = ${GuardedFields.IS_GUARDED};
+            const isGuarded = ${IS_GUARDED};
             const guarded = fieldsIn(document, []).filter(isGuarded);
             for (const field of guarded) {
               const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -65,4 +64,3 @@ export class GuardedFields {
       return remaining;
     };
   `;
-}

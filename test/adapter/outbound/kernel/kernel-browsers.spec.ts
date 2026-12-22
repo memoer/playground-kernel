@@ -1,7 +1,7 @@
 import { BrowserUnavailableError, type BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
-import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
+import { KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelBrowsers } from '@/adapter/outbound/kernel/kernel-browsers.js';
-import { readSettings } from '@/settings.js';
+import { SettingsModule } from '@/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
 const BROWSERS = '/browsers';
@@ -13,7 +13,7 @@ const notFound = { status: 404, body: { message: 'gone' } };
 
 describe('KernelBrowsers', () => {
   const stub = new StubKernel();
-  let client: ReturnType<typeof createKernelClient>;
+  let client: ReturnType<typeof KernelClientFactory.create>;
   let driver: KernelBrowsers;
 
   beforeAll(async () => {
@@ -24,13 +24,13 @@ describe('KernelBrowsers', () => {
   });
   beforeEach(() => {
     stub.reset();
-    const settings = readSettings({
+    const settings = SettingsModule.read({
       APP_ENV: 'staging',
       DATABASE_URL: 'postgres://unused',
       KERNEL_API_KEY: 'key-1',
       KERNEL_PROJECT_ID: 'project-1',
     });
-    client = createKernelClient(settings, stub.baseURL);
+    client = KernelClientFactory.create(settings, stub.baseURL);
     driver = new KernelBrowsers(client, settings);
   });
 

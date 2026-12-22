@@ -8,33 +8,6 @@ import {
 } from '@/application/port/outbound/login-vault.port.js';
 import { KERNEL_CLIENT } from './kernel-client.js';
 
-function isNotFound(error: unknown): boolean {
-  return error instanceof Kernel.NotFoundError;
-}
-
-function unavailable(error: unknown): VaultUnavailableError {
-  if (error instanceof VaultUnavailableError) {
-    return error;
-  }
-  if (!(error instanceof Kernel.APIError)) {
-    throw error;
-  }
-  return new VaultUnavailableError('kernel_unavailable', { cause: error });
-}
-
-function toState(item: Kernel.Vaults.VaultItem): VaultItemState {
-  if (item.type !== 'credential' || item.state.provider !== 'kernel') {
-    throw new VaultUnavailableError('kernel_unavailable');
-  }
-  const action = item.action;
-  return {
-    itemId: item.id,
-    ready: item.state.status === 'ready',
-    version: item.version,
-    form: action?.name === 'collect' ? { url: action.url, expiresAt: action.expires_at } : null,
-  };
-}
-
 @Injectable()
 export class KernelVaults implements LoginVault {
   public constructor(@Inject(KERNEL_CLIENT) private readonly client: Kernel) {}
@@ -68,12 +41,12 @@ export class KernelVaults implements LoginVault {
           ],
         },
       });
-      return toState(item);
+      return KernelVaults.toState(item);
     } catch (error) {
       if (error instanceof Kernel.ConflictError) {
         return this.read(name, key, 0);
       }
-      throw unavailable(error);
+      throw KernelVaults.unavailable(error);
     }
   }
 
@@ -83,9 +56,9 @@ export class KernelVaults implements LoginVault {
         id_or_name: KernelVaults.vaultName(userId),
         type: 'collect',
       });
-      return toState(item as Kernel.Vaults.VaultItem);
+      return KernelVaults.toState(item as Kernel.Vaults.VaultItem);
     } catch (error) {
-      throw unavailable(error);
+      throw KernelVaults.unavailable(error);
     }
   }
 
@@ -157,8 +130,8 @@ export class KernelVaults implements LoginVault {
         id_or_name: KernelVaults.vaultName(userId),
       });
     } catch (error) {
-      if (!isNotFound(error)) {
-        throw unavailable(error);
+      if (!KernelVaults.isNotFound(error)) {
+        throw KernelVaults.unavailable(error);
       }
     }
   }
@@ -169,10 +142,10 @@ export class KernelVaults implements LoginVault {
       const items = await this.client.vaults.items.list(KernelVaults.vaultName(userId));
       return items.filter((item) => item.key.startsWith(prefix)).map((item) => item.key.slice(prefix.length));
     } catch (error) {
-      if (isNotFound(error)) {
+      if (KernelVaults.isNotFound(error)) {
         return [];
       }
-      throw unavailable(error);
+      throw KernelVaults.unavailable(error);
     }
   }
 
@@ -180,14 +153,41 @@ export class KernelVaults implements LoginVault {
     try {
       await this.client.vaults.delete(KernelVaults.vaultName(userId));
     } catch (error) {
-      if (!isNotFound(error)) {
-        throw unavailable(error);
+      if (!KernelVaults.isNotFound(error)) {
+        throw KernelVaults.unavailable(error);
       }
     }
   }
 
   private static vaultName(userId: string): string {
     return `user-${userId}`;
+  }
+
+  private static isNotFound(error: unknown): boolean {
+    return error instanceof Kernel.NotFoundError;
+  }
+
+  private static unavailable(error: unknown): VaultUnavailableError {
+    if (error instanceof VaultUnavailableError) {
+      return error;
+    }
+    if (!(error instanceof Kernel.APIError)) {
+      throw error;
+    }
+    return new VaultUnavailableError('kernel_unavailable', { cause: error });
+  }
+
+  private static toState(item: Kernel.Vaults.VaultItem): VaultItemState {
+    if (item.type !== 'credential' || item.state.provider !== 'kernel') {
+      throw new VaultUnavailableError('kernel_unavailable');
+    }
+    const action = item.action;
+    return {
+      itemId: item.id,
+      ready: item.state.status === 'ready',
+      version: item.version,
+      form: action?.name === 'collect' ? { url: action.url, expiresAt: action.expires_at } : null,
+    };
   }
 
   private static itemKey(loginHost: string): string {
@@ -201,9 +201,9 @@ export class KernelVaults implements LoginVault {
         { id_or_name: name, wait },
         signal ? { signal, timeout: (wait + 20) * 1000 } : {},
       );
-      return toState(item);
+      return KernelVaults.toState(item);
     } catch (error) {
-      throw unavailable(error);
+      throw KernelVaults.unavailable(error);
     }
   }
 }

@@ -12,7 +12,7 @@ import {
   type ScreenPoint,
 } from '@/application/port/outbound/browser-page.port.js';
 import type { BrowserSession, CodeResult } from './browser-driver.js';
-import { GuardedFields } from './guarded-fields.js';
+import { IS_GUARDED } from './guarded-fields.js';
 import { PageReader } from './page-reader.js';
 import { PageStatusClassifier } from './page-status.js';
 import { RemoteValue } from './remote-value.js';
@@ -188,7 +188,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       Boolean(el.closest('[role="search"], search')) ||
       (tag === 'input' && ['q', 'query', 'search', 'keyword', 'kw'].includes(fieldName));
 
-    const isGuarded = (${GuardedFields.IS_GUARDED})(el);
+    const isGuarded = (${IS_GUARDED})(el);
 
     return { name, tag, role, inputType: type, href, formMethod, formAction, isSearch, isGuarded };
   }`;

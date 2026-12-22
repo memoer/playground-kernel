@@ -3,11 +3,9 @@ import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
 import { PageReadError, SecretOnPageError, type PageView } from '@/application/port/outbound/browser-page.port.js';
 import type { BrowserSession, SecretGate } from './browser-driver.js';
-import { GuardedFields } from './guarded-fields.js';
+import { EMPTY_ALL_FRAMES } from './guarded-fields.js';
 import { PageStatusClassifier } from './page-status.js';
 import { RemoteValue } from './remote-value.js';
-
-export { PageReadError, SecretOnPageError };
 
 const rawRead = z.discriminatedUnion('unverified', [
   z.object({ unverified: z.literal(true) }),
@@ -119,7 +117,7 @@ export class PageReader implements SecretGate {
 
   private emptyAllFramesCode(): string {
     return `
-      ${GuardedFields.EMPTY_ALL_FRAMES}
+      ${EMPTY_ALL_FRAMES}
       const remaining = await emptyAllFrames();
     `;
   }

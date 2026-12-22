@@ -28,13 +28,6 @@ function unavailable(error: unknown): BrowserUnavailableError {
   return new BrowserUnavailableError(code, { cause: error });
 }
 
-function lostBrowser(error: unknown): CodeResult {
-  if (!(error instanceof Kernel.APIError)) {
-    throw error;
-  }
-  return { ok: false, code: isNotFound(error) ? 'browser_gone' : 'connection_lost' };
-}
-
 async function ignoreNotFound(call: Promise<unknown>): Promise<void> {
   try {
     await call;
@@ -42,14 +35,6 @@ async function ignoreNotFound(call: Promise<unknown>): Promise<void> {
     if (!isNotFound(error)) {
       throw unavailable(error);
     }
-  }
-}
-
-async function asResult(call: () => Promise<unknown>): Promise<CodeResult> {
-  try {
-    return { ok: true, value: await call() };
-  } catch (error) {
-    return lostBrowser(error);
   }
 }
 
@@ -72,12 +57,14 @@ class KernelSession implements BrowserSession {
       }
       return { ok: false, code: /timeout/i.test(response.error ?? '') ? 'page_timeout' : 'page_error' };
     } catch (error) {
-      return lostBrowser(error);
+      return KernelSession.lostBrowser(error);
     }
   }
 
   public clickMouse(x: number, y: number, signal?: AbortSignal): Promise<CodeResult> {
-    return asResult(() => this.client.browsers.computer.clickMouse(this.sessionId, { x, y }, sendOnce(signal)));
+    return KernelSession.asResult(() =>
+      this.client.browsers.computer.clickMouse(this.sessionId, { x, y }, sendOnce(signal)),
+    );
   }
 
   public dragMouse(from: ScreenPoint, to: ScreenPoint, signal?: AbortSignal): Promise<CodeResult> {
@@ -85,17 +72,21 @@ class KernelSession implements BrowserSession {
       [from.x, from.y],
       [to.x, to.y],
     ];
-    return asResult(() => this.client.browsers.computer.dragMouse(this.sessionId, { path }, sendOnce(signal)));
+    return KernelSession.asResult(() =>
+      this.client.browsers.computer.dragMouse(this.sessionId, { path }, sendOnce(signal)),
+    );
   }
 
   public scrollMouse(x: number, y: number, steps: number, signal?: AbortSignal): Promise<CodeResult> {
-    return asResult(() =>
+    return KernelSession.asResult(() =>
       this.client.browsers.computer.scroll(this.sessionId, { x, y, delta_y: steps }, sendOnce(signal)),
     );
   }
 
   public typeText(text: string, signal?: AbortSignal): Promise<CodeResult> {
-    return asResult(() => this.client.browsers.computer.typeText(this.sessionId, { text }, sendOnce(signal)));
+    return KernelSession.asResult(() =>
+      this.client.browsers.computer.typeText(this.sessionId, { text }, sendOnce(signal)),
+    );
   }
 
   public async screenshot(signal?: AbortSignal): Promise<string> {
@@ -141,6 +132,21 @@ class KernelSession implements BrowserSession {
 
   public delete(): Promise<void> {
     return ignoreNotFound(this.client.browsers.deleteByID(this.sessionId));
+  }
+
+  private static lostBrowser(error: unknown): CodeResult {
+    if (!(error instanceof Kernel.APIError)) {
+      throw error;
+    }
+    return { ok: false, code: isNotFound(error) ? 'browser_gone' : 'connection_lost' };
+  }
+
+  private static async asResult(call: () => Promise<unknown>): Promise<CodeResult> {
+    try {
+      return { ok: true, value: await call() };
+    } catch (error) {
+      return KernelSession.lostBrowser(error);
+    }
   }
 }
 

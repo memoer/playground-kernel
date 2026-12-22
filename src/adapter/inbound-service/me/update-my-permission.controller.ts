@@ -8,16 +8,19 @@ import {
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 
-const bodySchema = z.object({ level: z.enum(['ask_every_time', 'ask_before_changes', 'allow_all']) });
-
 @Controller('me/permission')
 export class UpdateMyPermissionController {
+  private static readonly bodySchema = z.object({
+    level: z.enum(['ask_every_time', 'ask_before_changes', 'allow_all']),
+  });
+
   public constructor(@Inject(UPDATE_MY_PERMISSION) private readonly updateMyPermission: UpdateMyPermission) {}
 
   @Put()
   public control(
     @CurrentUser() user: UserRecord,
-    @Body({ schema: bodySchema }) body: z.infer<typeof bodySchema>,
+    @Body({ schema: UpdateMyPermissionController.bodySchema })
+    body: z.infer<typeof UpdateMyPermissionController.bodySchema>,
   ): Promise<UpdateMyPermissionResult> {
     return this.updateMyPermission.handle({ userId: user.id, level: body.level });
   }

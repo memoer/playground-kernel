@@ -6,10 +6,10 @@ import { ApiException } from '../shared/api-exception.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
-const bodySchema = z.object({ optionId: z.string().min(1), text: z.string().optional() });
-
 @Controller('conversations/:id/questions/:questionId/answer')
 export class AnswerQuestionController {
+  private static readonly bodySchema = z.object({ optionId: z.string().min(1), text: z.string().optional() });
+
   public constructor(@Inject(ANSWER_QUESTION) private readonly answerQuestion: AnswerQuestion) {}
 
   @Post()
@@ -18,7 +18,7 @@ export class AnswerQuestionController {
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
     @Param('questionId', UuidParamPipe) questionId: string,
-    @Body({ schema: bodySchema }) body: z.infer<typeof bodySchema>,
+    @Body({ schema: AnswerQuestionController.bodySchema }) body: z.infer<typeof AnswerQuestionController.bodySchema>,
   ): Promise<{ status: 'answered' }> {
     const result = await this.answerQuestion.handle({
       userId: user.id,

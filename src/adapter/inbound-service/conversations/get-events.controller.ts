@@ -5,17 +5,17 @@ import type { UserRecord } from '@/application/port/outbound/user.port.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
-const afterSchema = z.coerce.number().int().min(0).default(0);
-
 @Controller('conversations/:id/events')
 export class GetEventsController {
+  private static readonly afterSchema = z.coerce.number().int().min(0).default(0);
+
   public constructor(@Inject(GET_EVENTS) private readonly getEvents: GetEvents) {}
 
   @Get()
   public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
-    @Query('after', { schema: afterSchema }) after: number,
+    @Query('after', { schema: GetEventsController.afterSchema }) after: number,
   ): Promise<{ events: object[] }> {
     const result = await this.getEvents.handle({ userId: user.id, conversationId: id, after });
     if (result.status === 'not_found') {

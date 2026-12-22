@@ -9,14 +9,14 @@ import { CurrentUser } from '../shared/current-user.decorator.js';
 import { RequestLimits } from '../shared/request-limits.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
-const bodySchema = z.object({
-  clientMessageId: z.string().trim().min(1).max(100),
-  text: z.string().trim().min(1).max(4000),
-});
-
 @Throttle({ default: { ttl: RequestLimits.WINDOW_MS, limit: RequestLimits.SEND_MESSAGE } })
 @Controller('conversations/:id/messages')
 export class SendMessageController {
+  private static readonly bodySchema = z.object({
+    clientMessageId: z.string().trim().min(1).max(100),
+    text: z.string().trim().min(1).max(4000),
+  });
+
   public constructor(@Inject(SEND_MESSAGE) private readonly sendMessage: SendMessage) {}
 
   @Post()
@@ -24,7 +24,7 @@ export class SendMessageController {
   public async control(
     @CurrentUser() user: UserRecord,
     @Param('id', UuidParamPipe) id: string,
-    @Body({ schema: bodySchema }) body: z.infer<typeof bodySchema>,
+    @Body({ schema: SendMessageController.bodySchema }) body: z.infer<typeof SendMessageController.bodySchema>,
     @Res({ passthrough: true }) response: Response,
   ): Promise<object> {
     const result = await this.sendMessage.handle({

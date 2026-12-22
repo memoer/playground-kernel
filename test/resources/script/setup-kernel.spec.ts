@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runSetup } from '../../../resources/script/setup-kernel.js';
+import { KernelCli, SetupKernel } from '../../../resources/script/setup-kernel.js';
 
 interface FakeState {
   signedIn: boolean;
@@ -41,11 +41,15 @@ describe('setup-kernel', () => {
       .filter(Boolean)
       .map((line) => JSON.parse(line) as string[]);
   const run = (...argv: string[]): Promise<number> =>
-    runSetup(argv, {
+    new SetupKernel({
       cwd,
-      env: { ...process.env, PATH: `${join(work, 'bin')}:${process.env.PATH}`, FAKE_KERNEL_DIR: join(work, 'bin') },
+      kernel: new KernelCli({
+        ...process.env,
+        PATH: `${join(work, 'bin')}:${process.env.PATH}`,
+        FAKE_KERNEL_DIR: join(work, 'bin'),
+      }),
       print: (line) => lines.push(line),
-    });
+    }).run(argv);
   const settingsFile = (name: string): string => join(cwd, name);
 
   beforeEach(async () => {

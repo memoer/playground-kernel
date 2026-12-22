@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely';
-import { migrateToLatest } from '@/adapter/outbound/kysely/migrations.js';
+import { Migrate } from '../../../../resources/script/migrate.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { WellKnownSiteAdapter } from '@/adapter/outbound/repository/well-known-site.adapter.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
@@ -92,7 +92,7 @@ describe('WellKnownSiteAdapter', () => {
   it('[when]:migrations run again after an edit, [then]:nothing is applied and the edit stays', async () => {
     await sql`UPDATE well_known_sites SET notes = '내 설명' WHERE name = '쿠팡'`.execute(db);
 
-    const applied = await migrateToLatest(db);
+    const applied = await new Migrate(db).toLatest();
 
     expect(applied).toEqual([]);
     const sites = await adapter.findAll();

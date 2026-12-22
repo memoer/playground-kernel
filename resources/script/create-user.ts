@@ -1,46 +1,49 @@
 import { pathToFileURL } from 'node:url';
-import type { Kysely } from 'kysely';
-import { createDatabase } from '@/adapter/outbound/kysely/database.module.js';
-import type { Database } from '@/adapter/outbound/kysely/schema.js';
+import { DatabaseModule } from '@/adapter/outbound/kysely/database.module.js';
 import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
+import type { UserPort } from '@/application/port/outbound/user.port.js';
 import { AccessKey } from '@/lib/access-key.js';
-import { readSettings } from '@/settings.js';
+import { SettingsModule } from '@/settings.js';
 
-interface CreateUserDeps {
+export interface CreateUserDeps {
   readonly appEnv: 'staging' | 'production';
-  readonly db: Kysely<Database>;
+  readonly users: UserPort;
   readonly print: (line: string) => void;
   readonly printError: (line: string) => void;
 }
 
-export async function runCreateUser(argv: string[], deps: CreateUserDeps): Promise<number> {
-  const usage = 'usage: create-user "<display name>"';
-  if (argv.length !== 1) {
-    deps.printError(usage);
-    return 1;
+export class CreateUser {
+  public constructor(private readonly deps: CreateUserDeps) {}
+
+  public async run(argv: string[]): Promise<number> {
+    const usage = 'usage: create-user "<display name>"';
+    if (argv.length !== 1) {
+      this.deps.printError(usage);
+      return 1;
+    }
+    const displayName = (argv[0] as string).trim();
+    if (displayName === '') {
+      this.deps.printError(`display name must not be empty. ${usage}`);
+      return 1;
+    }
+    const accessKey = AccessKey.generate(this.deps.appEnv);
+    const user = await this.deps.users.insertDisplayNameAndAccessKeyHash(displayName, AccessKey.hash(accessKey));
+    this.deps.print(`created user ${user.id} (${user.displayName})`);
+    this.deps.print(`access key, shown only now: ${accessKey}`);
+    return 0;
   }
-  const displayName = (argv[0] as string).trim();
-  if (displayName === '') {
-    deps.printError(`display name must not be empty. ${usage}`);
-    return 1;
-  }
-  const accessKey = AccessKey.generate(deps.appEnv);
-  const user = await new UserAdapter(deps.db).insertDisplayNameAndAccessKeyHash(displayName, AccessKey.hash(accessKey));
-  deps.print(`created user ${user.id} (${user.displayName})`);
-  deps.print(`access key, shown only now: ${accessKey}`);
-  return 0;
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const settings = readSettings(process.env);
-  const db = createDatabase(settings.databaseUrl);
+  const settings = SettingsModule.read(process.env);
+  const db = DatabaseModule.createDatabase(settings.databaseUrl);
   try {
-    process.exitCode = await runCreateUser(process.argv.slice(2), {
+    process.exitCode = await new CreateUser({
       appEnv: settings.appEnv,
-      db,
+      users: new UserAdapter(db),
       print: (line) => console.log(line),
       printError: (line) => console.error(line),
-    });
+    }).run(process.argv.slice(2));
   } finally {
     await db.destroy();
   }

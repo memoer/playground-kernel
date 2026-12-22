@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Controller, Get, Header, NotFoundException, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { projectPath } from '@/lib/project-path.js';
+import { ProjectPath } from '@/lib/project-path.js';
 import { Public } from '../shared/public.decorator.js';
 
 @Controller()
@@ -19,7 +19,7 @@ export class GetAssetController {
       throw new NotFoundException();
     }
     response.type(types[file] ?? 'text/plain');
-    const publicFolder = projectPath('public');
+    const publicFolder = ProjectPath.resolve('public');
     return readFile(join(publicFolder, file), 'utf8');
   }
 }
