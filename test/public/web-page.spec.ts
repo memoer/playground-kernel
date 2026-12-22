@@ -33,6 +33,8 @@ class FakeApi {
   public otherEvents: ApiEvent[] = [];
   public heldEvents = 0;
   public holdNextEvents: Promise<void> | null = null;
+  public heldConversations = 0;
+  public holdNextConversation: Promise<void> | null = null;
   public onMessage: (body: RequestBody) => { status: number; body: object } | undefined = () => undefined;
   private server!: Server;
   private frameServer!: Server;
@@ -76,6 +78,8 @@ class FakeApi {
     this.otherEvents = [];
     this.heldEvents = 0;
     this.holdNextEvents = null;
+    this.heldConversations = 0;
+    this.holdNextConversation = null;
     this.onMessage = () => undefined;
   }
 
@@ -165,6 +169,12 @@ class FakeApi {
     } else if (method === 'POST' && path === '/conversations') {
       this.json(res, 201, { conversationId: 'conv-1' });
     } else if (method === 'GET' && path === '/conversations/conv-1') {
+      const hold = this.holdNextConversation;
+      if (hold) {
+        this.holdNextConversation = null;
+        this.heldConversations += 1;
+        await hold;
+      }
       this.json(res, 200, {
         conversationId: 'conv-1',
         activeRunId: this.activeRunId,
@@ -874,6 +884,39 @@ describe('web page', () => {
 
       await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
     });
+
+    it('[when]:a card answer is refused and the chat switches before the conversation reply arrives, [then]:the reply leaves the new chat polling', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      askUser([
+        { id: 'yes', label: '네' },
+        { id: 'text', label: '직접 입력하기' },
+      ]);
+      api.pushOther('user_message', { text: '다른 대화' });
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+      let release!: () => void;
+      api.holdNextConversation = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      api.refuseAnswer = { status: 410, code: 'QUESTION_EXPIRED' };
+      api.onMessage = () => ({
+        status: 409,
+        body: { code: 'RUN_IN_PROGRESS', message: 'busy', activeConversationId: 'conv-other', activeRunId: 'run-2' },
+      });
+      await page.getByRole('button', { name: /네/ }).click();
+      await expect.poll(() => api.heldConversations).toBe(1);
+      await typeAndSend('서울이에요');
+      await page.getByRole('button', { name: '그 대화로 이동' }).click();
+      await pw(page.locator('.bubble.user')).toHaveText('다른 대화');
+      await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
+
+      api.activeRunId = null;
+      release();
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+
+      await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
+    }, 15_000);
 
     it('[when]:a question never closes and the run ends, [then]:the input sends a message', async () => {
       api.push('user_message', { text: '조회해줘' });

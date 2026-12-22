@@ -397,7 +397,12 @@ class ChatPage {
 
   async #syncRun() {
     const state = this.#state;
-    const result = await this.#call('GET', `/conversations/${encodeURIComponent(state.conversationId)}`);
+    const result = await this.#call(
+      'GET',
+      `/conversations/${encodeURIComponent(state.conversationId)}`,
+      undefined,
+      state.chatAbort.signal,
+    );
     if (!result.ok || !result.data) {
       throw new Error(`conversation ${state.conversationId} load failed: ${result.status}`);
     }
@@ -479,7 +484,9 @@ class ChatPage {
     }
     const focusesMainInput = question.kind === 'ask_user' && option.id === 'text';
     button.addEventListener('click', () =>
-      focusesMainInput ? this.#els.message.focus() : void this.#sendAnswer(question, card, String(option.id)),
+      focusesMainInput
+        ? this.#els.message.focus()
+        : this.#sendAnswer(question, card, String(option.id)).catch(() => this.#showNotice('답을 보내지 못했어요.')),
     );
     item.append(button);
     return item;
