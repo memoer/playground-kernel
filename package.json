@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "prepare": "scripts/prepare",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "build": "pnpm -r --filter \"!playground-kernel\" run build",
     "check": "pnpm -r --workspace-concurrency=1 --filter \"!playground-kernel\" run check"
   },

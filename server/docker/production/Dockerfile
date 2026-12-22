@@ -13,7 +13,6 @@ ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install --global pnpm@12.30.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY scripts/prepare scripts/prepare
 COPY server/package.json server/package.json
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter playground-kernel-server...

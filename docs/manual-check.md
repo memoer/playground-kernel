@@ -20,10 +20,10 @@
 
 ```zsh
 pnpm install
-docker compose -f docker/local/compose.yaml up -d database
+docker compose up -d database
 ```
 
-- 이렇게 보이면 정상: 마지막에 `Started`, 그리고 `docker compose -f docker/local/compose.yaml ps` 에서 `healthy`.
+- 이렇게 보이면 정상: 마지막에 `Started`, 그리고 `docker compose ps` 에서 `healthy`.
 - 결과 적는 칸: ______
 
 ### 1-2. Kernel 키 만들기 (대시보드에서 직접)
@@ -170,7 +170,7 @@ pnpm --filter playground-kernel-web dev
 | 저장된 로그인 지우기 | 화면 "설정"의 "저장된 로그인 삭제" | 삭제 확인 후 완료. 사이트에 이미 로그인된 상태는 그대로예요. |
 | 화면 끄기 | `pnpm --filter playground-kernel-web dev` 를 켠 터미널에서 Ctrl-C | 화면 서버가 꺼져요. |
 | 서버 끄기 | 서버를 켠 터미널에서 Ctrl-C | 1초쯤 뒤 서버가 꺼져요. 서버가 열어 둔 브라우저도 지워요. |
-| 데이터베이스 끄기 | `docker compose -f docker/local/compose.yaml down` | 컨테이너가 사라져요. 데이터는 남아요. `-v` 를 붙이면 데이터도 지워요. |
+| 데이터베이스 끄기 | `docker compose down` | 컨테이너가 사라져요. 데이터는 남아요. `-v` 를 붙이면 데이터도 지워요. |
 
 - 결과 적는 칸: ______
 

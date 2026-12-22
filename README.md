@@ -30,7 +30,7 @@ The server scripts run from `server/` and read the settings file at the reposito
 
 ```sh
 pnpm install
-docker compose -f docker/local/compose.yaml up -d database
+docker compose up -d database
 ```
 
 ### 1. Make the Kernel key by hand
@@ -78,7 +78,7 @@ Open http://127.0.0.1:5173 and enter the access key. The dev server proxies `/me
 ### Docker
 
 ```sh
-docker compose -f docker/local/compose.yaml up --build
+docker compose up --build
 ```
 
 This starts the database, the server image on http://127.0.0.1:3000 and the web image (nginx) on http://127.0.0.1:8080. The server reads `.env.staging` (the same file; add `ANTHROPIC_API_KEY=` to it, since no signed-in Claude account exists in the container) and replaces `DATABASE_URL` with the compose database. The image migrates the database, then starts the server (`resources/script/start`).
@@ -122,7 +122,7 @@ Run the next commands inside `server/` (or from the root with `pnpm --filter pla
 Prompts, sentences, word lists and the known sites live in PostgreSQL, so an edit works from the next run with no release. Open a SQL prompt with:
 
 ```sh
-docker compose -f docker/local/compose.yaml exec database psql -U browser_agent -d browser_agent
+docker compose exec database psql -U browser_agent -d browser_agent
 ```
 
 **Prompts and sentences** (`agent_texts`) are versioned: the highest version of a key is the one in use, and nothing is overwritten. Keep the placeholders (`{host}`, `{step}`, ...) a key already has; a text without them is refused when the server or a run starts.
@@ -171,10 +171,9 @@ Words and sites have no versions: to go back, write the earlier value again.
 | `server/resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
 | `server` | The NestJS package `playground-kernel-server` (the `server/` folders below are inside it) |
 | `web` | The chat page `playground-kernel-web`: Vite + React + TypeScript (`src`, `test`, `nginx`, `Dockerfile`) |
-| `docker/local` | The local database, server and web page (`compose.yaml`) |
+| `compose.yaml` | The local database, server and web page |
 | `server/docker/production` | The server image (`Dockerfile`; build it from the repository root) |
 | `web/Dockerfile` | The web image (nginx on 8080) |
-| `scripts` | `prepare` (points git at `.githooks`, run by `pnpm install`) |
 | `server/test` | Specs mirroring `src`; `test/e2e` holds the end-to-end specs |
 | `docs/manual-check.md` | The Korean check list for trying 네이버 and 쿠팡이츠 스토어 with a real login |
 

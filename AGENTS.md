@@ -6,7 +6,7 @@
 
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.
 
-The official NestJS agent skills are installed with `npx @nestjs/skills add --agent claude`, which also updates them: the mistakes agents make in Nest apps, with recipes checked on the released packages. An agent loads a skill when a task matches it.
+The official NestJS agent skills live in `server/.claude/skills`, installed and updated by running `npx @nestjs/skills add --agent claude` inside `server/`: the mistakes agents make in Nest apps, with recipes checked on the released packages. An agent loads a skill when a task matches it.
 
 Nest has first-party packages for these, so check them before adding another library or writing your own:
 
@@ -38,10 +38,9 @@ This repository is a pnpm workspace (`server`, `web`). The folders below are ins
 | `server/resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
 | `server` | the NestJS package `playground-kernel-server`; the folders above are inside it |
 | `web` | the chat page `playground-kernel-web`: Vite + React + TypeScript; `src`, `test`, `nginx`, `Dockerfile` |
-| `scripts` | `prepare` (points git at `.githooks`, run by `pnpm install`) |
 | `server/docker/production` | `Dockerfile` (the server image, built from the repository root) |
 | `web/Dockerfile` | the web image (nginx on 8080) |
-| `docker/local` | `compose.yaml` (PostgreSQL, the server and the web page on this machine) |
+| `compose.yaml` | PostgreSQL, the server and the web page on this machine |
 | `.githooks` | `pre-commit` runs `pnpm check` at the root, the one check of the project: every package's `check` script |
 | `.github/workflows` | `integration.yml` runs the root check on pull requests and on `main` |
 | `.vscode` | editor settings, recommended extensions, and debug launches for the server and the current spec |
