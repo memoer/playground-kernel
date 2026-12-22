@@ -472,32 +472,45 @@ describe('web page', () => {
       { kind: 'save_login', options: [{ id: 'keep', label: '기억해 둘게요' }], extra: {} },
       { kind: 'use_live_view', options: [{ id: 'done', label: '다 했어요' }], extra: { hasLink: true } },
     ])(
-      '[when]:a $kind question is open and text is sent, [then]:nothing is sent and the card hint shows',
+      '[when]:a $kind question is open, [then]:the input and the send button are disabled and the card hint shows',
       async (c) => {
         api.ask(makeQuestion(c.kind, c.options, c.extra));
         await openSignedIn();
         await page.locator('.card.open').waitFor();
 
-        await typeAndSend('안녕');
-
         await pw(page.getByText('위 카드에서 골라 주세요.')).toBeVisible();
-        expect(await page.getByLabel('메시지').inputValue()).toBe('안녕');
+        await pw(page.getByLabel('메시지')).toBeDisabled();
+        await pw(page.getByRole('button', { name: '보내기' })).toBeDisabled();
         expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
       },
     );
 
-    it('[when]:a run is active with no open question and text is sent, [then]:nothing is sent and the working hint shows', async () => {
+    it('[when]:a run is active with no open question, [then]:the input and the send button are disabled and the working hint shows', async () => {
       api.push('user_message', { text: '조회해줘' });
       api.push('run_started', { runId: 'run-1' });
       api.activeRunId = 'run-1';
       await openSignedIn();
       await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
 
-      await typeAndSend('안녕');
-
       await pw(page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.')).toBeVisible();
-      expect(await page.getByLabel('메시지').inputValue()).toBe('안녕');
-      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+      await pw(page.getByLabel('메시지')).toHaveAttribute('placeholder', '작업이 끝나면 보낼 수 있어요');
+      await pw(page.getByRole('button', { name: '보내기' })).toBeDisabled();
+    });
+
+    it('[when]:the run ends, [then]:the input is enabled again and sends a message', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝났어요' });
+      api.activeRunId = null;
+
+      await pw(page.getByLabel('메시지')).toBeEnabled();
+      await typeAndSend('다음 요청');
+      await pw.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
     });
 
     it('[when]:Enter is pressed with an open ask_user question, [then]:the answer is sent', async () => {
@@ -510,18 +523,6 @@ describe('web page', () => {
 
       await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울');
       expect(api.calls('POST', /\/answer$/).at(0)?.body).toEqual({ optionId: 'text', text: '서울' });
-    });
-
-    it('[when]:Enter is pressed with an open approve_action question, [then]:nothing is sent and the card hint shows', async () => {
-      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
-      await openSignedIn();
-      await page.locator('.card.open').waitFor();
-
-      await page.getByLabel('메시지').fill('서울');
-      await page.getByLabel('메시지').press('Enter');
-
-      await pw(page.getByText('위 카드에서 골라 주세요.')).toBeVisible();
-      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
     });
 
     it.each([
@@ -562,7 +563,7 @@ describe('web page', () => {
 
       await typeAndSend('서울이에요');
 
-      await pw(input).toHaveAttribute('placeholder', '무엇을 도와드릴까요?');
+      await pw(input).toHaveAttribute('placeholder', '작업이 끝나면 보낼 수 있어요');
     });
 
     it('[when]:the text option of an ask_user card is pressed, [then]:nothing is sent and the main input has focus', async () => {
@@ -600,10 +601,11 @@ describe('web page', () => {
 
         await page.getByRole('button', { name: /허용/ }).click();
         await pw(page.getByRole('alert')).toBeVisible();
+        await pw(page.getByLabel('메시지')).toBeEnabled();
+        expect(await page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.').count()).toBe(0);
         await typeAndSend('다음 질문');
 
         await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
-        expect(await page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.').count()).toBe(0);
       },
     );
 

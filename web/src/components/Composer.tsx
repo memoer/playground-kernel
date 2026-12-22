@@ -24,10 +24,12 @@ export function Composer({ snapshot, session, inputRef }: Props) {
     }
   }
 
+  const mode = ChatSession.MODES[snapshot.mode];
+
   return (
     <form id="composer" className="composer" onSubmit={onSubmit}>
-      <p id="composer-hint" className="hint composer-hint" role="status" hidden={!snapshot.hint}>
-        {snapshot.hint}
+      <p id="composer-hint" className="hint composer-hint" role="status" hidden={!mode.hint}>
+        {mode.hint}
       </p>
       <label htmlFor="message" className="visually-hidden">
         메시지
@@ -37,13 +39,14 @@ export function Composer({ snapshot, session, inputRef }: Props) {
         ref={inputRef}
         rows={1}
         maxLength={4000}
-        placeholder={ChatSession.MODES[snapshot.mode].placeholder}
+        placeholder={mode.placeholder}
         aria-describedby="composer-hint"
+        disabled={mode.blocked}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      <button id="send" type="submit" className="primary" disabled={snapshot.sending}>
+      <button id="send" type="submit" className="primary" disabled={snapshot.sending || mode.blocked}>
         보내기
       </button>
     </form>

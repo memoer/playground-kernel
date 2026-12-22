@@ -20,7 +20,6 @@ export type ChatSnapshot = {
   conversationId: string | null;
   notice: Notice | null;
   connection: string;
-  hint: string;
   sending: boolean;
   cancelling: boolean;
   mode: ComposerMode;
@@ -29,11 +28,15 @@ export type ChatSnapshot = {
 type Listener = () => void;
 
 export class ChatSession {
-  public static readonly MODES: Record<ComposerMode, { placeholder: string; hint: string }> = {
-    send: { placeholder: '무엇을 도와드릴까요?', hint: '' },
-    answer: { placeholder: '위 질문에 답을 적어 주세요', hint: '' },
-    card: { placeholder: '무엇을 도와드릴까요?', hint: '위 카드에서 골라 주세요.' },
-    working: { placeholder: '무엇을 도와드릴까요?', hint: '작업 중이에요. 멈추려면 중단을 누르세요.' },
+  public static readonly MODES: Record<ComposerMode, { placeholder: string; hint: string; blocked: boolean }> = {
+    send: { placeholder: '무엇을 도와드릴까요?', hint: '', blocked: false },
+    answer: { placeholder: '위 질문에 답을 적어 주세요', hint: '', blocked: false },
+    card: { placeholder: '위 카드에서 골라 주세요', hint: '위 카드에서 골라 주세요.', blocked: true },
+    working: {
+      placeholder: '작업이 끝나면 보낼 수 있어요',
+      hint: '작업 중이에요. 멈추려면 중단을 누르세요.',
+      blocked: true,
+    },
   };
 
   private static readonly CONVERSATION_STORAGE = 'conversationId';
@@ -97,9 +100,7 @@ export class ChatSession {
     }
 
     const { mode } = this.snapshot;
-    const { hint } = ChatSession.MODES[mode];
-    if (hint) {
-      this.update({ hint });
+    if (ChatSession.MODES[mode].blocked) {
       return false;
     }
 
@@ -193,7 +194,6 @@ export class ChatSession {
       conversationId: null,
       notice: null,
       connection: '',
-      hint: '',
       sending: false,
       cancelling: false,
       mode: 'send',
@@ -224,9 +224,7 @@ export class ChatSession {
       return;
     }
     const next = { ...this.snapshot, ...changes };
-    const mode = ChatSession.composerMode(next.transcript);
-    const hint = next.hint === ChatSession.MODES[mode].hint ? next.hint : '';
-    this.snapshot = { ...next, mode, hint };
+    this.snapshot = { ...next, mode: ChatSession.composerMode(next.transcript) };
     this.listeners.forEach((listener) => listener());
   }
 
