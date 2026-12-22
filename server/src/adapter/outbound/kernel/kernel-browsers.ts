@@ -86,15 +86,6 @@ class KernelSession implements BrowserSession {
     );
   }
 
-  public async screenshot(signal?: AbortSignal): Promise<string> {
-    try {
-      const response = await this.client.browsers.computer.captureScreenshot(this.sessionId, undefined, { signal });
-      return Buffer.from(await response.arrayBuffer()).toString('base64');
-    } catch (error) {
-      throw unavailable(error);
-    }
-  }
-
   public async liveViewLink(signal?: AbortSignal): Promise<TemporaryLink> {
     const liveViewSeconds = 600;
     try {

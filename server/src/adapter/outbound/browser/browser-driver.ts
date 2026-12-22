@@ -12,7 +12,6 @@ export interface BrowserSession {
   dragMouse(from: ScreenPoint, to: ScreenPoint, signal?: AbortSignal): Promise<CodeResult>;
   scrollMouse(x: number, y: number, steps: number, signal?: AbortSignal): Promise<CodeResult>;
   typeText(text: string, signal?: AbortSignal): Promise<CodeResult>;
-  screenshot(signal?: AbortSignal): Promise<string>;
   liveViewLink(signal?: AbortSignal): Promise<TemporaryLink>;
   startReplay(signal?: AbortSignal): Promise<string>;
   stopReplay(replayId: string, signal?: AbortSignal): Promise<void>;

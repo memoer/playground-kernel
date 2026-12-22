@@ -61,10 +61,6 @@ class FakeSession implements BrowserSession {
     return this.inner.typeText(text);
   }
 
-  public screenshot(): Promise<string> {
-    return this.inner.screenshot();
-  }
-
   public liveViewLink(): Promise<{ url: string; expiresAt: string }> {
     return Promise.resolve({ url: 'https://live.example/x', expiresAt: '2026-12-21T00:00:00Z' });
   }

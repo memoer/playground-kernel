@@ -56,10 +56,6 @@ class WatchedSession implements BrowserSession {
     return this.watch(this.inner.typeText(text, this.signal));
   }
 
-  public screenshot(): Promise<string> {
-    return this.inner.screenshot(this.signal);
-  }
-
   public liveViewLink(): Promise<TemporaryLink> {
     return this.inner.liveViewLink(this.signal);
   }

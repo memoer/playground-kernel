@@ -290,13 +290,6 @@ describe('KernelBrowsers', () => {
       expect(stub.called('POST', '/browsers/sess-1/replays/r1/stop')).toHaveLength(1);
     });
 
-    it('[when]:a screenshot is taken, [then]:it comes back as base64', async () => {
-      stub.on('POST', '/browsers/sess-1/computer/screenshot', { status: 200, body: Buffer.from('png-bytes') });
-      const session = await open();
-
-      await expect(session.screenshot()).resolves.toBe(Buffer.from('png-bytes').toString('base64'));
-    });
-
     it('[when]:the deadline has passed, [then]:the replay stop and the delete send no request', async () => {
       const session = await open();
 
