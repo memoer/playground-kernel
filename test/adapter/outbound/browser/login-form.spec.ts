@@ -4,7 +4,7 @@ import type { ActiveBrowser, ActiveBrowsers, BrowserSession } from '@/adapter/ou
 import { LoginFormFiller } from '@/adapter/outbound/browser/login-form.js';
 import { PageReader } from '@/adapter/outbound/browser/page-reader.js';
 import type { LoginFormResult } from '@/application/port/outbound/login-form.port.js';
-import type { LoginVault, VaultFillTarget } from '@/application/port/outbound/login-vault.port.js';
+import type { VaultFillTarget, VaultFiller } from '@/application/port/outbound/login-vault.port.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
 
@@ -78,7 +78,7 @@ class Site {
   }
 }
 
-class FakeVault implements LoginVault {
+class FakeVault implements VaultFiller {
   public fills = 0;
   public lockedDuringFill = false;
   public beforeFill: (() => Promise<void>) | null = null;
@@ -127,25 +127,6 @@ class FakeVault implements LoginVault {
         }
       }
     }
-  }
-
-  public openItem(): never {
-    throw new Error('unused');
-  }
-  public reopenForm(): never {
-    throw new Error('unused');
-  }
-  public waitUntilReady(): never {
-    throw new Error('unused');
-  }
-  public deleteItem(): never {
-    throw new Error('unused');
-  }
-  public listItemHosts(): never {
-    throw new Error('unused');
-  }
-  public deleteVault(): never {
-    throw new Error('unused');
   }
 }
 

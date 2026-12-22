@@ -25,7 +25,11 @@ export interface VaultFillTarget {
   passwordSelector: string;
 }
 
-export interface LoginVault {
+export interface VaultFiller {
+  fill(userId: string, loginHost: string, target: VaultFillTarget): Promise<'completed' | 'failed' | 'unknown'>;
+}
+
+export interface LoginVault extends VaultFiller {
   openItem(userId: string, loginHost: string, siteName: string): Promise<VaultItemState>;
   reopenForm(userId: string, loginHost: string): Promise<VaultItemState>;
   waitUntilReady(
@@ -34,7 +38,6 @@ export interface LoginVault {
     afterVersion: number | null,
     signal: AbortSignal,
   ): Promise<VaultItemState>;
-  fill(userId: string, loginHost: string, target: VaultFillTarget): Promise<'completed' | 'failed' | 'unknown'>;
   deleteItem(userId: string, loginHost: string, signal?: AbortSignal): Promise<void>;
   listItemHosts(userId: string, signal?: AbortSignal): Promise<string[]>;
   deleteVault(userId: string): Promise<void>;

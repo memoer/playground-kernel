@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import type { LoginForm, LoginFormResult, LoginFormTarget } from '@/application/port/outbound/login-form.port.js';
-import { LOGIN_VAULT, type LoginVault } from '@/application/port/outbound/login-vault.port.js';
+import { LOGIN_VAULT, type VaultFiller } from '@/application/port/outbound/login-vault.port.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
 import { LoginHost } from '@/domain/vo/login-host.js';
 import { ACTIVE_BROWSERS, type ActiveBrowser, type ActiveBrowsers, type BrowserSession } from './browser-driver.js';
@@ -39,7 +39,7 @@ export class LoginFormFiller implements LoginForm {
 
   public constructor(
     @Inject(ACTIVE_BROWSERS) private readonly browsers: ActiveBrowsers,
-    @Inject(LOGIN_VAULT) private readonly vault: LoginVault,
+    @Inject(LOGIN_VAULT) private readonly vault: VaultFiller,
     @Optional() private readonly options: { submitWaitMs?: number } = {},
   ) {}
 
