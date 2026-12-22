@@ -400,11 +400,11 @@ export class ToolRunner {
       label,
       ...(input.recommended === index ? { recommended: true } : {}),
     }));
-    const choices = listed.length === 0 ? [{ id: 'text', label: this.say('option.text') }] : listed;
 
     const retryHost =
       this.lastBlockedHost !== null && this.blockedHosts.has(this.lastBlockedHost) ? this.lastBlockedHost : null;
-    const options = retryHost === null ? choices : [...choices, { id: 'retry', label: this.say('option.retry') }];
+    const retry = retryHost === null ? [] : [{ id: 'retry', label: this.say('option.retry') }];
+    const options = [...listed, ...retry, { id: 'text', label: this.say('option.text') }];
 
     const answer = await this.questions.ask(this.context, {
       kind: 'ask_user',

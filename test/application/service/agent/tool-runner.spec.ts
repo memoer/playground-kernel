@@ -822,7 +822,7 @@ describe('ToolRunner blocked hosts', () => {
     await runner.run('ask_user', { question: '어떻게 할까요?', options: ['다른 사이트'], recommended: null });
 
     const ids = questions.ask.mock.calls[0]![1].options.map((option) => option.id);
-    expect(ids).toEqual(['option_1', 'retry']);
+    expect(ids).toEqual(['option_1', 'retry', 'text']);
     expect(questions.ask.mock.calls[0]![1].options[1]!.label).toBe('한 번 더 시도하기');
   });
 
@@ -857,13 +857,25 @@ describe('ToolRunner blocked hosts', () => {
     ]);
   });
 
+  it('[when]:a host is blocked and no options are listed, [then]:the question ends retry, text', async () => {
+    const open = vi.fn(async (url: string) => blockedView(url));
+    const { runner, questions } = setup({ level: 'allow_all', page: { open }, answers: [{ optionId: 'retry' }] });
+    await runner.run('open_url', openInput(`${shop}/a`));
+
+    await runner.run('ask_user', { question: '어떻게 할까요?', options: [], recommended: null });
+
+    const ids = questions.ask.mock.calls[0]![1].options.map((option) => option.id);
+    expect(ids).toEqual(['retry', 'text']);
+  });
+
   it('[when]:no host is blocked, [then]:ask_user has no retry option', async () => {
     const { runner, questions } = setup();
 
     await runner.run('ask_user', { question: '무엇?', options: ['가', '나'], recommended: 1 });
 
     const options = questions.ask.mock.calls[0]![1].options;
-    expect(options.map((option) => option.id)).toEqual(['option_1', 'option_2']);
+    expect(options.map((option) => option.id)).toEqual(['option_1', 'option_2', 'text']);
+    expect(options[2]!.label).toBe('직접 입력하기');
     expect(options[1]!.recommended).toBe(true);
     expect(options[0]!.recommended).toBeUndefined();
   });
@@ -997,6 +1009,14 @@ describe('ToolRunner ask_user and show_screen', () => {
     expect(question.options).toEqual([{ id: 'text', label: '직접 입력하기' }]);
     expect(question.allowsText).toBe(true);
     expect(textOf(outcome)).toContain('123-45-67890');
+  });
+
+  it('[when]:the user types an answer to a question with options, [then]:returns USER_TEXT', async () => {
+    const { runner } = setup({ answers: [{ optionId: 'text', text: '다른 방법' }] });
+
+    const outcome = await runner.run('ask_user', { question: '?', options: ['가', '나'], recommended: null });
+
+    expect(textOf(outcome)).toBe('USER_TEXT 다른 방법');
   });
 
   it('[when]:the user picks an option, [then]:returns its label', async () => {
