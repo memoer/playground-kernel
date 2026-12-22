@@ -78,6 +78,7 @@ export function App() {
     return (
       <main className="key-view">
         <p className="loading" role="status">
+          <span className="spinner" aria-hidden="true" />
           접근 키를 확인하는 중이에요…
         </p>
       </main>

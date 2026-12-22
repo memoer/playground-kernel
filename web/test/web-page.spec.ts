@@ -810,6 +810,176 @@ describe('web page', () => {
     });
   });
 
+  describe('agent answer', () => {
+    const openWithAnswer = async (answer: string): Promise<ReturnType<Page['locator']>> => {
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer });
+      await openSignedIn();
+      const bubble = page.locator('.bubble.agent');
+      await bubble.waitFor();
+      return bubble;
+    };
+
+    it('[when]:the answer has markdown, [then]:it shows as formatted text', async () => {
+      const bubble = await openWithAnswer(
+        '매출은 **10만원(부가세 포함)**이에요\n\n- 아메리카노\n- 라떼\n\n`B-1`\n\n|채널|수|\n|-|-|\n|배민|3|',
+      );
+
+      await pw(bubble.locator('strong')).toHaveText('10만원(부가세 포함)');
+      await pw(bubble.locator('li')).toHaveText(['아메리카노', '라떼']);
+      await pw(bubble.locator('code')).toHaveText('B-1');
+      await pw(bubble.locator('td')).toHaveText(['배민', '3']);
+    });
+
+    it('[when]:the answer has a web link, [then]:it opens in a new tab without an opener', async () => {
+      const bubble = await openWithAnswer('[사장님 사이트](https://example.com/a)에서 봤어요');
+
+      const link = bubble.getByRole('link', { name: '사장님 사이트' });
+      await pw(link).toHaveAttribute('href', 'https://example.com/a');
+      await pw(link).toHaveAttribute('target', '_blank');
+      await pw(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it.each(['javascript:alert(1)', 'data:text/html,x', '/me', 'mailto:a@example.com'])(
+      '[when]:the answer links to %s, [then]:the text shows without a link',
+      async (url) => {
+        const bubble = await openWithAnswer(`[여기](${url})를 보세요`);
+
+        await pw(bubble).toHaveText('여기를 보세요');
+        expect(await bubble.locator('a').count()).toBe(0);
+      },
+    );
+
+    it('[when]:the answer has HTML and an image, [then]:the HTML shows as text and no image loads', async () => {
+      const bubble = await openWithAnswer('<b onclick="x()">굵게</b> ![그림](https://example.com/a.png)');
+
+      await pw(bubble).toHaveText('<b onclick="x()">굵게</b> 그림');
+      expect(await bubble.locator('b, img').count()).toBe(0);
+    });
+  });
+
+  describe('reading and typing comfort', () => {
+    const fillLog = (): void => {
+      Array.from({ length: 30 }, (_, i) => api.push('user_message', { text: `메시지 ${i}` }));
+    };
+    const distanceToBottom = (): Promise<number> =>
+      page.locator('#chat').evaluate((log) => log.scrollHeight - log.scrollTop - log.clientHeight);
+
+    it('[when]:the log is scrolled up, [then]:the jump button goes back to the newest item and disappears', async () => {
+      fillLog();
+      await openSignedIn();
+      await page.locator('.bubble.user').last().waitFor();
+      const jump = page.getByRole('button', { name: '맨 아래로' });
+      expect(await jump.count()).toBe(0);
+
+      await page.locator('#chat').evaluate((log) => log.scrollTo(0, 0));
+      await jump.click();
+
+      expect(await distanceToBottom()).toBeLessThan(2);
+      await pw(jump).toHaveCount(0);
+    });
+
+    it('[when]:text has many lines, [then]:the message box grows up to a limit and the newest item stays in view', async () => {
+      fillLog();
+      await openSignedIn();
+      await page.locator('.bubble.user').last().waitFor();
+      const input = page.getByLabel('메시지');
+      const height = async (): Promise<number> => (await input.boundingBox())!.height;
+      const oneLine = await height();
+
+      await input.fill('첫 줄\n둘째 줄\n셋째 줄');
+      const threeLines = await height();
+      await input.fill('줄\n'.repeat(60));
+
+      expect(threeLines).toBeGreaterThan(oneLine + 40);
+      expect(await height()).toBeLessThanOrEqual(240);
+      await pw.poll(distanceToBottom).toBeLessThan(2);
+    });
+
+    it('[when]:the run ends and nothing has focus, [then]:the message box gets focus', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByLabel('메시지').press('Enter');
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+
+      await pw(page.getByLabel('메시지')).toBeFocused();
+    });
+
+    it('[when]:the run ends while another control has focus, [then]:that control keeps it', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByLabel('메시지').press('Enter');
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+      const settings = page.getByRole('button', { name: '설정' });
+      await settings.focus();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+
+      await pw(page.getByLabel('메시지')).toBeEnabled();
+      await pw(settings).toBeFocused();
+    });
+
+    it('[when]:a card option is pressed, [then]:only that option shows a loading mark until the answer is sent', async () => {
+      api.answerDelayMs = 600;
+      api.ask(
+        makeQuestion('approve_action', [
+          { id: 'approve', label: '허용' },
+          { id: 'reject', label: '거절' },
+        ]),
+      );
+      await openSignedIn();
+
+      await page.getByRole('button', { name: '거절' }).click();
+
+      await pw(page.getByRole('button', { name: '거절' }).locator('.spinner')).toBeVisible();
+      expect(await page.locator('.card.open .spinner').count()).toBe(1);
+    });
+
+    it('[when]:a step repeats as the working line, [then]:its text is visible once', async () => {
+      api.push('run_started', { runId: 'run-1' });
+      api.push('step', { runId: 'run-1', text: '첫 단계' });
+      api.push('step', { runId: 'run-1', text: '둘째 단계' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+
+      await pw(page.getByText('첫 단계').filter({ visible: true })).toHaveCount(1);
+      await pw(page.getByText('둘째 단계').filter({ visible: true })).toHaveCount(1);
+    });
+
+    it.each([390, 1440])(
+      '[when]:a live view is open at %ipx wide, [then]:the page does not scroll sideways',
+      async (width) => {
+        await page.setViewportSize({ width, height: 900 });
+        api.ask(makeQuestion('use_live_view', [{ id: 'done', label: '다 했어요' }], { hasLink: true }));
+        await openSignedIn();
+
+        await page.getByRole('button', { name: '화면 열기' }).click();
+        await page.locator('iframe').waitFor();
+
+        const overflow = await page.evaluate(() => {
+          const log = document.querySelector('#chat')!;
+          return [document.documentElement.scrollWidth - window.innerWidth, log.scrollWidth - log.clientWidth];
+        });
+        expect(overflow).toEqual([0, 0]);
+      },
+    );
+
+    it('[when]:reduced motion is asked for, [then]:the working line does not move', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      api.push('run_started', { runId: 'run-1' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+
+      const line = page.locator('.working-line');
+      await line.waitFor();
+
+      expect(await line.evaluate((el) => getComputedStyle(el, '::before').animationName)).toBe('none');
+    });
+  });
+
   describe('settings', () => {
     it('[when]:allow_all is chosen, [then]:warns and sends nothing yet', async () => {
       await openSignedIn();
@@ -870,6 +1040,21 @@ describe('web page', () => {
       await page.getByRole('button', { name: '삭제하기' }).click();
 
       await expect.poll(() => api.calls('DELETE', /logins/).length).toBe(1);
+    });
+
+    it('[when]:the saved logins are deleted, [then]:a success notice shows and can be closed', async () => {
+      await openSignedIn();
+      await page.getByText('설정').click();
+      await page.getByRole('button', { name: '저장된 로그인 삭제' }).click();
+      await page.getByRole('button', { name: '삭제하기' }).click();
+
+      const notice = page.locator('.notice.success');
+      await pw(notice).toContainText('저장된 로그인 정보를 지웠어요');
+      expect(await page.getByRole('alert').count()).toBe(0);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '알림 닫기' }).click();
+
+      await pw(notice).toHaveCount(0);
     });
   });
 });

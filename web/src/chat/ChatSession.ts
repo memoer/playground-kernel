@@ -9,8 +9,8 @@ import {
 } from '../api/schemas.ts';
 import { Transcript } from './Transcript.ts';
 
-export type Notice = { text: string; action?: { label: string; run: () => void } };
-type Placeholder = { className: 'empty' | 'loading'; text: string };
+export type Notice = { tone: 'error' | 'success'; text: string; action?: { label: string; run: () => void } };
+type Placeholder = { className: 'empty' | 'loading'; title: string; detail?: string };
 export type ComposerMode = 'send' | 'answer' | 'card' | 'working';
 export type AnswerOutcome = 'sent' | 'retry';
 
@@ -42,7 +42,11 @@ export class ChatSession {
   private static readonly CONVERSATION_STORAGE = 'conversationId';
   private static readonly PAGE_SIZE = 200;
   private static readonly POLL_MS = 1000;
-  private static readonly WELCOME = '무엇을 도와드릴까요? 아래에 요청을 적어 보세요.';
+  private static readonly WELCOME: Placeholder = {
+    className: 'empty',
+    title: '무엇을 도와드릴까요?',
+    detail: '아래에 요청을 적어 보세요.',
+  };
   private static readonly STALE_ANSWER_CODES = ['QUESTION_EXPIRED', 'NOT_FOUND', 'QUESTION_ALREADY_ANSWERED'];
   private static readonly ANSWER_ERRORS: Record<string, string> = {
     INVALID_ANSWER: '답을 보낼 수 없어요. 다시 골라 주세요.',
@@ -76,7 +80,7 @@ export class ChatSession {
       this.loadConversation(saved).catch(ChatSession.report);
     } else {
       this.resetChat();
-      this.update({ conversationId: null, placeholder: { className: 'empty', text: ChatSession.WELCOME } });
+      this.update({ conversationId: null, placeholder: ChatSession.WELCOME });
     }
   }
 
@@ -86,7 +90,11 @@ export class ChatSession {
   }
 
   public showNotice(text: string, action?: Notice['action']): void {
-    this.update({ notice: action ? { text, action } : { text } });
+    this.update({ notice: { tone: 'error', text, ...(action && { action }) } });
+  }
+
+  public showSuccess(text: string): void {
+    this.update({ notice: { tone: 'success', text } });
   }
 
   public hideNotice(): void {
@@ -311,7 +319,7 @@ export class ChatSession {
         this.resetChat();
         this.update({
           conversationId: null,
-          placeholder: { className: 'empty', text: '이전 대화를 찾을 수 없어요. 새로 시작해 보세요.' },
+          placeholder: { className: 'empty', title: '이전 대화를 찾을 수 없어요.', detail: '새로 시작해 보세요.' },
         });
         return;
       }
@@ -357,7 +365,7 @@ export class ChatSession {
     sessionStorage.setItem(ChatSession.CONVERSATION_STORAGE, conversationId);
     this.update({
       conversationId,
-      placeholder: { className: 'loading', text: '대화를 불러오는 중이에요…' },
+      placeholder: { className: 'loading', title: '대화를 불러오는 중이에요…' },
     });
 
     try {
@@ -367,7 +375,7 @@ export class ChatSession {
       ]);
       if (result.status === 404) {
         sessionStorage.removeItem(ChatSession.CONVERSATION_STORAGE);
-        this.update({ conversationId: null, placeholder: { className: 'empty', text: ChatSession.WELCOME } });
+        this.update({ conversationId: null, placeholder: ChatSession.WELCOME });
         return;
       }
       const conversation = ApiClient.parse(result, conversationSchema);
@@ -382,7 +390,7 @@ export class ChatSession {
 
       const running = conversation.activeRunId !== null;
       this.update({
-        placeholder: { className: 'empty', text: ChatSession.WELCOME },
+        placeholder: ChatSession.WELCOME,
         transcript: this.snapshot.transcript.with({ running, runId: conversation.activeRunId }),
       });
       if (running) {
@@ -393,7 +401,7 @@ export class ChatSession {
         return;
       }
       this.update({
-        placeholder: { className: 'empty', text: '대화를 불러오지 못했어요. 페이지를 새로고침해 주세요.' },
+        placeholder: { className: 'empty', title: '대화를 불러오지 못했어요.', detail: '페이지를 새로고침해 주세요.' },
       });
     }
   }

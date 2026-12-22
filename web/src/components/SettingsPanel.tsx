@@ -6,12 +6,13 @@ type Props = {
   api: ApiClient;
   initialLevel: PermissionLevel | null;
   onNotice: (text: string) => void;
+  onSuccess: (text: string) => void;
   onClearNotice: () => void;
 };
 
 const ALLOW_ALL_WARNING = '결제와 삭제도 묻지 않고 진행합니다. 속임수가 있는 페이지를 만나면 위험할 수 있어요.';
 
-export function SettingsPanel({ api, initialLevel, onNotice, onClearNotice }: Props) {
+export function SettingsPanel({ api, initialLevel, onNotice, onSuccess, onClearNotice }: Props) {
   const [saved, setSaved] = useState(initialLevel);
   const [shown, setShown] = useState(initialLevel);
   const [warning, setWarning] = useState(false);
@@ -66,7 +67,7 @@ export function SettingsPanel({ api, initialLevel, onNotice, onClearNotice }: Pr
       } else if (!result.ok) {
         onNotice(ApiClient.errorText(result, '삭제하지 못했어요.'));
       } else {
-        onNotice('저장된 로그인 정보를 지웠어요. 각 사이트에 로그인된 세션은 그대로 유효해요.');
+        onSuccess('저장된 로그인 정보를 지웠어요. 각 사이트에 로그인된 세션은 그대로 유효해요.');
       }
     } catch (error) {
       if (!(error instanceof Unauthorized)) {
@@ -76,9 +77,11 @@ export function SettingsPanel({ api, initialLevel, onNotice, onClearNotice }: Pr
   }
 
   return (
-    <details className="settings">
-      <summary>설정</summary>
-      <div className="settings-body">
+    <>
+      <button type="button" className="ghost settings-button" popoverTarget="settings-panel">
+        설정
+      </button>
+      <div id="settings-panel" className="settings-panel" popover="auto">
         <div className="field">
           <label htmlFor="permission">권한</label>
           <select id="permission" value={shown ?? 'ask_every_time'} onChange={choose}>
@@ -119,6 +122,6 @@ export function SettingsPanel({ api, initialLevel, onNotice, onClearNotice }: Pr
           )}
         </div>
       </div>
-    </details>
+    </>
   );
 }

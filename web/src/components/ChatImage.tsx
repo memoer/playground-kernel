@@ -32,9 +32,9 @@ export function ChatImage({ session, imageId, caption }: Props) {
   }, [session, imageId]);
 
   return (
-    <figure className="chat-image">
+    <figure className={`chat-image ${state.kind}`}>
       {state.kind === 'gone' ? (
-        <p className="status-line">이미지를 더 이상 볼 수 없어요</p>
+        <p className="image-gone">이미지를 더 이상 볼 수 없어요</p>
       ) : (
         <img alt={caption} src={state.kind === 'ready' ? state.url : undefined} />
       )}

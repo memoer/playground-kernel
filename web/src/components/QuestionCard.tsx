@@ -3,6 +3,7 @@ import { Unauthorized } from '../api/ApiClient.ts';
 import type { Question } from '../api/schemas.ts';
 import type { ChatSession } from '../chat/ChatSession.ts';
 import type { ChatItem } from '../chat/Transcript.ts';
+import { UserBubble } from './UserBubble.tsx';
 
 type QuestionItem = Extract<ChatItem, { kind: 'question' }>;
 type Props = { item: QuestionItem; session: ChatSession; onFocusInput: () => void };
@@ -11,6 +12,14 @@ const CLOSED_TEXT = { expired: '시간이 지나 닫혔어요', cancelled: '취�
 
 function failureText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function optionClass(option: Question['options'][number]): string {
+  if (option.recommended) {
+    return 'option recommended';
+  }
+  const decliningIds = ['reject', 'no', 'discard', 'cancel'];
+  return decliningIds.includes(option.id) ? 'option declining' : 'option';
 }
 
 export function QuestionCard({ item, session, onFocusInput }: Props) {
@@ -26,9 +35,9 @@ export function QuestionCard({ item, session, onFocusInput }: Props) {
     <>
       <section className="card closed" data-question-id={question.id}>
         <p className="card-text">{question.text}</p>
-        <p className="chosen">{chosen}</p>
+        <p className={`chosen ${closed.status}`}>{chosen}</p>
       </section>
-      {closed.text !== undefined && <div className="bubble user">{closed.text}</div>}
+      {closed.text !== undefined && <UserBubble text={closed.text} />}
     </>
   );
 }
@@ -37,7 +46,8 @@ type OpenProps = { question: Question; session: ChatSession; onFocusInput: () =>
 
 function OpenCard({ question, session, onFocusInput }: OpenProps) {
   const isLive = question.kind === 'use_live_view';
-  const [busy, setBusy] = useState(false);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const busy = pendingId !== null;
   const busyRef = useRef(false);
   const [text, setText] = useState('');
   const [linkBusy, setLinkBusy] = useState(false);
@@ -52,7 +62,7 @@ function OpenCard({ question, session, onFocusInput }: OpenProps) {
       return;
     }
     busyRef.current = true;
-    setBusy(true);
+    setPendingId(optionId);
     let outcome = 'retry';
     try {
       outcome = await session.answer(question, optionId, text.trim());
@@ -62,7 +72,7 @@ function OpenCard({ question, session, onFocusInput }: OpenProps) {
     }
     if (outcome === 'retry') {
       busyRef.current = false;
-      setBusy(false);
+      setPendingId(null);
     }
   }
 
@@ -108,6 +118,7 @@ function OpenCard({ question, session, onFocusInput }: OpenProps) {
           disabled={busy || linkBusy}
           onClick={() => void (isLive ? openLiveView() : openLoginTab())}
         >
+          {linkBusy && <span className="spinner" aria-hidden="true" />}
           {isLive ? '화면 열기' : '로그인 창 열기'}
         </button>
       )}
@@ -131,22 +142,22 @@ function OpenCard({ question, session, onFocusInput }: OpenProps) {
           />
         </div>
       )}
-      <ol className="options">
-        {question.options.map((option, index) => (
+      <ul className="options">
+        {question.options.map((option) => (
           <li key={option.id}>
             <button
               type="button"
-              className={`option${option.recommended ? ' recommended' : ''}`}
+              className={optionClass(option)}
               disabled={busy}
               onClick={() => void choose(option.id)}
             >
-              <span className="num">{index + 1}</span>
               <span className="label">{option.label}</span>
               {option.recommended && <span className="badge">추천</span>}
+              {pendingId === option.id && <span className="spinner" aria-hidden="true" />}
             </button>
           </li>
         ))}
-      </ol>
+      </ul>
     </section>
   );
 }
