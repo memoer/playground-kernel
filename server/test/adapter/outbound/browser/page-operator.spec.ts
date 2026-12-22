@@ -22,8 +22,61 @@ class Fixtures {
     return `<iframe style="position:absolute;left:0;top:0;width:300px;height:200px;border:0" srcdoc="${inner}"></iframe>`;
   }
 
+  private static scaled(style: string): string {
+    return Fixtures.page(
+      'scaled',
+      `<iframe src="/scaled-inner" style="position:absolute;left:100px;top:100px;width:400px;height:300px;border:20px solid;padding:10px;${style}"></iframe>`,
+    );
+  }
+
   private static html(path: string): string | null {
     switch (path) {
+      case '/rows':
+        return Fixtures.page(
+          'rows',
+          `<style>
+            .row { position: absolute; left: 20px; width: 400px; height: 40px; margin: 0; padding: 0; border: 0; overflow: hidden; cursor: pointer }
+            .icon { position: absolute; left: 300px; top: 0; display: block; width: 20px; height: 20px; background: #000 }
+          </style>
+          <div class="row" style="top:20px"><span>김철수 010</span><i class="icon" title="삭제"></i></div>
+          <div class="row" style="top:80px"><span>김철수 010</span><svg class="icon" aria-label="삭제"><rect width="20" height="20"/></svg></div>
+          <div class="row" style="top:140px"><span>김철수 010</span><span style="position:absolute;left:300px">편집</span></div>
+          <div class="row" style="top:200px" onclick="void 0"><span>김철수 010</span><i class="icon" title="삭제"></i></div>
+          <div class="row" style="top:260px"><span>${'긴 설명 '.repeat(60)}</span><i class="icon" title="삭제"></i></div>
+          <button class="row" style="top:320px"><i class="icon" title="즐겨찾기"></i>저장</button>
+          <div class="row" style="top:380px">바깥 행<div style="cursor:auto"><div style="cursor:pointer"><span>열기</span> <b>상세</b></div></div></div>`,
+        );
+      case '/custom':
+        return Fixtures.page(
+          'custom',
+          `<style>.box { position: absolute; left: 20px; width: 600px; height: 60px; overflow: hidden }</style>
+          <div class="box" style="top:20px" role="menuitemcheckbox"><i></i>${'알림 받기 '.repeat(15)}</div>
+          <div class="box" style="top:100px" role="menuitemradio"><i></i>${'최신 순서 '.repeat(15)}</div>
+          <div class="box" style="top:180px" role="treeitem"><i></i>${'받은 문서 '.repeat(15)}</div>
+          <div class="box" style="top:260px" onclick="void 0"><i></i>${'주문 열기 '.repeat(15)}</div>
+          <div class="box" style="top:340px"><span>10,000원</span> <b>결제</b></div>
+          <div class="box" style="top:420px"><i></i>${'가'.repeat(60)}</div>
+          <div class="box" style="top:500px"><i></i>${'나'.repeat(61)}</div>`,
+        );
+      case '/short':
+        return Fixtures.page('short', '<div><p>결제 안내</p></div>');
+      case '/pointed-body':
+        return Fixtures.page(
+          'pointed body',
+          `<style>body { cursor: pointer }</style>
+          <div style="position:absolute;left:20px;top:20px;width:600px;height:300px"><p style="width:200px">${'삭제할 항목이 있습니다 '.repeat(6)}</p></div>`,
+        );
+      case '/scaled-transform':
+        return Fixtures.scaled('transform:scale(0.5);transform-origin:0 0');
+      case '/scaled-zoom':
+        return Fixtures.scaled('zoom:0.5');
+      case '/scaled-inner':
+        return Fixtures.page(
+          'inner',
+          `<style>button { position: absolute; left: 0; width: 300px; height: 150px }</style>
+          <button style="top:0" onclick="parent.document.body.append('위 눌림')">위</button>
+          <button style="top:150px" onclick="parent.document.body.append('아래 눌림')">아래</button>`,
+        );
       case '/targets':
         return Fixtures.page(
           'targets',
@@ -35,7 +88,7 @@ class Fixtures {
           <label class="at" style="left:580px" for="agree">약관 동의</label><input type="checkbox" id="agree" style="position:absolute;left:720px;top:20px">
           <div class="at" style="left:860px" id="shadow"></div>
           <input class="at" style="left:1000px" type="password">
-          <form method="post" action="/delete"><div style="position:absolute;left:20px;top:200px;width:600px;height:300px"><p style="width:200px">삭제할 항목이 있습니다</p></div></form>
+          <form method="post" action="/delete"><div style="position:absolute;left:20px;top:200px;width:600px;height:300px"><p style="width:200px">${'삭제할 항목이 있습니다 '.repeat(6)}</p></div></form>
           <canvas style="position:absolute;left:700px;top:200px;width:200px;height:100px"></canvas>
           <button class="at" style="left:20px;top:600px" onclick="document.body.append('위 눌림')">위</button>
           <button class="at" style="left:20px;top:687px" onclick="document.body.append('아래 눌림')">아래</button>
@@ -51,7 +104,7 @@ class Fixtures {
             const shadowOf = (id, html) => (document.querySelector(id).attachShadow({ mode: 'open' }).innerHTML = html);
             shadowOf('#slotted', '<button style="width:160px;height:40px;text-align:left;border:0;padding:0"><slot name="icon"></slot><slot></slot></button>');
             shadowOf('#labelled', '<style>div { height: 40px }</style><div><span>회원 탈퇴</span></div>');
-            shadowOf('#panel', '<p style="width:200px">삭제할 항목이 있습니다</p>');
+            shadowOf('#panel', '<p style="width:200px">${'삭제할 항목이 있습니다 '.repeat(6)}</p>');
           </script>`,
         );
       case '/framed':
@@ -671,6 +724,117 @@ describe('PageOperator', () => {
       const facts = await operator.inspectAt(20, 10);
 
       expect(facts?.tag).toBe(tag);
+    });
+  });
+
+  describe('inspectAt in clickable rows', () => {
+    beforeEach(async () => {
+      await operator.open(`${origin}/rows`);
+    });
+
+    it.each([
+      { what: 'an icon with a title', y: 30 },
+      { what: 'a drawing with a label', y: 90 },
+      { what: 'an icon in a row with a click handler', y: 210 },
+    ])('[when]:the point is on $what, [then]:its name comes before the row name', async ({ y }) => {
+      const facts = await operator.inspectAt(330, y);
+
+      expect(facts?.name).toBe('삭제 (김철수 010)');
+    });
+
+    it('[when]:the point is on a text inside a row, [then]:that text comes before the row name', async () => {
+      const facts = await operator.inspectAt(330, 150);
+
+      expect(facts?.name).toBe('편집 (김철수 010편집)');
+    });
+
+    it('[when]:the row name already starts with the text at the point, [then]:it is not repeated', async () => {
+      const facts = await operator.inspectAt(30, 150);
+
+      expect(facts?.name).toBe('김철수 010편집');
+    });
+
+    it('[when]:the row name is longer than the limit, [then]:the name of the part still comes first', async () => {
+      const facts = await operator.inspectAt(330, 270);
+
+      expect(facts?.name).toMatch(/^삭제 \(긴 설명/);
+      expect(facts?.name).toHaveLength(200);
+    });
+
+    it('[when]:the point is on a titled icon inside a button, [then]:the button keeps its own name', async () => {
+      const facts = await operator.inspectAt(330, 330);
+
+      expect(facts).toMatchObject({ name: '저장', tag: 'button' });
+    });
+
+    it('[when]:a pointer cursor starts again inside a row, [then]:the nearest start is the target', async () => {
+      const facts = await operator.inspectAt(30, 410);
+
+      expect(facts?.name).toBe('열기 상세');
+    });
+  });
+
+  describe('inspectAt on custom controls', () => {
+    beforeEach(async () => {
+      await operator.open(`${origin}/custom`);
+    });
+
+    it.each([
+      { control: 'role menuitemcheckbox', y: 50, name: '알림 받기' },
+      { control: 'role menuitemradio', y: 130, name: '최신 순서' },
+      { control: 'role treeitem', y: 210, name: '받은 문서' },
+      { control: 'a click handler', y: 290, name: '주문 열기' },
+    ])('[when]:a long element has $control, [then]:it is the target', async ({ y, name }) => {
+      const facts = await operator.inspectAt(610, y);
+
+      expect(facts?.name).toContain(name);
+    });
+
+    it('[when]:nothing says the element is a control and its text is short, [then]:the text is the name', async () => {
+      const facts = await operator.inspectAt(610, 370);
+
+      expect(facts).toMatchObject({ name: '10,000원 결제', tag: 'div' });
+    });
+
+    it.each([
+      { length: 60, y: 450, name: '가'.repeat(60) },
+      { length: 61, y: 530, name: '' },
+    ])('[when]:such a text has $length characters, [then]:the name is "$name"', async ({ y, name }) => {
+      const facts = await operator.inspectAt(610, y);
+
+      expect(facts?.name).toBe(name);
+    });
+
+    it('[when]:the point is below the body of a short page, [then]:the name is empty', async () => {
+      await operator.open(`${origin}/short`);
+
+      const facts = await operator.inspectAt(100, 600);
+
+      expect(facts).toMatchObject({ name: '', tag: 'html' });
+    });
+
+    it('[when]:the pointer cursor is inherited from the body, [then]:no container becomes the target', async () => {
+      await operator.open(`${origin}/pointed-body`);
+
+      const facts = await operator.inspectAt(500, 300);
+
+      expect(facts).toMatchObject({ name: '', tag: 'div' });
+    });
+  });
+
+  describe('inspectAt in scaled frames', () => {
+    it.each([
+      { path: 'scaled-transform', x: 150, y: 200 },
+      { path: 'scaled-zoom', x: 100, y: 150 },
+    ])('[when]:the frame is $path, [then]:the named button is the one pressed', async ({ path, x, y }) => {
+      await operator.open(`${origin}/${path}`);
+      await page.frameLocator('iframe').getByText('아래').waitFor();
+
+      const facts = await operator.inspectAt(x, y);
+      await operator.clickAt(x, y, null);
+
+      expect(facts?.name).toBe('아래');
+      expect(await bodyText()).toContain('아래 눌림');
     });
   });
 

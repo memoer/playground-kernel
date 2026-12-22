@@ -67,7 +67,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     }
   }`;
 
-  private static readonly FACTS_OF_ELEMENT = String.raw`(el) => {
+  private static readonly FACTS_OF_ELEMENT = String.raw`(el, attributesOnly) => {
     const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
     const tag = el.tagName.toLowerCase();
     const type = tag === 'input' || tag === 'button' ? String(el.type || '').toLowerCase() : null;
@@ -101,13 +101,13 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     if (!name && el.labels && el.labels.length > 0) {
       name = clean(Array.from(el.labels).map((label) => textOf(label, 0)).join(' '));
     }
-    if (!name && tag === 'input' && type === 'image') {
+    if (!name && (tag === 'img' || (tag === 'input' && type === 'image'))) {
       name = clean(el.getAttribute('alt'));
     }
     if (!name && tag === 'input' && ['submit', 'button', 'reset'].includes(type)) {
       name = clean(el.getAttribute('value'));
     }
-    if (!name && !['input', 'select', 'textarea'].includes(tag)) {
+    if (!name && !attributesOnly && !['input', 'select', 'textarea'].includes(tag)) {
       name = clean(textOf(el, 0));
     }
     name = name || clean(el.getAttribute('title'));
@@ -243,9 +243,10 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     const pointInFrame = `(frame, { x, y }) => {
     const box = frame.getBoundingClientRect();
     const style = getComputedStyle(frame);
+    const scaleOf = (shown, laidOut) => (shown > 0 && laidOut > 0 ? shown / laidOut : 1);
     return {
-      x: x - box.left - frame.clientLeft - parseFloat(style.paddingLeft),
-      y: y - box.top - frame.clientTop - parseFloat(style.paddingTop),
+      x: (x - box.left) / scaleOf(box.width, frame.offsetWidth) - frame.clientLeft - parseFloat(style.paddingLeft),
+      y: (y - box.top) / scaleOf(box.height, frame.offsetHeight) - frame.clientTop - parseFloat(style.paddingTop),
     };
   }`;
     const factsOfTarget = `(hit) => {
@@ -255,21 +256,43 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       chain.push(node);
     }
 
-    const pressableSelector =
+    const controlSelector =
       'a[href], button, input, select, textarea, summary, label, option, [contenteditable=""], [contenteditable="true"], ' +
-      '[role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]';
-    const pressable = chain.find((node) => node.matches(pressableSelector));
+      '[role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], ' +
+      '[role="option"], [role="treeitem"], [role="checkbox"], [role="radio"], [role="switch"]';
+    const pressable = chain.find((node) => node.matches(controlSelector + ', [onclick]'));
     const control = pressable && pressable.tagName === 'LABEL' ? pressable.control : null;
-    const pointed = chain.findLast(
-      (node) => node !== document.body && node !== document.documentElement && getComputedStyle(node).cursor === 'pointer',
-    );
+
+    const isPointer = (node) => getComputedStyle(node).cursor === 'pointer';
+    const pointed = chain.find((node, index) => {
+      const parent = chain[index + 1];
+      const isPage = node === document.body || node === document.documentElement;
+      return !isPage && isPointer(node) && !(parent && isPointer(parent));
+    });
+
     const childrenOf = ${PageOperator.RENDERED_CHILDREN_OF};
     const leaf = childrenOf(hit).every((node) => node.nodeType !== 1) ? hit : null;
     const target = control || pressable || pointed || leaf;
-    if (target) {
-      return factsOfElement(target);
+    if (!target) {
+      const facts = factsOfElement(hit);
+      const isPage = hit === document.body || hit === document.documentElement;
+      const name = !isPage && facts.name.length <= 60 ? facts.name : '';
+      return { ...facts, name, href: null, formMethod: null, formAction: null };
     }
-    return { ...factsOfElement(hit), name: '', href: null, formMethod: null, formAction: null };
+
+    const facts = factsOfElement(target);
+    if (target === control || target.matches(controlSelector)) {
+      return facts;
+    }
+    const part = chain
+      .slice(0, chain.indexOf(target))
+      .map((node) => factsOfElement(node, node !== leaf).name)
+      .find((name) => name !== '');
+    if (!part || facts.name.startsWith(part)) {
+      return facts;
+    }
+    const name = facts.name ? part + ' (' + facts.name + ')' : part;
+    return { ...facts, name: name.slice(0, 200) };
   }`;
     const frameDepthLimit = 5;
     return this.evaluate(
