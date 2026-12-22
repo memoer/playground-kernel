@@ -1,10 +1,12 @@
 import { Logger } from '@nestjs/common';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AgentTextAdapter } from '@/adapter/outbound/repository/agent-text.adapter.js';
+import { ConfirmedSiteAdapter } from '@/adapter/outbound/repository/confirmed-site.adapter.js';
 import { ConversationAdapter } from '@/adapter/outbound/repository/conversation.adapter.js';
 import { SavedLoginAdapter } from '@/adapter/outbound/repository/saved-login.adapter.js';
 import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
+import { WellKnownSiteAdapter } from '@/adapter/outbound/repository/well-known-site.adapter.js';
 import type { BrowserPages, TemporaryLink } from '@/application/port/outbound/browser-page.port.js';
 import type { LoginForm, LoginFormResult, LoginFormTarget } from '@/application/port/outbound/login-form.port.js';
 import {
@@ -19,11 +21,12 @@ import {
   type LoginRequest,
   type NewQuestion,
   type RunEvents,
-  type SiteDirectory,
   type UserAnswer,
   type UserQuestions,
 } from '@/application/service/agent/collaborators.js';
 import { LoginGuide } from '@/application/service/login/login-guide.js';
+import { SavedSiteDirectory } from '@/application/service/site/site-directory.js';
+import { SiteTable } from '@/application/service/site/site-table.js';
 import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
@@ -36,18 +39,7 @@ describe('LoginGuide', () => {
   let logins: SavedLoginAdapter;
 
   let calls: string[];
-  let asked: NewQuestion[];
-  let answers: Record<string, Scripted[]>;
-  let formResults: LoginFormResult[];
-  let fills: LoginFormTarget[];
-  let notices: string[];
-  let pageUrl: string;
-  let approved: Set<string>;
-  let siteNames: Map<string, string>;
-  let remembered: { name: string; url: string }[];
   let now: Date;
-  let guide: LoginGuide;
-  let vault: FakeVault;
 
   class FakeVault implements LoginVault {
     public items = new Map<string, { ready: boolean; version: number }>();
@@ -139,7 +131,7 @@ describe('LoginGuide', () => {
       }
     }
 
-    public calls(entry: string): void {
+    private calls(entry: string): void {
       calls.push(entry);
     }
 
@@ -157,17 +149,30 @@ describe('LoginGuide', () => {
     }
   }
 
+  let asked: NewQuestion[];
+  let answers: Record<string, Scripted[]>;
+  let formResults: LoginFormResult[];
+  let fills: LoginFormTarget[];
+  let notices: string[];
+  let pageUrl: string;
+  let directory: SavedSiteDirectory;
+  let confirmedSites: ConfirmedSiteAdapter;
+  let guide: LoginGuide;
+  let vault: FakeVault;
+
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
     texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
     logins = new SavedLoginAdapter(db);
+    confirmedSites = new ConfirmedSiteAdapter(db);
   }, 90_000);
 
   afterAll(async () => {
     await stop();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await sql`DELETE FROM saved_logins`.execute(db);
     calls = [];
     asked = [];
     answers = {};
@@ -175,9 +180,6 @@ describe('LoginGuide', () => {
     fills = [];
     notices = [];
     pageUrl = 'https://nid.naver.com/nidlogin.login';
-    approved = new Set(['nid.naver.com']);
-    siteNames = new Map([['nid.naver.com', '네이버']]);
-    remembered = [];
     now = new Date('2026-12-21T09:00:00.000Z');
     vault = new FakeVault();
 
@@ -188,14 +190,13 @@ describe('LoginGuide', () => {
         const next = answers[question.kind]?.shift();
         if (next === undefined) {
           throw new Error(`unscripted question ${question.kind}`);
-        }
-        if (next instanceof Error) {
+        } else if (next instanceof Error) {
           throw next;
-        }
-        if (typeof next === 'function') {
+        } else if (typeof next === 'function') {
           return next(question);
+        } else {
+          return { optionId: next };
         }
-        return { optionId: next };
       },
     };
     const form: LoginForm = {
@@ -228,16 +229,7 @@ describe('LoginGuide', () => {
         return Promise.resolve();
       },
     } as unknown as RunEvents;
-    const directory: SiteDirectory = {
-      findNameByHost: (_userId, host) => Promise.resolve(siteNames.get(host) ?? null),
-      find: () => Promise.resolve([]),
-      isApproved: (_userId, host) => Promise.resolve(approved.has(host)),
-      remember: (_userId, site) => {
-        remembered.push(site);
-        approved.add(new URL(site.url).hostname);
-        return Promise.resolve();
-      },
-    };
+    directory = new SavedSiteDirectory(confirmedSites, new WellKnownSiteAdapter(db), new SiteTable());
     guide = new LoginGuide(logins, new UserAdapter(db), vault, form, pages, questions, events, directory, () => now);
   });
 
@@ -248,6 +240,7 @@ describe('LoginGuide', () => {
       .returning('id')
       .executeTakeFirstOrThrow();
     const conversationId = await new ConversationAdapter(db).insertByUserId(user.id);
+    vault.userId = user.id;
     const row = await db
       .insertInto('runs')
       .values({
@@ -266,7 +259,6 @@ describe('LoginGuide', () => {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    vault.userId = user.id;
     return {
       runId: row.id,
       conversationId,
@@ -286,6 +278,7 @@ describe('LoginGuide', () => {
     status: SavedLoginStatus,
     runId: string | null = run.runId,
   ): Promise<string> {
+    vault.items.set(host, { ready: true, version: 2 });
     const row = await db
       .insertInto('saved_logins')
       .values({
@@ -298,7 +291,6 @@ describe('LoginGuide', () => {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    vault.items.set(host, { ready: true, version: 2 });
     return row.id;
   }
 
@@ -318,10 +310,8 @@ describe('LoginGuide', () => {
 
   function questionAt(index: number): NewQuestion {
     const question = asked[index];
-    if (question === undefined) {
-      throw new Error(`question ${index} was not asked`);
-    }
-    return question;
+    expect(question).toBeDefined();
+    return question!;
   }
 
   function optionIds(kind: string): string[] {
@@ -330,8 +320,8 @@ describe('LoginGuide', () => {
 
   describe('a first login', () => {
     it('[when]:the user types the password and the page is signed in, [then]:the row is a trial until the model confirms', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
@@ -342,8 +332,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the vault item is opened, [then]:the row already exists as collecting', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
 
@@ -351,9 +341,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the user says keep, [then]:the row becomes kept and the vault item stays', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
       answers.save_login = ['keep'];
+      const run = await seedRun();
       await guide.logIn(run, passwordLogin);
 
       await guide.confirmLogin(run, true);
@@ -366,9 +356,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the user says discard, [then]:the vault item goes before the row and both are gone', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
       answers.save_login = ['discard'];
+      const run = await seedRun();
       await guide.logIn(run, passwordLogin);
 
       await guide.confirmLogin(run, true);
@@ -379,8 +369,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the page is not signed in, [then]:nothing is kept and no save question is asked', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
+      const run = await seedRun();
       await guide.logIn(run, passwordLogin);
 
       await guide.confirmLogin(run, false);
@@ -390,14 +380,25 @@ describe('LoginGuide', () => {
       expect(asked.map((question) => question.kind)).toEqual(['fill_login']);
     });
 
-    it('[when]:the save question gets no answer before the run ends, [then]:the end of the run removes the login', async () => {
-      const run = await seedRun();
+    it('[when]:the save question gets no answer before the run ends, [then]:confirming fails and the row stays a trial', async () => {
       submittedBy('form_gone');
       answers.save_login = [new RunCancelledError()];
+      const run = await seedRun();
       await guide.logIn(run, passwordLogin);
 
       await expect(guide.confirmLogin(run, true)).rejects.toBeInstanceOf(RunCancelledError);
+
       expect(await statusOf(run)).toBe('trial');
+    });
+
+    it('[when]:the run ends after an unanswered save question, [then]:the end of the run removes the login', async () => {
+      submittedBy('form_gone');
+      answers.save_login = [new RunCancelledError()];
+      const run = await seedRun();
+
+      await guide.logIn(run, passwordLogin);
+      await guide.confirmLogin(run, true).catch(() => undefined);
+
       await guide.endRun(run.runId);
 
       expect(await statusOf(run)).toBeNull();
@@ -416,7 +417,6 @@ describe('LoginGuide', () => {
 
   describe('the card and the vault wait', () => {
     it('[when]:the vault item turns ready before the button, [then]:it answers as submitted and no wait stays open', async () => {
-      const run = await seedRun();
       formResults.push('form_gone');
       answers.fill_login = [
         async (question) => {
@@ -424,6 +424,7 @@ describe('LoginGuide', () => {
           return { optionId: await question.answeredBy! };
         },
       ];
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
@@ -432,11 +433,11 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the vault wait fails, [then]:the failure is logged and the card still waits for the button', async () => {
-      const run = await seedRun();
       const warn = vi.spyOn(Logger.prototype, 'warn');
       vault.waitFailure = new Error('vault wait broke');
       formResults.push('form_gone');
       answers.fill_login = [async () => ({ optionId: 'submitted' })];
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
 
@@ -444,9 +445,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the button is pressed first, [then]:the vault wait is closed', async () => {
-      const run = await seedRun();
       formResults.push('form_gone');
       answers.fill_login = [async () => ({ optionId: 'submitted' })];
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
 
@@ -454,8 +455,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the question ends with an error, [then]:the vault wait is closed too', async () => {
-      const run = await seedRun();
       answers.fill_login = [new QuestionExpiredError()];
+      const run = await seedRun();
 
       await expect(guide.logIn(run, passwordLogin)).rejects.toBeInstanceOf(QuestionExpiredError);
 
@@ -463,8 +464,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the link is requested, [then]:the Kernel form link is handed out on request only', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
+      const run = await seedRun();
       await guide.logIn(run, passwordLogin);
 
       const card = questionAt(0);
@@ -475,8 +476,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the card is built, [then]:it offers submitted, another_way and cancel and names the site', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
+      const run = await seedRun();
+
       await guide.logIn(run, passwordLogin);
 
       expect(optionIds('fill_login')).toEqual(['submitted', 'another_way', 'cancel']);
@@ -484,9 +486,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the user picks another way, [then]:a live view question names the site, the item and row are removed', async () => {
-      const run = await seedRun();
       answers.fill_login = ['another_way'];
       answers.use_live_view = ['done'];
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
@@ -500,8 +502,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the user cancels the card, [then]:the status is user_cancelled and the vault item is removed', async () => {
-      const run = await seedRun();
       answers.fill_login = ['cancel'];
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
@@ -529,9 +531,10 @@ describe('LoginGuide', () => {
       const run = await seedRun();
       await seedRow(run, 'nid.naver.com', 'kept', null);
       formResults.push('form_still_shown', 'form_gone');
+      let statusAtCard: string | null = null;
       answers.fill_login = [
         async () => {
-          expect(await statusOf(run)).toBe('needs_update');
+          statusAtCard = await statusOf(run);
           vault.submitPassword('nid.naver.com');
           return { optionId: 'submitted' };
         },
@@ -543,6 +546,7 @@ describe('LoginGuide', () => {
       expect(first).toBe('still_on_login_page');
       expect(asked).toEqual([questionAt(0)]);
       expect(status).toBe('submitted');
+      expect(statusAtCard).toBe('needs_update');
       expect(vault.reopened).toBe(1);
       expect(vault.waitAfter).toEqual([2]);
       expect(asked.map((question) => question.kind)).toEqual(['fill_login']);
@@ -565,20 +569,37 @@ describe('LoginGuide', () => {
       expect(fills).toEqual([]);
     });
 
-    it('[when]:asked whether a kept login will be used, [then]:true only with a kept row and a password field', async () => {
+    it('[when]:asked whether a kept login will be used and there is no kept row, [then]:false', async () => {
       const run = await seedRun();
-      expect(await guide.willUseKeptLogin(run, passwordLogin)).toBe(false);
+
+      const used = await guide.willUseKeptLogin(run, passwordLogin);
+
+      expect(used).toBe(false);
+    });
+
+    it('[when]:asked whether a kept login will be used with a kept row and a password field, [then]:true', async () => {
+      const run = await seedRun();
       await seedRow(run, 'nid.naver.com', 'kept', null);
 
-      expect(await guide.willUseKeptLogin(run, passwordLogin)).toBe(true);
-      expect(await guide.willUseKeptLogin(run, { ...passwordLogin, passwordRef: null })).toBe(false);
+      const used = await guide.willUseKeptLogin(run, passwordLogin);
+
+      expect(used).toBe(true);
+    });
+
+    it('[when]:asked whether a kept login will be used and there is no password field, [then]:false', async () => {
+      const run = await seedRun();
+      await seedRow(run, 'nid.naver.com', 'kept', null);
+
+      const used = await guide.willUseKeptLogin(run, { ...passwordLogin, passwordRef: null });
+
+      expect(used).toBe(false);
     });
   });
 
   describe('wrong passwords', () => {
     it('[when]:two passwords in a row are wrong, [then]:the second round ends with login_tries_used_up', async () => {
-      const run = await seedRun();
       submittedBy('form_still_shown', 'form_still_shown');
+      const run = await seedRun();
 
       const first = await guide.logIn(run, passwordLogin);
       const status = await guide.logIn(run, passwordLogin);
@@ -592,8 +613,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the tries are used up, [then]:another log in for the host asks nothing and fills nothing', async () => {
-      const run = await seedRun();
       submittedBy('form_still_shown', 'form_still_shown');
+      const run = await seedRun();
+
       await guide.logIn(run, passwordLogin);
       await guide.logIn(run, passwordLogin);
       calls.length = 0;
@@ -605,8 +627,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the first password is wrong and the second works, [then]:the second fill is submitted', async () => {
-      const run = await seedRun();
       submittedBy('form_still_shown', 'form_gone');
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
       const status = await guide.logIn(run, passwordLogin);
@@ -652,15 +674,15 @@ describe('LoginGuide', () => {
       ['password_field_not_found', 'password_field_not_found'],
       ['wrong_host', 'login_host_not_approved'],
     ] as const)('[when]:the form says %s, [then]:the status is %s', async (result, expected) => {
-      const run = await seedRun();
       submittedBy(result);
+      const run = await seedRun();
 
       expect(await guide.logIn(run, passwordLogin)).toBe(expected);
     });
 
     it('[when]:the field is not found for a typed password, [then]:the trial login is removed at once', async () => {
-      const run = await seedRun();
       submittedBy('password_field_not_found');
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
 
@@ -678,25 +700,25 @@ describe('LoginGuide', () => {
     };
 
     it('[when]:the page shows methods, [then]:the options are password, one per method, forgot and cancel', async () => {
-      const run = await seedRun();
       answers.login_method = ['cancel'];
+      const run = await seedRun();
 
       await guide.logIn(run, withMethods);
 
       expect(optionIds('login_method')).toEqual(['password', 'method_1', 'method_2', 'forgot', 'cancel']);
       expect(questionAt(0).options.map((option) => option.label)).toEqual([
-        texts.say('option.password'),
+        '아이디와 비밀번호로 로그인',
         '카카오',
         '구글',
-        texts.say('option.forgot'),
-        texts.say('option.cancel'),
+        '기억이 안 나요',
+        '그만두기',
       ]);
       expect(questionAt(0).text).toContain('네이버');
     });
 
     it('[when]:there is no password field, [then]:the password option is left out', async () => {
-      const run = await seedRun();
       answers.login_method = ['cancel'];
+      const run = await seedRun();
 
       await guide.logIn(run, { ...withMethods, passwordRef: null });
 
@@ -704,43 +726,43 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the user picks a method and finishes in live view, [then]:the question names the method and the status is done_in_live_view', async () => {
-      const run = await seedRun();
       answers.login_method = ['method_2'];
       answers.use_live_view = ['done'];
+      const run = await seedRun();
 
       const status = await guide.logIn(run, withMethods);
 
       expect(status).toBe('done_in_live_view');
-      expect(questionAt(1).text).toBe(texts.say('question.live_view_login', { method: '구글' }));
+      expect(questionAt(1).text).toBe('구글 로그인을 직접 해 주세요.');
       expect(await statusOf(run)).toBeNull();
     });
 
     it('[when]:the user cancels the live view, [then]:the status is user_cancelled', async () => {
-      const run = await seedRun();
       answers.login_method = ['method_1'];
       answers.use_live_view = ['cancel'];
+      const run = await seedRun();
 
       expect(await guide.logIn(run, withMethods)).toBe('user_cancelled');
     });
 
     it('[when]:the user forgot the login, [then]:the status is user_forgot_login', async () => {
-      const run = await seedRun();
       answers.login_method = ['forgot'];
+      const run = await seedRun();
 
       expect(await guide.logIn(run, withMethods)).toBe('user_forgot_login');
     });
 
     it('[when]:the user cancels the method question, [then]:the status is user_cancelled', async () => {
-      const run = await seedRun();
       answers.login_method = ['cancel'];
+      const run = await seedRun();
 
       expect(await guide.logIn(run, withMethods)).toBe('user_cancelled');
     });
 
     it('[when]:the user picks password among methods, [then]:the card follows', async () => {
-      const run = await seedRun();
       answers.login_method = ['password'];
       submittedBy('form_gone');
+      const run = await seedRun();
 
       expect(await guide.logIn(run, withMethods)).toBe('submitted');
     });
@@ -748,61 +770,73 @@ describe('LoginGuide', () => {
 
   describe('the login host', () => {
     it('[when]:the page is not https, [then]:the status is login_page_not_secure and nothing is asked', async () => {
-      const run = await seedRun();
       pageUrl = 'http://nid.naver.com/login';
+      const run = await seedRun();
 
       expect(await guide.logIn(run, passwordLogin)).toBe('login_page_not_secure');
       expect(calls).toEqual([]);
     });
 
     it('[when]:the host is not approved and the user refuses, [then]:no login card appears and nothing is stored', async () => {
-      const run = await seedRun();
       pageUrl = 'https://login.shop.example/';
       answers.confirm_site = ['no'];
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
       expect(status).toBe('login_host_not_approved');
       expect(asked.map((question) => question.kind)).toEqual(['confirm_site']);
       expect(questionAt(0).text).toBe(
-        texts.say('question.confirm_login_host', { site: 'login.shop.example', host: 'login.shop.example' }),
+        'login.shop.example의 로그인 페이지가 login.shop.example에서 열렸어요. 이곳에 로그인해도 될까요?',
       );
-      expect(remembered).toEqual([]);
+      expect(await directory.isApproved(run.userId, 'login.shop.example')).toBe(false);
       expect(vault.items.size).toBe(0);
     });
 
     it('[when]:the host is not approved and the user confirms, [then]:the host is remembered and the card follows', async () => {
-      const run = await seedRun();
       pageUrl = 'https://login.shop.example/signin?next=/me';
       answers.confirm_site = ['yes'];
       submittedBy('form_gone');
       vault.items.clear();
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
       expect(status).toBe('submitted');
       expect(asked.map((question) => question.kind)).toEqual(['confirm_site', 'fill_login']);
-      expect(remembered).toEqual([{ name: 'login.shop.example', url: 'https://login.shop.example/' }]);
+      expect(await confirmedSites.findByUserIdAndHost(run.userId, 'login.shop.example')).toMatchObject({
+        name: 'login.shop.example',
+        url: 'https://login.shop.example/',
+      });
     });
 
-    it('[when]:the name is known to the directory, [then]:the sentences use it, and the host where it is not', async () => {
+    it('[when]:the name is known to the directory, [then]:the sentences use it', async () => {
+      answers.login_method = ['cancel'];
       const run = await seedRun();
-      answers.login_method = ['cancel', 'cancel'];
-      await guide.logIn(run, { ...passwordLogin, methods: ['카카오'] });
-      approved.add('unknown.example');
-      pageUrl = 'https://unknown.example/login';
+
       await guide.logIn(run, { ...passwordLogin, methods: ['카카오'] });
 
-      expect(questionAt(0).text).toBe(texts.say('question.login_method', { site: '네이버' }));
-      expect(questionAt(1).text).toBe(texts.say('question.login_method', { site: 'unknown.example' }));
+      expect(questionAt(0).text).toBe('네이버에 어떤 방법으로 로그인할까요?');
+    });
+
+    it('[when]:the name is not known to the directory, [then]:the sentences use the host', async () => {
+      const run = await seedRun();
+      await directory.remember(run.userId, { name: 'shop', url: 'https://unknown.example/' });
+      vi.spyOn(directory, 'findNameByHost').mockResolvedValue(null);
+      pageUrl = 'https://unknown.example/login';
+      answers.login_method = ['cancel'];
+
+      await guide.logIn(run, { ...passwordLogin, methods: ['카카오'] });
+
+      expect(questionAt(0).text).toBe('unknown.example에 어떤 방법으로 로그인할까요?');
     });
   });
 
   describe('a full vault', () => {
     it('[when]:the vault is full, [then]:live view is offered and the run does not fail', async () => {
-      const run = await seedRun();
       vault.openFailure = new VaultUnavailableError('vault_limit');
       answers.use_live_view = ['done'];
+      const run = await seedRun();
 
       const status = await guide.logIn(run, passwordLogin);
 
@@ -813,16 +847,16 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the vault is full and the user cancels the live view, [then]:the status is user_cancelled', async () => {
-      const run = await seedRun();
       vault.openFailure = new VaultUnavailableError('vault_limit');
       answers.use_live_view = ['cancel'];
+      const run = await seedRun();
 
       expect(await guide.logIn(run, passwordLogin)).toBe('user_cancelled');
     });
 
     it('[when]:Kernel is unavailable, [then]:the run fails with kernel_unavailable and the row is gone', async () => {
-      const run = await seedRun();
       vault.openFailure = new VaultUnavailableError('kernel_unavailable');
+      const run = await seedRun();
 
       await expect(guide.logIn(run, passwordLogin)).rejects.toMatchObject(new RunFailedError('kernel_unavailable'));
       expect(await statusOf(run)).toBeNull();
@@ -831,22 +865,22 @@ describe('LoginGuide', () => {
 
   describe('the replay', () => {
     it('[when]:a login is typed and confirmed, [then]:the replay is paused before the card and resumes only after the confirmation', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
       answers.save_login = ['keep'];
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
       await guide.confirmLogin(run, true);
 
-      const between = calls.slice(calls.indexOf('pause'), calls.lastIndexOf('resume'));
       expect(calls.indexOf('pause')).toBeLessThan(calls.indexOf('ask:fill_login'));
+      const between = calls.slice(calls.indexOf('pause'), calls.lastIndexOf('resume'));
       expect(between).not.toContain('resume');
       expect(calls.at(-1)).toBe('resume');
     });
 
     it('[when]:the user ends the login without a submit, [then]:the replay is back before the status returns', async () => {
-      const run = await seedRun();
       answers.fill_login = ['cancel'];
+      const run = await seedRun();
 
       await guide.logIn(run, passwordLogin);
 
@@ -867,9 +901,9 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the live view of a method ends, [then]:the replay was paused before the card and resumes after', async () => {
-      const run = await seedRun();
       answers.login_method = ['method_1'];
       answers.use_live_view = ['done'];
+      const run = await seedRun();
 
       await guide.logIn(run, { ...passwordLogin, methods: ['카카오'] });
 
@@ -878,8 +912,8 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the question fails during a hand-over, [then]:the replay still resumes', async () => {
-      const run = await seedRun();
       answers.use_live_view = [new QuestionExpiredError()];
+      const run = await seedRun();
 
       await expect(guide.handOver(run, '캡차를 풀어 주세요')).rejects.toBeInstanceOf(QuestionExpiredError);
 
@@ -889,20 +923,22 @@ describe('LoginGuide', () => {
 
   describe('hand over', () => {
     it('[when]:the user finishes, [then]:the answer is done and the question carries the request and a live view link', async () => {
-      const run = await seedRun();
       answers.use_live_view = ['done'];
+      const run = await seedRun();
 
       const result = await guide.handOver(run, '캡차를 풀어 주세요');
 
       expect(result).toBe('done');
-      expect(questionAt(0).text).toBe(texts.say('question.live_view_request', { request: '캡차를 풀어 주세요' }));
+      expect(questionAt(0).text).toBe(
+        '직접 해 주셔야 하는 일이 있어요. 캡차를 풀어 주세요 화면을 열어서 해 주시고, 끝나면 "끝났어요"를 눌러 주세요.',
+      );
       expect(questionAt(0).options.map((option) => option.id)).toEqual(['done', 'cancel']);
       expect((await questionAt(0).link!()).url).toBe('https://live.test/secret-live-link');
     });
 
     it('[when]:the user cancels, [then]:the answer is cancelled', async () => {
-      const run = await seedRun();
       answers.use_live_view = ['cancel'];
+      const run = await seedRun();
 
       expect(await guide.handOver(run, '직접 해 주세요')).toBe('cancelled');
     });
@@ -931,9 +967,10 @@ describe('LoginGuide', () => {
     });
 
     it('[when]:the server stopped between the fill and the answer, [then]:the next start removes the row and the item', async () => {
-      const run = await seedRun();
       submittedBy('form_gone');
       answers.fill_login = [() => new Promise(() => undefined)];
+      const run = await seedRun();
+
       void guide.logIn(run, passwordLogin);
       await vi.waitFor(async () => expect(await statusOf(run)).toBe('collecting'));
       await vi.waitFor(() => expect(asked).toHaveLength(1));
@@ -1013,17 +1050,25 @@ describe('LoginGuide', () => {
   });
 
   describe('the saved login rows of a user', () => {
-    it('[when]:all rows of a user are listed and deleted, [then]:only that user is touched', async () => {
-      const run = await seedRun();
+    it('[when]:the rows of a user are listed, [then]:only that user is listed', async () => {
       const other = await seedRun();
+      const run = await seedRun();
       await seedRow(run, 'a.example', 'kept');
       await seedRow(run, 'b.example', 'needs_update');
       await seedRow(other, 'a.example', 'kept');
 
-      expect((await logins.findAllByUserId(run.userId)).map((row) => row.loginHost).sort()).toEqual([
-        'a.example',
-        'b.example',
-      ]);
+      const rows = await logins.findAllByUserId(run.userId);
+
+      expect(rows.map((row) => row.loginHost).sort()).toEqual(['a.example', 'b.example']);
+    });
+
+    it('[when]:all rows of a user are deleted, [then]:only that user is touched', async () => {
+      const other = await seedRun();
+      const run = await seedRun();
+      await seedRow(run, 'a.example', 'kept');
+      await seedRow(run, 'b.example', 'needs_update');
+      await seedRow(other, 'a.example', 'kept');
+
       await logins.deleteAllByUserId(run.userId);
 
       expect(await logins.findAllByUserId(run.userId)).toEqual([]);
