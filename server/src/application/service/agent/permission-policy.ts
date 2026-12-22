@@ -69,8 +69,8 @@ export class PermissionPolicy {
       return { ask: true, rule: 'declared_change' };
     } else if (action.tool === 'open_url') {
       return this.decideOpenUrl(action.url, context);
-    } else if (action.tool === 'click_at' || action.tool === 'drag') {
-      return { ask: true, rule: 'unseen_target' };
+    } else if (action.tool === 'drag') {
+      return { ask: false, rule: 'declared_read' };
     } else {
       return this.decideElement(action, facts, context);
     }
@@ -89,7 +89,7 @@ export class PermissionPolicy {
   }
 
   private decideElement(
-    action: { tool: 'click' } | { tool: 'type'; pressEnter: boolean },
+    action: { tool: 'click' | 'click_at' } | { tool: 'type'; pressEnter: boolean },
     facts: ElementFacts | null,
     context: PermissionContext,
   ): PermissionDecision {
@@ -99,7 +99,7 @@ export class PermissionPolicy {
 
     const name = this.normalize(facts.name);
     const patterns = this.patternsOf(context.words);
-    const clicking = action.tool === 'click';
+    const clicking = action.tool !== 'type';
     const isLink = facts.tag === 'a' || facts.role === 'link';
     if (clicking && (isLink || facts.role === 'tab') && this.endsWithReadWord(name, patterns)) {
       return { ask: false, rule: 'read_name' };

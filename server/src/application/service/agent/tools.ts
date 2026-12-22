@@ -7,7 +7,8 @@ const effect = z
   );
 const filled = (text: string): boolean => text.trim() !== '';
 const point = (value: number): boolean => Number.isFinite(value) && value >= 0;
-const placeless = (text: string): boolean => !/\(\s*\d{1,4}\s*,\s*\d{1,4}\s*\)|\d+\s*(?:px|픽셀)/u.test(text);
+const placeless = (text: string): boolean =>
+  !/\(\s*\d{1,4}\s*,\s*\d{1,4}\s*\)|\d+\s*,\s+\d+|[xy]\s*[=:]\s*\d+|\d+\s*(?:px|픽셀)|좌표/iu.test(text);
 const note = z
   .string()
   .refine(filled, 'must not be empty')

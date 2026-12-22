@@ -43,6 +43,7 @@ function context(overrides: Partial<PermissionContext> = {}): PermissionContext 
 }
 
 const read = { tool: 'click', effect: 'read' } as const;
+const pressAt = { tool: 'click_at', effect: 'read' } as const;
 const link = (name: string, href = 'https://shop.example.kr/a') => facts({ name, tag: 'a', href });
 const typing = (pressEnter: boolean): PermissionAction => ({ tool: 'type', effect: 'read', pressEnter });
 const open = (url: string, effect: 'read' | 'change' = 'read'): PermissionAction => ({
@@ -57,7 +58,20 @@ describe('PermissionPolicy at ask_before_changes', () => {
   const cases: [string, PermissionAction, ElementFacts | null, PermissionContext, boolean, string][] = [
     ['declared_change', { tool: 'click', effect: 'change' }, link('상세보기'), context(), true, 'declared_change'],
     ['unseen_target click_at', { tool: 'click_at', effect: 'read' }, null, context(), true, 'unseen_target'],
-    ['unseen_target drag', { tool: 'drag', effect: 'read' }, null, context(), true, 'unseen_target'],
+    ['declared_read drag', { tool: 'drag', effect: 'read' }, null, context(), false, 'declared_read'],
+    [
+      'declared_read drag from a name with a change word',
+      { tool: 'drag', effect: 'read' },
+      facts({ name: '삭제' }),
+      context(),
+      false,
+      'declared_read',
+    ],
+    ['declared_change drag', { tool: 'drag', effect: 'change' }, facts(), context(), true, 'declared_change'],
+    ['click_at on a harmless name', pressAt, facts({ name: '확인' }), context(), false, 'no_change_word'],
+    ['click_at on an empty name', pressAt, facts({ name: '' }), context(), false, 'no_change_word'],
+    ['click_at on a change word', pressAt, facts({ name: '주문하기' }), context(), true, 'change_word'],
+    ['click_at on a reading link', pressAt, link('주문내역'), context(), false, 'read_name'],
     ['read_name', read, link('주문내역'), context(), false, 'read_name'],
     ['read_name english', read, link('Order history'), context(), false, 'read_name'],
     ['read_name on a tab', read, facts({ name: '결제 목록', role: 'tab' }), context(), false, 'read_name'],
