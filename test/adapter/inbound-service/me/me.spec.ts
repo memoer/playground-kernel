@@ -23,8 +23,6 @@ import { startTestDatabase } from '../../../__support__/test-database.js';
 describe('me routes', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
-  let app: INestApplication;
-
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
   }, 90_000);
@@ -32,6 +30,8 @@ describe('me routes', () => {
   afterAll(async () => {
     await stop();
   });
+
+  let app: INestApplication;
 
   beforeEach(async () => {
     await db.deleteFrom('users').execute();
@@ -71,6 +71,15 @@ describe('me routes', () => {
 
   function get(path: string) {
     return request(app.getHttpServer()).get(path);
+  }
+
+  async function sendInTurn(authorization: string, headerSets: Record<string, string>[]): Promise<number[]> {
+    const statuses: number[] = [];
+    for (const headers of headerSets) {
+      const response = await get('/me').set('Authorization', authorization).set(headers);
+      statuses.push(response.status);
+    }
+    return statuses;
   }
 
   describe('GET /me', () => {
@@ -128,13 +137,11 @@ describe('me routes', () => {
   });
 
   describe('failed keys per IP', () => {
-    async function fail(times: number, headers: Record<string, string> = {}): Promise<number[]> {
-      const statuses: number[] = [];
-      for (let i = 0; i < times; i += 1) {
-        const response = await get('/me').set('Authorization', 'Bearer wrong').set(headers);
-        statuses.push(response.status);
-      }
-      return statuses;
+    function fail(times: number): Promise<number[]> {
+      return sendInTurn(
+        'Bearer wrong',
+        Array.from({ length: times }, () => ({})),
+      );
     }
 
     it('[when]:the 11th failure comes within a minute, [then]:the first ten are 401 and the 11th is 429', async () => {
@@ -152,8 +159,8 @@ describe('me routes', () => {
     });
 
     it('[when]:the IP is blocked, [then]:a valid key still gets through and a wrong key stays refused with 429', async () => {
-      const key = await seedUser();
       await fail(10);
+      const key = await seedUser();
 
       const valid = await get('/me').set('Authorization', `Bearer ${key}`);
       const wrong = await get('/me').set('Authorization', 'Bearer wrong');
@@ -164,21 +171,21 @@ describe('me routes', () => {
 
     it('[when]:valid requests are sent, [then]:they are not counted as failures', async () => {
       const key = await seedUser();
-      for (let i = 0; i < 15; i += 1) {
-        await get('/me').set('Authorization', `Bearer ${key}`).expect(200);
-      }
+      const accepted = await sendInTurn(
+        `Bearer ${key}`,
+        Array.from({ length: 15 }, () => ({})),
+      );
 
       const statuses = await fail(10);
 
+      expect(accepted).toEqual(Array(15).fill(200));
       expect(statuses).toEqual(Array(10).fill(401));
     });
 
     it('[when]:X-Forwarded-For changes on each request, [then]:the failures still count against one IP', async () => {
-      const statuses: number[] = [];
-      for (let i = 0; i < 11; i += 1) {
-        const response = await get('/me').set('Authorization', 'Bearer wrong').set('X-Forwarded-For', `10.0.0.${i}`);
-        statuses.push(response.status);
-      }
+      const forwarded = Array.from({ length: 11 }, (_, i) => ({ 'X-Forwarded-For': `10.0.0.${i}` }));
+
+      const statuses = await sendInTurn('Bearer wrong', forwarded);
 
       expect(statuses.at(-1)).toBe(429);
     });
@@ -195,9 +202,10 @@ describe('me routes', () => {
           .set('Authorization', `Bearer ${key}`)
           .send({ level });
 
+        const me = await get('/me').set('Authorization', `Bearer ${key}`);
+
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ permissionLevel: level });
-        const me = await get('/me').set('Authorization', `Bearer ${key}`);
         expect(me.body.permissionLevel).toBe(level);
       },
     );
@@ -225,9 +233,10 @@ describe('me routes', () => {
           .set('Authorization', `Bearer ${key}`)
           .send(body);
 
+        const me = await get('/me').set('Authorization', `Bearer ${key}`);
+
         expect(response.status).toBe(400);
         expect(response.body).toEqual({ code: 'INVALID_REQUEST', message: expect.any(String) });
-        const me = await get('/me').set('Authorization', `Bearer ${key}`);
         expect(me.body.permissionLevel).toBe('ask_before_changes');
       },
     );
@@ -243,17 +252,21 @@ describe('me routes', () => {
   describe('logging', () => {
     it('[when]:requests succeed and fail, [then]:no log line holds a key', async () => {
       const calls: unknown[][] = [];
-      for (const level of ['log', 'warn', 'error', 'debug', 'verbose', 'fatal'] as const) {
-        vi.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => {
-          calls.push(args);
-        });
-      }
-      const goodKey = await seedUser();
+      const record = (...args: unknown[]) => {
+        calls.push(args);
+      };
+      vi.spyOn(Logger.prototype, 'log').mockImplementation(record);
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(record);
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(record);
+      vi.spyOn(Logger.prototype, 'debug').mockImplementation(record);
+      vi.spyOn(Logger.prototype, 'verbose').mockImplementation(record);
+      vi.spyOn(Logger.prototype, 'fatal').mockImplementation(record);
       const badKey = CreateUser.generateAccessKey('staging');
-
-      for (let i = 0; i < 11; i += 1) {
-        await get('/me').set('Authorization', `Bearer ${badKey}`);
-      }
+      await sendInTurn(
+        `Bearer ${badKey}`,
+        Array.from({ length: 11 }, () => ({})),
+      );
+      const goodKey = await seedUser();
       await get('/me').set('Authorization', `Bearer ${goodKey}`);
 
       const text = JSON.stringify(calls);

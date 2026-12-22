@@ -76,14 +76,6 @@ const uuid = () => crypto.randomUUID();
 describe('conversation routes', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
-  let app: INestApplication;
-  let images: ImageStore;
-  let now: Date;
-  let script: (run: RunContext, desk: QuestionDesk) => Promise<RunOutcome>;
-  let seen: RunContext[];
-  let endedConversations: string[];
-  let key: string;
-  let otherKey: string;
 
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
@@ -92,6 +84,15 @@ describe('conversation routes', () => {
   afterAll(async () => {
     await stop();
   });
+
+  let app: INestApplication;
+  let images: ImageStore;
+  let now: Date;
+  let script: (run: RunContext, desk: QuestionDesk) => Promise<RunOutcome>;
+  let seen: RunContext[];
+  let endedConversations: string[];
+  let key: string;
+  let otherKey: string;
 
   beforeEach(async () => {
     await db.deleteFrom('conversations').execute();
@@ -224,11 +225,11 @@ describe('conversation routes', () => {
       } catch (error) {
         if (error instanceof RunCancelledError) {
           return { status: 'cancelled', answer: '멈췄어요', result: 'failed' };
-        }
-        if (error instanceof QuestionExpiredError) {
+        } else if (error instanceof QuestionExpiredError) {
           return { status: 'cancelled', answer: '시간이 지났어요', result: 'failed', failureCode: 'question_expired' };
+        } else {
+          throw error;
         }
-        throw error;
       }
     };
   }
@@ -528,16 +529,23 @@ describe('conversation routes', () => {
     const answer = (id: string, questionId: string, body: object, as = key) =>
       api('post', `/conversations/${id}/questions/${questionId}/answer`, as).send(body);
 
-    it('[when]:an option is answered, [then]:200 answered, the run goes on and the same answer again is also 200', async () => {
+    it('[when]:an option is answered, [then]:200 answered and the run goes on', async () => {
       const { id, questionId } = await asked();
 
       const first = await answer(id, questionId, { optionId: 'approve' });
-      const again = await answer(id, questionId, { optionId: 'approve' });
 
       expect(first.status).toBe(200);
       expect(first.body).toEqual({ status: 'answered' });
-      expect(again.status).toBe(200);
       await vi.waitFor(async () => expect(await types(id)).toContain('run_ended'));
+    });
+
+    it('[when]:the same option is answered again, [then]:200', async () => {
+      const { id, questionId } = await asked();
+      await answer(id, questionId, { optionId: 'approve' });
+
+      const again = await answer(id, questionId, { optionId: 'approve' });
+
+      expect(again.status).toBe(200);
     });
 
     it('[when]:an option that is not offered is sent, [then]:400 INVALID_ANSWER', async () => {
@@ -580,19 +588,30 @@ describe('conversation routes', () => {
   });
 
   describe('POST /conversations/:id/runs/:runId/cancel', () => {
-    it('[when]:a running run is cancelled, [then]:202 and the run ends as cancelled; a second cancel is also 202', async () => {
+    it('[when]:a running run is cancelled, [then]:202 and the run ends as cancelled', async () => {
       blockUntilCancelled();
       const id = await newConversation();
       const runId = (await send(id)).body.runId as string;
       await vi.waitFor(() => expect(seen).toHaveLength(1));
 
-      const first = await api('post', `/conversations/${id}/runs/${runId}/cancel`);
+      const response = await api('post', `/conversations/${id}/runs/${runId}/cancel`);
       await vi.waitFor(async () => expect(await types(id)).toContain('run_ended'));
+
+      expect(response.status).toBe(202);
+      expect((await new RunAdapter(db).findById(runId))?.status).toBe('cancelled');
+    });
+
+    it('[when]:a finished run is cancelled again, [then]:202', async () => {
+      blockUntilCancelled();
+      const id = await newConversation();
+      const runId = (await send(id)).body.runId as string;
+      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await api('post', `/conversations/${id}/runs/${runId}/cancel`);
+      await vi.waitFor(async () => expect(await types(id)).toContain('run_ended'));
+
       const second = await api('post', `/conversations/${id}/runs/${runId}/cancel`);
 
-      expect(first.status).toBe(202);
       expect(second.status).toBe(202);
-      expect((await new RunAdapter(db).findById(runId))?.status).toBe('cancelled');
     });
 
     it('[when]:the run id belongs to another conversation, [then]:404', async () => {
@@ -626,22 +645,23 @@ describe('conversation routes', () => {
     it('[when]:a conversation with a running run is deleted, [then]:204, the run ended first, the browser, images and row are gone', async () => {
       blockUntilCancelled();
       const id = await newConversation();
-      const runId = (await send(id)).body.runId as string;
+      await send(id);
       const imageId = putImage(images, id, Buffer.from([1]));
+      const owner = await db
+        .selectFrom('users')
+        .select('id')
+        .where('display_name', '=', 'mine')
+        .executeTakeFirstOrThrow();
       await vi.waitFor(() => expect(seen).toHaveLength(1));
 
       const response = await api('delete', `/conversations/${id}`);
+      const stored = await new ConversationAdapter(db).findByIdAndUserId(id, owner.id);
 
       expect(response.status).toBe(204);
       expect(seen[0]?.signal.aborted).toBe(true);
       expect(endedConversations).toEqual([id]);
       expect(images.get(id, imageId)).toBeNull();
-      expect(
-        await new ConversationAdapter(db).findByIdAndUserId(
-          id,
-          (await new RunAdapter(db).findById(runId))?.userId ?? uuid(),
-        ),
-      ).toBeNull();
+      expect(stored).toBeNull();
       expect((await api('get', `/conversations/${id}`)).status).toBe(404);
     });
 
@@ -656,7 +676,7 @@ describe('conversation routes', () => {
   });
 
   describe('another user and malformed ids', () => {
-    const routes: [string, (id: string, other: string) => { method: 'get' | 'post' | 'delete'; path: string }][] = [
+    const routes: [string, (id: string) => { method: 'get' | 'post' | 'delete'; path: string }][] = [
       ['GET conversation', (id) => ({ method: 'get', path: `/conversations/${id}` })],
       ['DELETE conversation', (id) => ({ method: 'delete', path: `/conversations/${id}` })],
       ['POST messages', (id) => ({ method: 'post', path: `/conversations/${id}/messages` })],
@@ -671,7 +691,7 @@ describe('conversation routes', () => {
       "[when]:%s is called with another user's conversation, [then]:404 NOT_FOUND",
       async (_name, build) => {
         const mine = await newConversation();
-        const { method, path } = build(mine, '');
+        const { method, path } = build(mine);
 
         const response = await api(method, path, otherKey).send({
           clientMessageId: 'x',
@@ -687,7 +707,7 @@ describe('conversation routes', () => {
     it.each(routes)(
       "[when]:%s is called with an unknown id, [then]:404 NOT_FOUND, the same as for another user's",
       async (_name, build) => {
-        const { method, path } = build(uuid(), '');
+        const { method, path } = build(uuid());
 
         const response = await api(method, path).send({ clientMessageId: 'x', text: 'a', optionId: 'approve' });
 
@@ -697,7 +717,7 @@ describe('conversation routes', () => {
     );
 
     it.each(routes)('[when]:%s is called with a malformed id, [then]:404 NOT_FOUND', async (_name, build) => {
-      const { method, path } = build('not-an-id', '');
+      const { method, path } = build('not-an-id');
 
       const response = await api(method, path).send({ clientMessageId: 'x', text: 'a', optionId: 'approve' });
 
