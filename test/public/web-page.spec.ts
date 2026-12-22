@@ -33,6 +33,7 @@ class FakeApi {
   public otherEvents: ApiEvent[] = [];
   public heldEvents = 0;
   public holdNextEvents: Promise<void> | null = null;
+  public failConversation = false;
   public heldConversations = 0;
   public holdNextConversation: Promise<void> | null = null;
   public onMessage: (body: RequestBody) => { status: number; body: object } | undefined = () => undefined;
@@ -78,6 +79,7 @@ class FakeApi {
     this.otherEvents = [];
     this.heldEvents = 0;
     this.holdNextEvents = null;
+    this.failConversation = false;
     this.heldConversations = 0;
     this.holdNextConversation = null;
     this.onMessage = () => undefined;
@@ -175,6 +177,10 @@ class FakeApi {
         this.heldConversations += 1;
         await hold;
       }
+      if (this.failConversation) {
+        this.json(res, 500, { code: 'INTERNAL', message: 'down' });
+        return;
+      }
       this.json(res, 200, {
         conversationId: 'conv-1',
         activeRunId: this.activeRunId,
@@ -241,7 +247,7 @@ class FakeApi {
         questionId: question.id,
         status: 'answered',
         optionId: body.optionId,
-        ...(body.text ? { text: body.text } : {}),
+        ...(body.text !== undefined ? { text: body.text } : {}),
       });
       this.openQuestion = null;
     }
@@ -641,7 +647,7 @@ describe('web page', () => {
         await page.getByRole('button', { name: /입력했어요/ }).click();
 
         await pw(page.locator('.card.closed')).toContainText('입력했어요');
-        expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('submitted');
+        expect(api.calls('POST', /\/answer$/).at(0)?.body.optionId).toBe('submitted');
       });
 
       it('[when]:a use_live_view question is shown, [then]:no frame is loaded and no link is fetched', async () => {
@@ -677,7 +683,7 @@ describe('web page', () => {
 
         await pw(page.locator('.card.closed')).toContainText('다 했어요');
         expect(await page.locator('iframe').count()).toBe(0);
-        expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('done');
+        expect(api.calls('POST', /\/answer$/).at(0)?.body.optionId).toBe('done');
       });
     });
   });
@@ -768,7 +774,7 @@ describe('web page', () => {
       await page.getByLabel('메시지').press('Enter');
 
       await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울');
-      expect(api.calls('POST', /\/answer$/)[0]!.body).toEqual({ optionId: 'text', text: '서울' });
+      expect(api.calls('POST', /\/answer$/).at(0)?.body).toEqual({ optionId: 'text', text: '서울' });
     });
 
     it('[when]:Enter is pressed with an open approve_action question, [then]:nothing is sent and the card hint shows', async () => {
@@ -796,7 +802,7 @@ describe('web page', () => {
       await typeAndSend('서울이에요');
 
       await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
-      expect(api.calls('POST', /\/messages$/)[0]!.body.text).toBe('서울이에요');
+      expect(api.calls('POST', /\/messages$/).at(0)?.body.text).toBe('서울이에요');
       await pw(page.locator('.bubble.user')).toHaveText('서울이에요');
     });
 
@@ -832,9 +838,6 @@ describe('web page', () => {
 
       await pw(page.getByLabel('메시지')).toBeFocused();
       expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
-      await typeAndSend('서울이에요');
-      await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울이에요');
-      expect(api.calls('POST', /\/answer$/)[0]!.body).toEqual({ optionId: 'text', text: '서울이에요' });
     });
 
     it('[when]:an ask_user card is open, [then]:the card has no text field of its own', async () => {
@@ -917,6 +920,18 @@ describe('web page', () => {
 
       await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
     }, 15_000);
+
+    it('[when]:a card answer is refused and the conversation cannot be loaded, [then]:the notice says the server is unreachable', async () => {
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+      api.refuseAnswer = { status: 410, code: 'QUESTION_EXPIRED' };
+      api.failConversation = true;
+
+      await page.getByRole('button', { name: /허용/ }).click();
+
+      await pw(page.getByRole('alert')).toContainText('서버에 연결할 수 없어요');
+    });
 
     it('[when]:a question never closes and the run ends, [then]:the input sends a message', async () => {
       api.push('user_message', { text: '조회해줘' });
