@@ -8,7 +8,9 @@ const effect = z
 const filled = (text: string): boolean => text.trim() !== '';
 const point = (value: number): boolean => Number.isFinite(value) && value >= 0;
 const placeless = (text: string): boolean =>
-  !/\(\s*\d{1,4}\s*,\s*\d{1,4}\s*\)|\d+\s*,\s+\d+|[xy]\s*[=:]\s*\d+|\d+\s*(?:px|픽셀)|좌표/iu.test(text);
+  !/\(\s*\d{1,4}\s*,\s*\d{1,4}\s*\)|\d+\s*,\s+\d+|(?<!\d|\d[,.])\d{1,4},\d{1,4}(?![,.]?\d|[원개명건점회])|(?<![a-z])[xy]\s*[=:]\s*\d+|\d+\s*(?:px|픽셀)|좌표/iu.test(
+    text,
+  );
 const note = z
   .string()
   .refine(filled, 'must not be empty')

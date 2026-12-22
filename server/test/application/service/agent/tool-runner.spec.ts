@@ -700,8 +700,17 @@ describe('ToolRunner position actions', () => {
     },
   );
 
-  it('[when]:drag declared read starts on a name with a change word, [then]:drags without a question', async () => {
+  it('[when]:drag declared read starts on a name with a change word, [then]:asks before dragging', async () => {
     const { runner, page, questions } = setup();
+
+    await runner.run('drag', dragInput);
+
+    expect(questions.ask).toHaveBeenCalledTimes(1);
+    expect(page.drag).toHaveBeenCalledTimes(1);
+  });
+
+  it('[when]:drag declared read starts on a harmless name, [then]:drags without a question', async () => {
+    const { runner, page, questions } = setup({ page: showing({ name: '사진' }) });
 
     await runner.run('drag', dragInput);
 
@@ -721,6 +730,28 @@ describe('ToolRunner position actions', () => {
 
     expect(questions.ask).toHaveBeenCalledTimes(1);
     expect(questions.ask.mock.calls[0]![1].text).toBe(`shop.example.kr에서 ${action} 진행해도 될까요?`);
+  });
+
+  it.each(['안녕\n', '안녕\r', '첫 줄\n둘째 줄'])(
+    '[when]:click_at types %j into a POST form, [then]:asks as typing with Enter does',
+    async (text) => {
+      const field = { name: '메시지', tag: 'input', inputType: 'text', formMethod: 'post' } as const;
+      const { runner, questions } = setup({ page: showing(field) });
+
+      await runner.run('click_at', { ...clickAtInput, text });
+
+      expect(questions.ask).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('[when]:click_at types one line on a host the user has not confirmed, [then]:asks nothing', async () => {
+    const field = { name: '메시지', tag: 'input', inputType: 'text', formMethod: 'post' } as const;
+    const { runner, page, questions } = setup({ approved: [], page: showing(field) });
+
+    await runner.run('click_at', typeAtInput);
+
+    expect(questions.ask).not.toHaveBeenCalled();
+    expect(page.clickAt).toHaveBeenCalledTimes(1);
   });
 
   it('[when]:click_at declared change lands on a harmless name, [then]:asks', async () => {
@@ -1307,6 +1338,9 @@ describe('ToolRunner input checks', () => {
     ['a description with a named axis', 'click', { ...clickInput, target: 'X=523 의 버튼' }],
     ['a description with an axis and a colon', 'click', { ...clickInput, target: 'y : 102 의 버튼' }],
     ['a description naming coordinates', 'click', { ...clickInput, target: '좌표 523 의 버튼' }],
+    ['a description with an unspaced pair', 'click', { ...clickInput, target: '523,102 버튼' }],
+    ['a description ending in an unspaced pair', 'click', { ...clickInput, target: '버튼 위치 523,102.' }],
+    ['a description with an axis after Korean', 'click', { ...clickInput, target: '버튼x: 523' }],
     ['an empty answer', 'finish', { answer: ' ', result: 'succeeded' }],
     ['an empty caption', 'show_screen', { caption: ' ' }],
   ])('[when]:input has %s, [then]:answers INVALID_INPUT and touches no port', async (_name, tool, input) => {

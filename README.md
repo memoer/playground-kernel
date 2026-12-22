@@ -185,7 +185,7 @@ Imports run `adapter → application → domain`; the linter refuses the other d
 - **At most 3 users.** Each user has a vault at Kernel, and the Free plan allows 3.
 - **One task at a time per user.** A second message while a run is active gets 409 `RUN_IN_PROGRESS`.
 - **`allow_all` also pays and deletes.** At that permission level the agent asks nothing before it changes data.
-- **`ask_before_changes` accepts a site's pop-ups without asking.** It asks about a button only when the button's name or address has a `change` word, or when the agent itself marks the click as a change. A click on a screen position follows the same rule: the server looks up what is at that position first. The question names the button or, when it has no name, says what it looks like.
+- **`ask_before_changes` accepts a site's pop-ups without asking.** It asks about a button only when the button's name or address has a `change` word, or when the agent itself marks the click as a change. A click or a drag on a screen position follows the same rule: the server looks up what is at that position first. The question names the button or, when it has no name, says what it looks like.
 - **Replays only on staging, kept one day.** Production records none.
 - **Some sites cannot be reached from Kernel's browsers:** `cardsales.or.kr` and `crefia.or.kr`. 쿠팡 and 요기요 사장님 answered Access Denied on 2026-12-21.
 - **No site is refused by name.** The agent tries every site and says honestly when one refuses.

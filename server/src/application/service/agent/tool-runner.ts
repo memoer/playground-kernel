@@ -293,8 +293,9 @@ export class ToolRunner {
   }
 
   private clickAt(input: ToolInput<'click_at'>): Promise<ToolOutcome> {
+    const lineBreak = /[\r\n]/;
     return this.onElement({
-      action: { tool: 'click_at', effect: input.effect },
+      action: { tool: 'click_at', effect: input.effect, pressEnter: lineBreak.test(input.text ?? '') },
       note: input.note,
       writesText: input.text !== null,
       lookUp: () => this.page.inspectAt(input.x, input.y),
