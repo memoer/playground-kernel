@@ -148,9 +148,7 @@ export class QuestionDesk implements UserQuestions {
       await this.close(entry, 'expired');
       throw new QuestionExpiredError();
     } else if (await this.questions.updateToAnswered(questionId, given)) {
-      await this.finish(entry, { questionId, status: 'answered', optionId: given.optionId }, true, () =>
-        entry.resolve(given),
-      );
+      await this.finish(entry, { questionId, status: 'answered', ...given }, true, () => entry.resolve(given));
       return;
     }
 
@@ -267,7 +265,7 @@ export class QuestionDesk implements UserQuestions {
 
   private async finish(
     entry: OpenQuestion,
-    closed: { questionId: string; status: string; optionId?: string },
+    closed: { questionId: string; status: string; optionId?: string; text?: string },
     backToRunning: boolean,
     settle: () => void,
   ): Promise<void> {

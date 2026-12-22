@@ -177,6 +177,37 @@ describe('QuestionDesk', () => {
     expect((await events(run)).filter((e) => e.type === 'question_closed')).toHaveLength(1);
   });
 
+  it('[when]:the user answers with text, [then]:the close event carries the trimmed text', async () => {
+    const { run } = await seedRun();
+    const waiting = desk.ask(run, confirmSite);
+    const question = await opened(run);
+
+    await desk.answer(run.userId, run.conversationId, question.id, {
+      optionId: 'no',
+      text: '  https://www.naver.com ',
+    });
+
+    await waiting;
+    const closed = (await events(run)).filter((e) => e.type === 'question_closed');
+    expect(closed.map((e) => e.payload)).toStrictEqual([
+      { questionId: question.id, status: 'answered', optionId: 'no', text: 'https://www.naver.com' },
+    ]);
+  });
+
+  it('[when]:the user answers with an option only, [then]:the close event has no text key', async () => {
+    const { run } = await seedRun();
+    const waiting = desk.ask(run, confirmSite);
+    const question = await opened(run);
+
+    await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'yes' });
+
+    await waiting;
+    const closed = (await events(run)).filter((e) => e.type === 'question_closed');
+    expect(closed.map((e) => e.payload)).toStrictEqual([
+      { questionId: question.id, status: 'answered', optionId: 'yes' },
+    ]);
+  });
+
   it('[when]:a different second answer comes, [then]:it is refused and the run keeps the first', async () => {
     const { run } = await seedRun();
     const waiting = desk.ask(run, approve);

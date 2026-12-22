@@ -389,6 +389,46 @@ describe('the whole server', () => {
     expect(haystacks.length).toBeGreaterThan(20);
   }, 90_000);
 
+  it('[when]:a typed answer is sent to an ask_user with options, [then]:it is accepted, the model gets USER_TEXT and the chat event carries the text', async () => {
+    model.script = (input, step) =>
+      step === 0
+        ? {
+            kind: 'tool_call',
+            toolUseId: 'q0',
+            name: 'ask_user',
+            input: { question: '어느 사이트요?', options: ['네이버', '다음'], recommended: null },
+          }
+        : step === 1
+          ? { kind: 'answer', text: ScriptedModel.textsOf(input) }
+          : { kind: 'answer', text: '끝' };
+    await start();
+
+    const { conversationId } = await startConversation('검색해 줘');
+    let questionId = '';
+    await vi.waitFor(
+      async () => {
+        const asked = (await eventsOf(conversationId)).find((event) => event.type === 'question_asked');
+        expect(asked).toBeDefined();
+        questionId = (asked!.payload['question'] as { id: string }).id;
+      },
+      { timeout: 60_000, interval: 150 },
+    );
+    const response = await api('post', `/conversations/${conversationId}/questions/${questionId}/answer`).send({
+      optionId: 'text',
+      text: '  구글이요  ',
+    });
+    const events = await eventsOnceEnded(conversationId);
+
+    expect(response.status).toBe(200);
+    expect(events.find((event) => event.type === 'question_closed')?.payload).toStrictEqual({
+      questionId,
+      status: 'answered',
+      optionId: 'text',
+      text: '구글이요',
+    });
+    expect(events.find((event) => event.type === 'run_ended')?.payload['answer']).toContain('USER_TEXT 구글이요');
+  }, 90_000);
+
   it('[when]:a plain chat runs, [then]:no form of the password is in any request, log or table', async () => {
     await start();
     const { conversationId } = await startConversation('안녕');
