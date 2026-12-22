@@ -143,7 +143,7 @@ describe('AgentTextBook', () => {
       expect(description('finish')).toContain('웹에서 할 일이 없는 메시지에 답할 때도');
     });
 
-    it.each(['prompt.system', 'tool.ask_user', 'tool.finish'])(
+    it.each(['prompt.system', 'prompt.level.ask_before_changes', 'tool.ask_user', 'tool.finish'])(
       '[when]:the seeded database is loaded, [then]:%s has its newest version at 2',
       async (key) => {
         const { rows } = await sql<{
@@ -185,7 +185,6 @@ describe('AgentTextBook', () => {
       const { words } = await new AgentTextBook(new AgentTextAdapter(db)).load();
 
       expect(words.change).toEqual(expect.arrayContaining(['삭제', '적용', 'delete', 'confirm']));
-      expect(words.read).toEqual(expect.arrayContaining(['조회', '로그인', 'search', 'login']));
       expect(words.readEnding).toEqual(expect.arrayContaining(['내역', '통계', 'history', 'details']));
       expect([...words.owner].sort()).toEqual(['매출', '매장', '사장님', '셀러', '입점', '정산', '판매자'].sort());
     });
@@ -262,7 +261,7 @@ describe('AgentTextBook', () => {
       await expect(book.load()).rejects.toThrow(/question\.confirm_site.*\{host\}/);
     });
 
-    it.each(['change', 'read', 'owner'] as const)(
+    it.each(['change', 'owner'] as const)(
       '[when]:the %s word list is empty, [then]:the error names it',
       async (kind) => {
         const data = { ...seeded, words: seeded.words.filter((row) => row.kind !== kind) };

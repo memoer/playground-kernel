@@ -140,7 +140,7 @@ SELECT key, (SELECT max(version) + 1 FROM agent_texts WHERE key = 'prompt.system
 FROM agent_texts WHERE key = 'prompt.system' AND version = 1;
 ```
 
-**Words** (`agent_words`) tell the code which button labels change data (`change`), only read (`read`, `read_ending`), and which request words mean a shop-owner site (`owner`):
+**Words** (`agent_words`) tell the code which button labels change data (`change`), only read (`read_ending`, for links and tabs), and which request words mean a shop-owner site (`owner`):
 
 ```sql
 INSERT INTO agent_words (kind, word) VALUES ('change', '환불요청');
@@ -186,6 +186,7 @@ Imports run `adapter → application → domain`; the linter refuses the other d
 - **At most 3 users.** Each user has a vault at Kernel, and the Free plan allows 3.
 - **One task at a time per user.** A second message while a run is active gets 409 `RUN_IN_PROGRESS`.
 - **`allow_all` also pays and deletes.** At that permission level the agent asks nothing before it changes data.
+- **`ask_before_changes` accepts a site's pop-ups without asking.** It asks about a button only when the button's name or address has a `change` word, or when the agent itself marks the click as a change.
 - **Replays only on staging, kept one day.** Production records none.
 - **Some sites cannot be reached from Kernel's browsers:** `cardsales.or.kr` and `crefia.or.kr`. 쿠팡 and 요기요 사장님 answered Access Denied on 2026-12-21.
 - **No site is refused by name.** The agent tries every site and says honestly when one refuses.

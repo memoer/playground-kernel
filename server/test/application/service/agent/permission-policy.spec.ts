@@ -110,28 +110,20 @@ describe('PermissionPolicy at ask_before_changes', () => {
       'change_word',
     ],
     [
-      'form_submit GET',
+      'no_change_word submit in a GET form',
       read,
       facts({ name: 'Go', inputType: 'submit', formMethod: 'get' }),
       context(),
       false,
-      'form_submit',
+      'no_change_word',
     ],
     [
-      'form_submit POST',
+      'no_change_word submit in a POST form',
       read,
-      facts({ name: 'Go', inputType: 'submit', formMethod: 'post' }),
-      context(),
-      true,
-      'form_submit',
-    ],
-    [
-      'form_submit POST search form',
-      read,
-      facts({ name: 'Go', inputType: 'submit', formMethod: 'post', isSearch: true }),
+      facts({ name: '확인', inputType: 'submit', formMethod: 'post' }),
       context(),
       false,
-      'form_submit',
+      'no_change_word',
     ],
     [
       'form_submit Enter in a GET form',
@@ -149,17 +141,9 @@ describe('PermissionPolicy at ask_before_changes', () => {
       true,
       'form_submit',
     ],
-    ['navigation link', read, link('홈'), context(), false, 'navigation'],
-    [
-      'navigation checkbox',
-      read,
-      facts({ name: '옵션', tag: 'input', inputType: 'checkbox' }),
-      context(),
-      false,
-      'navigation',
-    ],
-    ['navigation switch', read, facts({ name: '알림', role: 'switch' }), context(), true, 'navigation'],
-    ['navigation javascript link', read, link('홈', 'javascript:void(0)'), context(), true, 'other_button'],
+    ['no_change_word link', read, link('홈'), context(), false, 'no_change_word'],
+    ['no_change_word switch', read, facts({ name: '알림', role: 'switch' }), context(), false, 'no_change_word'],
+    ['no_change_word javascript link', read, link('홈', 'javascript:void(0)'), context(), false, 'no_change_word'],
     [
       'typing on an approved host',
       typing(false),
@@ -185,17 +169,21 @@ describe('PermissionPolicy at ask_before_changes', () => {
       true,
       'typing',
     ],
-    ['other_button read word', read, facts({ name: '더보기' }), context(), false, 'other_button'],
-    ['other_button digits', read, facts({ name: '3' }), context(), false, 'other_button'],
-    ['other_button date', read, facts({ name: '2026-12-21' }), context(), false, 'other_button'],
-    ['other_button page mark', read, facts({ name: '>' }), context(), false, 'other_button'],
-    ['other_button unknown name', read, facts({ name: '확인' }), context(), true, 'other_button'],
-    ['other_button empty name', read, facts({ name: '' }), context(), true, 'other_button'],
-    ['other_button blank name', read, facts({ name: ' \u200B ' }), context(), true, 'other_button'],
-    ['other_button missing element', read, null, context(), true, 'other_button'],
-    ['english word inside a longer word', read, facts({ name: 'Postal code' }), context(), true, 'other_button'],
-    ['english word ending a longer word', read, facts({ name: 'Prepay view' }), context(), false, 'other_button'],
-    ['english whole word beats a read word', read, facts({ name: 'search and pay' }), context(), true, 'change_word'],
+    ['no_change_word unclear button', read, facts({ name: '확인' }), context(), false, 'no_change_word'],
+    ['no_change_word empty name', read, facts({ name: '' }), context(), false, 'no_change_word'],
+    ['change_word beside an unclear word', read, facts({ name: '결제 확인' }), context(), true, 'change_word'],
+    [
+      'declared_change on an unclear button',
+      { tool: 'click', effect: 'change' },
+      facts({ name: '확인' }),
+      context(),
+      true,
+      'declared_change',
+    ],
+    ['unseen_target missing element', read, null, context(), true, 'unseen_target'],
+    ['english word inside a longer word', read, facts({ name: 'Postal code' }), context(), false, 'no_change_word'],
+    ['english word ending a longer word', read, facts({ name: 'Prepay view' }), context(), false, 'no_change_word'],
+    ['english whole word', read, facts({ name: 'search and pay' }), context(), true, 'change_word'],
     ['not covered: reading never asks', { tool: 'read_page' }, null, context(), false, 'no_action'],
     ['log_in', { tool: 'log_in', keptLogin: true }, null, context(), false, 'login'],
   ];
@@ -354,7 +342,7 @@ describe('PermissionPolicy logging', () => {
     const lines = spy.mock.calls.map((call) => JSON.stringify(call));
     spy.mockRestore();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('other_button');
+    expect(lines[0]).toContain('no_change_word');
     expect(lines[0]).not.toContain('비밀스러운');
   });
 });
@@ -362,7 +350,6 @@ describe('PermissionPolicy logging', () => {
 describe('PermissionPolicy words are text', () => {
   const custom = (change: string[]): PermissionContext['words'] => ({
     change,
-    read: ['more'],
     readEnding: [],
     owner: [],
   });

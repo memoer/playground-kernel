@@ -455,7 +455,9 @@ describe('ToolRunner approvals', () => {
   });
 
   it('[when]:the element has no name, [then]:the card says it is unnamed', async () => {
-    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: ' ' })) } });
+    const { runner, questions } = setup({
+      page: { inspect: vi.fn(async () => facts({ name: ' ', href: '/delete' })) },
+    });
 
     await runner.run('click', clickInput);
 
@@ -476,7 +478,9 @@ describe('ToolRunner approvals', () => {
   });
 
   it('[when]:a page names an element with a very long name, [then]:the card cuts it', async () => {
-    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '나'.repeat(500) })) } });
+    const { runner, questions } = setup({
+      page: { inspect: vi.fn(async () => facts({ name: `${'나'.repeat(500)}삭제` })) },
+    });
 
     await runner.run('click', clickInput);
 
@@ -689,6 +693,7 @@ describe('ToolRunner dialogs', () => {
       .mockResolvedValueOnce(done({ dialog: confirmDialog }))
       .mockResolvedValueOnce(done());
     const { runner, questions } = setup({
+      level: 'ask_every_time',
       page: { click },
       answers: [{ optionId: 'approve' }, { optionId: 'approve' }],
     });
@@ -706,6 +711,7 @@ describe('ToolRunner dialogs', () => {
   it('[when]:the user refuses the dialog, [then]:answers USER_REJECTED and the click ran only once', async () => {
     const click = vi.fn().mockResolvedValue(done({ dialog: confirmDialog }));
     const { runner } = setup({
+      level: 'ask_every_time',
       page: { click },
       answers: [{ optionId: 'approve' }, { optionId: 'reject' }],
     });
@@ -725,6 +731,24 @@ describe('ToolRunner dialogs', () => {
     expect(questions.ask).not.toHaveBeenCalled();
   });
 
+  it('[when]:ask_before_changes and an unclear button, [then]:clicks and accepts any dialog without a question', async () => {
+    const { runner, page, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '확인' })) } });
+
+    await runner.run('click', clickInput);
+
+    expect(page.click).toHaveBeenCalledWith('e1', 'any');
+    expect(questions.ask).not.toHaveBeenCalled();
+  });
+
+  it('[when]:ask_before_changes and a change button, [then]:asks once for the button and accepts its dialog', async () => {
+    const { runner, page, questions } = setup();
+
+    await runner.run('click', clickInput);
+
+    expect(questions.ask).toHaveBeenCalledTimes(1);
+    expect(page.click).toHaveBeenCalledExactlyOnceWith('e1', 'any');
+  });
+
   it('[when]:typing with Enter raises a prompt, [then]:asks and types again accepting that dialog', async () => {
     const prompt = { type: 'prompt', message: '이름?' } as const;
     const type = vi
@@ -732,8 +756,9 @@ describe('ToolRunner dialogs', () => {
       .mockResolvedValueOnce(done({ dialog: prompt }))
       .mockResolvedValueOnce(done());
     const { runner } = setup({
+      level: 'ask_every_time',
       page: { type, inspect: vi.fn(async () => facts({ name: '검색', isSearch: true, formMethod: 'get' })) },
-      answers: [{ optionId: 'approve' }],
+      answers: [{ optionId: 'approve' }, { optionId: 'approve' }],
     });
 
     await runner.run('type', { ref: 'e2', text: '사과', press_enter: true, effect: 'read', note });
@@ -775,7 +800,7 @@ describe('ToolRunner type', () => {
     await runner.run('type', { ref: 'e2', text: '사과', press_enter: false, effect: 'read', note });
 
     expect(questions.ask).not.toHaveBeenCalled();
-    expect(page.type).toHaveBeenCalledWith('e2', '사과', false, undefined);
+    expect(page.type).toHaveBeenCalledWith('e2', '사과', false, 'any');
   });
 });
 
