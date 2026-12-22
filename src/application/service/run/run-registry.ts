@@ -111,12 +111,7 @@ export class RunRegistry {
     const interrupted = await this.runs.updateUnfinishedToInterrupted();
     for (const run of interrupted) {
       await this.guarded(run.id, 'the run_ended event', 'error', () =>
-        this.log.append(run.conversationId, 'run_ended', {
-          runId: run.id,
-          status: 'interrupted',
-          answer,
-          failureCode: 'server_restarted',
-        }),
+        this.appendInterrupted(run.conversationId, run.id, answer),
       );
     }
   }
@@ -132,12 +127,16 @@ export class RunRegistry {
         siteHost: null,
         replayIds: [],
       });
-      await this.log.append(record.conversationId, 'run_ended', {
-        runId: record.id,
-        status: 'interrupted',
-        answer,
-        failureCode: 'server_restarted',
-      });
+      await this.appendInterrupted(record.conversationId, record.id, answer);
+    });
+  }
+
+  private async appendInterrupted(conversationId: string, runId: string, answer: string): Promise<void> {
+    await this.log.append(conversationId, 'run_ended', {
+      runId,
+      status: 'interrupted',
+      answer,
+      failureCode: 'server_restarted',
     });
   }
 
