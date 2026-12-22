@@ -3,7 +3,6 @@ class ChatPage {
   static #CONVERSATION_STORAGE = 'conversationId';
   static #Unauthorized = class Unauthorized extends Error {};
   static #WORKING_TEXT = '작업 중…';
-  static #STALE_ANSWER_CODES = ['QUESTION_EXPIRED', 'NOT_FOUND', 'QUESTION_ALREADY_ANSWERED'];
   static #MODES = {
     send: { placeholder: '무엇을 도와드릴까요?', hint: '' },
     answer: { placeholder: '위 질문에 답을 적어 주세요', hint: '' },
@@ -24,7 +23,7 @@ class ChatPage {
     sending: false,
     permissionLevel: null,
     cards: new Map(),
-    openQuestion: null,
+    openQuestionId: null,
     working: null,
     workingText: ChatPage.#WORKING_TEXT,
   };
@@ -220,7 +219,7 @@ class ChatPage {
     state.lastSeq = 0;
     state.runId = null;
     state.cards.clear();
-    state.openQuestion = null;
+    state.openQuestionId = null;
     state.working = null;
     state.workingText = ChatPage.#WORKING_TEXT;
     this.#els.chat.replaceChildren();
@@ -265,9 +264,9 @@ class ChatPage {
   }
 
   #composerMode() {
-    const { openQuestion, running } = this.#state;
-    if (openQuestion) {
-      return openQuestion.kind === 'ask_user' ? 'answer' : 'card';
+    const { openQuestionId, cards, running } = this.#state;
+    if (openQuestionId !== null) {
+      return cards.get(openQuestionId).question.kind === 'ask_user' ? 'answer' : 'card';
     }
     return running ? 'working' : 'send';
   }
@@ -284,7 +283,7 @@ class ChatPage {
 
   #syncWorking() {
     const state = this.#state;
-    const wanted = state.running && !state.openQuestion;
+    const wanted = state.running && state.openQuestionId === null;
     if (!wanted) {
       if (state.working) {
         state.working.remove();
@@ -408,13 +407,13 @@ class ChatPage {
     }
 
     state.runId = result.data.activeRunId;
-    if (result.data.activeRunId) {
+    if (result.data.activeRunId !== null) {
       this.#startPolling();
       return;
     }
     this.#stopPolling();
     await this.#pollOnce();
-    state.openQuestion = null;
+    state.openQuestionId = null;
     this.#syncView();
   }
 
@@ -546,8 +545,9 @@ class ChatPage {
     const text = this.#make('p', 'card-text', String(question.text));
     const answer = this.#make('p', 'chosen', chosen);
     card.replaceChildren(text, answer);
-    if (payload.text) {
-      card.after(this.#make('div', 'bubble user', String(payload.text)));
+    if (payload.text !== undefined) {
+      const bubble = this.#make('div', 'bubble user', String(payload.text));
+      card.after(bubble);
     }
   }
 
@@ -573,20 +573,20 @@ class ChatPage {
         this.#renderImage(payload);
         break;
       case 'question_asked':
-        this.#state.openQuestion = payload.question;
+        this.#state.openQuestionId = payload.question.id;
         this.#state.workingText = ChatPage.#WORKING_TEXT;
         this.#renderQuestion(payload.question);
         break;
       case 'question_closed':
-        if (this.#state.openQuestion && this.#state.openQuestion.id === payload.questionId) {
-          this.#state.openQuestion = null;
+        if (this.#state.openQuestionId === payload.questionId) {
+          this.#state.openQuestionId = null;
         }
         this.#closeQuestion(payload);
         break;
       case 'run_ended':
         this.#state.running = false;
         this.#state.runId = null;
-        this.#state.openQuestion = null;
+        this.#state.openQuestionId = null;
         this.#state.workingText = ChatPage.#WORKING_TEXT;
         this.#appendText('div', 'bubble agent', payload.answer);
         break;
@@ -764,8 +764,8 @@ class ChatPage {
   }
 
   async #postMessage(text) {
-    const state = this.#state;
     await this.#ensureConversation();
+    const state = this.#state;
     const result = await this.#call('POST', `/conversations/${state.conversationId}/messages`, {
       clientMessageId: this.#newId(),
       text,
@@ -781,7 +781,8 @@ class ChatPage {
 
   async #postTextAnswer(text) {
     const state = this.#state;
-    const path = `/conversations/${state.conversationId}/questions/${encodeURIComponent(state.openQuestion.id)}/answer`;
+    const staleAnswerCodes = ['QUESTION_EXPIRED', 'NOT_FOUND', 'QUESTION_ALREADY_ANSWERED'];
+    const path = `/conversations/${state.conversationId}/questions/${encodeURIComponent(state.openQuestionId)}/answer`;
     const result = await this.#call('POST', path, { optionId: 'text', text });
     if (result.ok) {
       this.#finishSend();
@@ -789,7 +790,7 @@ class ChatPage {
     }
 
     const code = result.data && result.data.code;
-    if (ChatPage.#STALE_ANSWER_CODES.includes(code)) {
+    if (staleAnswerCodes.includes(code)) {
       await this.#postMessage(text);
     } else {
       this.#showNotice(this.#errorText(result, '답을 보내지 못했어요.'));
