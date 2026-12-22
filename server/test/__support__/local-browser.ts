@@ -52,10 +52,6 @@ class LocalSession implements BrowserSession {
     return this.run(() => this.page.keyboard.type(text));
   }
 
-  public async screenshot(): Promise<string> {
-    return (await this.page.screenshot({ type: 'png' })).toString('base64');
-  }
-
   public liveViewLink(): Promise<{ url: string; expiresAt: string }> {
     return Promise.reject(new Error('live view is not available in a local browser'));
   }

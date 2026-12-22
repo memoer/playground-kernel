@@ -1,6 +1,8 @@
 import { BrowserUnavailableError, type BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
 import { KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelBrowsers } from '@/adapter/outbound/kernel/kernel-browsers.js';
+import { KernelProfiles } from '@/adapter/outbound/kernel/kernel-profiles.js';
+import { KernelVaults } from '@/adapter/outbound/kernel/kernel-vaults.js';
 import { SettingsModule } from '@/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
@@ -41,7 +43,7 @@ describe('KernelBrowsers', () => {
       KERNEL_PROJECT_ID: 'project-1',
     });
     const client = KernelClientFactory.create(settings, stub.baseURL);
-    driver = new KernelBrowsers(client, settings);
+    driver = new KernelBrowsers(client, settings, new KernelProfiles(client), new KernelVaults(client));
   });
 
   const scriptCreate = (...createAnswers: Parameters<StubKernel['on']>[2][]): void => {
@@ -155,9 +157,63 @@ describe('KernelBrowsers', () => {
       expect(error).toBeInstanceOf(BrowserUnavailableError);
       expect((error as BrowserUnavailableError).code).toBe('browser_limit');
     });
+
+    it('[when]:the concurrency limit answers, [then]:one create is sent', async () => {
+      scriptCreate({ status: 429, body: { message: 'limit' } });
+
+      await expect(driver.create('u1')).rejects.toThrow();
+
+      expect(stub.called('POST', BROWSERS)).toHaveLength(1);
+    });
+
+    it.each([
+      { status: 403, code: 'kernel_unavailable', requests: 1 },
+      { status: 429, code: 'browser_limit', requests: 3 },
+    ])(
+      '[when]:the vault call answers $status, [then]:$code is thrown and no browser is created',
+      async ({ status, code, requests }) => {
+        stub.on('POST', '/vaults', { status, body: { message: 'refused' }, headers: { 'retry-after-ms': '1' } });
+
+        const error = await driver.create('u1').catch((caught: unknown) => caught);
+
+        expect(error).toBeInstanceOf(BrowserUnavailableError);
+        expect((error as BrowserUnavailableError).code).toBe(code);
+        expect(stub.called('POST', '/vaults')).toHaveLength(requests);
+        expect(stub.called('POST', BROWSERS)).toHaveLength(0);
+      },
+    );
+
+    it('[when]:the create fails once, [then]:the vault and the profile are asked for once', async () => {
+      scriptCreate({ status: 500, body: { message: 'boom' } }, created);
+
+      await driver.create('u1');
+
+      expect(stub.called('POST', '/vaults')).toHaveLength(1);
+      expect(stub.called('POST', '/profiles')).toHaveLength(1);
+    });
+
+    it.each(['/vaults', '/profiles'])(
+      '[when]:the signal aborts while POST %s is open, [then]:the create ends without a browser',
+      async (path) => {
+        stub.on('POST', path, 'hang');
+        scriptCreate(created);
+        const cancel = new AbortController();
+
+        const pending = driver.create('u1', cancel.signal).catch((caught: unknown) => caught);
+        await vi.waitFor(() => expect(stub.called('POST', path)).toHaveLength(1));
+        cancel.abort();
+
+        expect(await pending).toBeInstanceOf(BrowserUnavailableError);
+        expect(stub.called('POST', BROWSERS)).toHaveLength(0);
+      },
+    );
   });
 
   describe('session calls', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('[when]:the connection drops on a click, [then]:the click is sent once and the result is connection_lost', async () => {
       stub.on('POST', EXECUTE, measured(0, 87));
       stub.on('POST', CLICK, 'drop', ok);
@@ -421,13 +477,6 @@ describe('KernelBrowsers', () => {
       expect(stub.called('POST', '/browsers/sess-1/replays/r1/stop')).toHaveLength(1);
     });
 
-    it('[when]:a screenshot is taken, [then]:it comes back as base64', async () => {
-      stub.on('POST', '/browsers/sess-1/computer/screenshot', { status: 200, body: Buffer.from('png-bytes') });
-      const session = await open();
-
-      await expect(session.screenshot()).resolves.toBe(Buffer.from('png-bytes').toString('base64'));
-    });
-
     it('[when]:the deadline has passed, [then]:the replay stop and the delete send no request', async () => {
       const session = await open();
 
@@ -443,6 +492,80 @@ describe('KernelBrowsers', () => {
       const session = await open();
 
       await expect(session.delete()).resolves.toBeUndefined();
+    });
+
+    it.each([
+      {
+        call: 'drag',
+        path: '/browsers/sess-1/computer/drag_mouse',
+        act: (session: BrowserSession) => session.dragMouse({ x: 1, y: 2 }, { x: 3, y: 4 }),
+      },
+      {
+        call: 'scroll',
+        path: '/browsers/sess-1/computer/scroll',
+        act: (session: BrowserSession) => session.scrollMouse(5, 6, 3),
+      },
+    ])(
+      '[when]:the connection drops on a $call, [then]:it is sent once and the result is connection_lost',
+      async ({ path, act }) => {
+        stub.on('POST', EXECUTE, measured(0, 87));
+        stub.on('POST', path, 'drop', ok);
+        const session = await open();
+
+        const result = await act(session);
+
+        expect(result).toEqual({ ok: false, code: 'connection_lost' });
+        expect(stub.called('POST', path)).toHaveLength(1);
+      },
+    );
+
+    it('[when]:the browser answers 404 to a click, [then]:the result is browser_gone', async () => {
+      stub.on('POST', EXECUTE, measured(0, 87));
+      stub.on('POST', '/browsers/sess-1/computer/click_mouse', notFound);
+      const session = await open();
+
+      expect(await session.clickMouse(10, 20)).toEqual({ ok: false, code: 'browser_gone' });
+    });
+
+    it.each([
+      {
+        call: 'live view call',
+        path: '/browsers/sess-1/live_view',
+        act: (session: BrowserSession) => session.liveViewLink(),
+      },
+      {
+        call: 'replay start',
+        path: '/browsers/sess-1/replays',
+        act: (session: BrowserSession) => session.startReplay(),
+      },
+      {
+        call: 'replay stop',
+        path: '/browsers/sess-1/replays/r1/stop',
+        act: (session: BrowserSession) => session.stopReplay('r1'),
+      },
+    ])(
+      '[when]:the server fails on the $call, [then]:kernel_unavailable is thrown after two retries',
+      async ({ path, act }) => {
+        const serverError = { status: 500, body: { message: 'boom' }, headers: { 'retry-after-ms': '1' } };
+        stub.on('POST', path, serverError);
+        const session = await open();
+
+        const error = await act(session).catch((caught: unknown) => caught);
+
+        expect(error).toBeInstanceOf(BrowserUnavailableError);
+        expect((error as BrowserUnavailableError).code).toBe('kernel_unavailable');
+        expect(stub.called('POST', path)).toHaveLength(3);
+      },
+    );
+
+    it('[when]:the live view answer has no expiry, [then]:the link expires 600 seconds from now', async () => {
+      stub.on('POST', '/browsers/sess-1/live_view', { status: 200, body: { url: 'https://live.example/abc' } });
+      const session = await open();
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-01T00:00:00Z') });
+
+      const link = await session.liveViewLink();
+
+      expect(link.expiresAt).toBe('2030-01-01T00:10:00.000Z');
     });
   });
 

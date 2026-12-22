@@ -5,12 +5,10 @@ import type {
   AnswerQuestionResult,
 } from '@/application/port/inbound/answer-question.port.js';
 import { QuestionExpiredError } from '@/application/service/agent/collaborators.js';
-import {
-  InvalidAnswerError,
-  QuestionAlreadyAnsweredError,
-  QuestionDesk,
-  QuestionNotFoundError,
-} from '@/application/service/conversation/question-desk.js';
+import { InvalidAnswerError } from '@/application/service/conversation/invalid-answer-error.js';
+import { QuestionAlreadyAnsweredError } from '@/application/service/conversation/question-already-answered-error.js';
+import { QuestionDesk } from '@/application/service/conversation/question-desk.js';
+import { QuestionNotFoundError } from '@/application/service/conversation/question-not-found-error.js';
 
 @Injectable()
 export class AnswerQuestionHandler implements AnswerQuestion {

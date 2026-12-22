@@ -121,6 +121,21 @@ describe('KernelVaults', () => {
       expect((failure as VaultUnavailableError).code).toBe('vault_limit');
     });
 
+    it.each([
+      { status: 402, code: 'vault_limit', requests: 1 },
+      { status: 429, code: 'vault_limit', requests: 3 },
+      { status: 500, code: 'kernel_unavailable', requests: 3 },
+    ])('[when]:the vault call answers $status, [then]:throws $code', async ({ status, code, requests }) => {
+      stub.reset();
+      stub.on('POST', VAULTS, { status, body: { message: 'refused' }, headers: { 'retry-after-ms': '1' } });
+
+      const failure = await vaults.openItem('u1', 'example.com', 'Example').catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(VaultUnavailableError);
+      expect((failure as VaultUnavailableError).code).toBe(code);
+      expect(stub.called('POST', VAULTS)).toHaveLength(requests);
+    });
+
     it('[when]:Kernel is down, [then]:throws kernel_unavailable', async () => {
       stub.on('PUT', ITEM, { status: 500, body: {} });
 

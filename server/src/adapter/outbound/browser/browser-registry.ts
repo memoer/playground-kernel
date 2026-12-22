@@ -5,94 +5,23 @@ import {
   type ActiveBrowser,
   type ActiveBrowsers,
   type BrowserDriver,
-  type BrowserSession,
-  type CodeResult,
 } from '@/adapter/outbound/browser/browser-driver.js';
 import { PageOperator } from '@/adapter/outbound/browser/page-operator.js';
 import { PageReader } from '@/adapter/outbound/browser/page-reader.js';
-import {
-  BrowserRestartedError,
-  type ActionResult,
-  type BrowserPage,
-  type BrowserPages,
-  type BrowserSummary,
-  type ElementFacts,
-  type PageDialog,
-  type PageView,
-  type ScreenPoint,
-  type TemporaryLink,
+import { RunPage, type Act, type Entry } from '@/adapter/outbound/browser/run-page.js';
+import { WatchedSession } from '@/adapter/outbound/browser/watched-session.js';
+import type {
+  BrowserPage,
+  BrowserPages,
+  BrowserSummary,
+  TemporaryLink,
 } from '@/application/port/outbound/browser-page.port.js';
-import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { BrowserRestartedError } from '@/application/port/outbound/browser-restarted-error.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { SETTINGS, type Settings } from '@/settings.js';
 import { ErrorText } from '@/lib/error-text.js';
-
-class WatchedSession implements BrowserSession {
-  public lost = false;
-  public signal: AbortSignal | undefined;
-
-  public constructor(private readonly inner: BrowserSession) {}
-
-  public get sessionId(): string {
-    return this.inner.sessionId;
-  }
-
-  public execute(code: string, options?: { repeatable?: boolean }): Promise<CodeResult> {
-    return this.watch(this.inner.execute(code, { ...options, signal: this.signal }));
-  }
-
-  public clickMouse(x: number, y: number): Promise<CodeResult> {
-    return this.watch(this.inner.clickMouse(x, y, this.signal));
-  }
-
-  public dragMouse(from: ScreenPoint, to: ScreenPoint): Promise<CodeResult> {
-    return this.watch(this.inner.dragMouse(from, to, this.signal));
-  }
-
-  public scrollMouse(x: number, y: number, steps: number): Promise<CodeResult> {
-    return this.watch(this.inner.scrollMouse(x, y, steps, this.signal));
-  }
-
-  public typeText(text: string): Promise<CodeResult> {
-    return this.watch(this.inner.typeText(text, this.signal));
-  }
-
-  public screenshot(): Promise<string> {
-    return this.inner.screenshot(this.signal);
-  }
-
-  public liveViewLink(): Promise<TemporaryLink> {
-    return this.inner.liveViewLink(this.signal);
-  }
-
-  public startReplay(): Promise<string> {
-    return this.inner.startReplay(this.signal);
-  }
-
-  public stopReplay(replayId: string, signal?: AbortSignal): Promise<void> {
-    return this.inner.stopReplay(replayId, signal);
-  }
-
-  public delete(signal?: AbortSignal): Promise<void> {
-    return this.inner.delete(signal);
-  }
-
-  private async watch(call: Promise<CodeResult>): Promise<CodeResult> {
-    const result = await call;
-    if (!result.ok && result.code === 'browser_gone') {
-      this.lost = true;
-    }
-    return result;
-  }
-}
-
-interface Entry {
-  readonly userId: string;
-  readonly conversationId: string;
-  readonly session: WatchedSession;
-  readonly reader: PageReader;
-  readonly operator: PageOperator;
-  deleted: boolean;
-}
 
 interface RunState {
   readonly run: RunContext;
@@ -106,68 +35,6 @@ interface RunState {
   ended: boolean;
   replayId: string | null;
   readonly replayIds: string[];
-}
-
-type Act = <T>(call: (entry: Entry) => Promise<T>) => Promise<T>;
-
-class RunPage implements BrowserPage {
-  public constructor(
-    private readonly act: Act,
-    private readonly afterOpen: (entry: Entry, url: string) => Promise<void>,
-  ) {}
-
-  public open(url: string): Promise<PageView> {
-    return this.act(async (entry) => {
-      const view = await entry.operator.open(url);
-      await this.afterOpen(entry, url);
-      return view;
-    });
-  }
-
-  public currentUrl(): Promise<string> {
-    return this.act((entry) => entry.operator.currentUrl());
-  }
-
-  public read(part: number): Promise<PageView> {
-    return this.act((entry) => entry.reader.read(part));
-  }
-
-  public look(): Promise<string> {
-    return this.act((entry) => entry.reader.look());
-  }
-
-  public inspect(ref: string): Promise<ElementFacts | null> {
-    return this.act((entry) => entry.operator.inspect(ref));
-  }
-
-  public inspectAt(x: number, y: number): Promise<ElementFacts | null> {
-    return this.act((entry) => entry.operator.inspectAt(x, y));
-  }
-
-  public click(ref: string, acceptDialog?: PageDialog | 'any'): Promise<ActionResult> {
-    return this.act((entry) => entry.operator.click(ref, acceptDialog));
-  }
-
-  public type(
-    ref: string,
-    text: string,
-    pressEnter: boolean,
-    acceptDialog?: PageDialog | 'any',
-  ): Promise<ActionResult> {
-    return this.act((entry) => entry.operator.type(ref, text, pressEnter, acceptDialog));
-  }
-
-  public clickAt(x: number, y: number, text: string | null): Promise<ActionResult> {
-    return this.act((entry) => entry.operator.clickAt(x, y, text));
-  }
-
-  public drag(from: ScreenPoint, to: ScreenPoint): Promise<ActionResult> {
-    return this.act((entry) => entry.operator.drag(from, to));
-  }
-
-  public scroll(x: number, y: number, steps: number): Promise<string> {
-    return this.act((entry) => entry.operator.scroll(x, y, steps));
-  }
 }
 
 @Injectable()

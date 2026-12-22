@@ -2,7 +2,8 @@ import { sql, type Kysely } from 'kysely';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AgentTextAdapter } from '@/adapter/outbound/repository/agent-text.adapter.js';
 import type { AgentTextData, AgentTextPort } from '@/application/port/outbound/agent-text.port.js';
-import { AgentTextBook, type SentenceKey } from '@/application/service/agent/agent-texts.js';
+import { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
+import type { SentenceKey } from '@/application/service/agent/agent-texts.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
 const values: Record<string, string> = {

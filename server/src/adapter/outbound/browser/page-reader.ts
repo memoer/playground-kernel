@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
-import { PageReadError, SecretOnPageError, type PageView } from '@/application/port/outbound/browser-page.port.js';
+import type { PageView } from '@/application/port/outbound/browser-page.port.js';
+import { PageReadError } from '@/application/port/outbound/page-read-error.js';
+import { SecretOnPageError } from '@/application/port/outbound/secret-on-page-error.js';
 import type { BrowserSession, SecretGate } from './browser-driver.js';
 import { EMPTY_ALL_FRAMES } from './guarded-fields.js';
 import { PageStatusClassifier } from './page-status.js';

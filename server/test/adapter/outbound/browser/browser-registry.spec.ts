@@ -8,9 +8,11 @@ import {
   type CodeResult,
 } from '@/adapter/outbound/browser/browser-driver.js';
 import { BrowserRegistry } from '@/adapter/outbound/browser/browser-registry.js';
-import { SecretOnPageError } from '@/application/port/outbound/browser-page.port.js';
-import { BrowserRestartedError } from '@/application/port/outbound/browser-page.port.js';
-import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { SecretOnPageError } from '@/application/port/outbound/secret-on-page-error.js';
+import { BrowserRestartedError } from '@/application/port/outbound/browser-restarted-error.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import type { Settings } from '@/settings.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
 import { unusedTexts } from '../../../__support__/agent-texts.js';
@@ -59,10 +61,6 @@ class FakeSession implements BrowserSession {
 
   public typeText(text: string): Promise<CodeResult> {
     return this.inner.typeText(text);
-  }
-
-  public screenshot(): Promise<string> {
-    return this.inner.screenshot();
   }
 
   public liveViewLink(): Promise<{ url: string; expiresAt: string }> {

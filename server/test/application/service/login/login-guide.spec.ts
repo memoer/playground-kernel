@@ -15,7 +15,7 @@ import {
   type VaultItemState,
 } from '@/application/port/outbound/login-vault.port.js';
 import type { SavedLoginStatus } from '@/application/port/outbound/saved-login.port.js';
-import { AgentTextBook } from '@/application/service/agent/agent-texts.js';
+import { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
 import {
   QuestionExpiredError,
   type LoginRequest,
@@ -27,7 +27,9 @@ import {
 import { LoginGuide } from '@/application/service/login/login-guide.js';
 import { SavedSiteDirectory } from '@/application/service/site/site-directory.js';
 import { SiteTable } from '@/application/service/site/site-table.js';
-import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
 type Scripted = string | Error | ((question: NewQuestion) => Promise<UserAnswer>);

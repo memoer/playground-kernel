@@ -83,22 +83,3 @@ export interface BrowserPages {
   deleteProfile(userId: string): Promise<void>;
   deleteAll(signal?: AbortSignal): Promise<void>;
 }
-
-export class BrowserRestartedError extends Error {}
-
-export class SecretOnPageError extends Error {
-  public readonly code = 'SECRET_ON_PAGE';
-
-  public constructor() {
-    super('SECRET_ON_PAGE');
-  }
-}
-
-export class PageReadError extends Error {
-  public constructor(
-    public readonly code: 'page_error' | 'page_timeout' | 'connection_lost' | 'browser_gone',
-    options?: ErrorOptions,
-  ) {
-    super(code, options);
-  }
-}
