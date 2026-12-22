@@ -18,8 +18,8 @@ describe('UserAdapter', () => {
   });
 
   it('[when]:users exist, [then]:findAllIds lists every one of them', async () => {
-    const first = await adapter.insertDisplayNameAndAccessKeyHash('a', crypto.randomUUID());
-    const second = await adapter.insertDisplayNameAndAccessKeyHash('b', crypto.randomUUID());
+    const first = await adapter.add('a', crypto.randomUUID());
+    const second = await adapter.add('b', crypto.randomUUID());
 
     expect(await adapter.findAllIds()).toEqual(expect.arrayContaining([first.id, second.id]));
   });

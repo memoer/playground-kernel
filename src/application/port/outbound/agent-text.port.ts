@@ -2,19 +2,19 @@ export const AGENT_TEXT_PORT = Symbol('AGENT_TEXT_PORT');
 
 export type AgentWordKind = 'change' | 'read' | 'read_ending' | 'owner';
 
-export interface AgentTextRow {
+export interface AgentText {
   key: string;
   content: string;
 }
 
-export interface AgentWordRow {
+export interface AgentWord {
   kind: AgentWordKind;
   word: string;
 }
 
 export interface AgentTextData {
-  texts: AgentTextRow[];
-  words: AgentWordRow[];
+  texts: AgentText[];
+  words: AgentWord[];
 }
 
 export interface AgentTextPort {

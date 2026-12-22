@@ -67,6 +67,6 @@ export interface RunPort {
   updateStatus(runId: string, status: 'running' | 'waiting_for_user'): Promise<boolean>;
   updateToEnded(runId: string, ended: EndedRun): Promise<boolean>;
   updateUnfinishedToInterrupted(): Promise<InterruptedRun[]>;
-  updateKernelTaskId(runId: string, taskId: string): Promise<void>;
-  updateReportedAt(runId: string): Promise<void>;
+  attachKernelTask(runId: string, taskId: string): Promise<void>;
+  markReported(runId: string): Promise<void>;
 }

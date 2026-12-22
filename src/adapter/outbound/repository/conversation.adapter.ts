@@ -31,7 +31,7 @@ export class ConversationAdapter implements ConversationPort {
     return { id: row.id, userId: row.user_id, lastEventSeq: row.last_event_seq, endedAt: row.ended_at };
   }
 
-  public async findLastEventSeqById(id: string): Promise<number | null> {
+  public async findLastEventSeq(id: string): Promise<number | null> {
     const row = await this.db
       .selectFrom('conversations')
       .select('last_event_seq')
@@ -40,7 +40,7 @@ export class ConversationAdapter implements ConversationPort {
     return row?.last_event_seq ?? null;
   }
 
-  public async updateEndedAtById(id: string): Promise<void> {
+  public async end(id: string): Promise<void> {
     await this.db
       .updateTable('conversations')
       .set({ ended_at: sql<Date>`COALESCE(ended_at, now())` })

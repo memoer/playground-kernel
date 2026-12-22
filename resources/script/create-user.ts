@@ -33,7 +33,7 @@ export class CreateUser {
       return 1;
     }
     const accessKey = CreateUser.generateAccessKey(this.deps.appEnv);
-    const user = await this.deps.users.insertDisplayNameAndAccessKeyHash(displayName, AccessKey.hash(accessKey));
+    const user = await this.deps.users.add(displayName, AccessKey.hash(accessKey));
     this.deps.print(`created user ${user.id} (${user.displayName})`);
     this.deps.print(`access key, shown only now: ${accessKey}`);
     return 0;

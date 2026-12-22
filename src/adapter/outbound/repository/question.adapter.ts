@@ -3,13 +3,13 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
-import type { NewQuestionRow, QuestionPort, QuestionRow } from '@/application/port/outbound/question.port.js';
+import type { NewStoredQuestion, QuestionPort, StoredQuestion } from '@/application/port/outbound/question.port.js';
 
 @Injectable()
 export class QuestionAdapter implements QuestionPort {
   public constructor(@Inject(DATABASE) private readonly db: Kysely<Database>) {}
 
-  public async insert(question: NewQuestionRow): Promise<void> {
+  public async insert(question: NewStoredQuestion): Promise<void> {
     await this.db
       .insertInto('questions')
       .values({
@@ -24,17 +24,17 @@ export class QuestionAdapter implements QuestionPort {
       .execute();
   }
 
-  public async findById(questionId: string): Promise<QuestionRow | null> {
+  public async findById(questionId: string): Promise<StoredQuestion | null> {
     const row = await this.selectRows().where('questions.id', '=', questionId).executeTakeFirst();
     return row ? this.toRow(row) : null;
   }
 
-  public async findAllPending(): Promise<QuestionRow[]> {
+  public async findAllPending(): Promise<StoredQuestion[]> {
     const rows = await this.selectRows().where('questions.status', '=', 'pending').execute();
     return rows.map((row) => this.toRow(row));
   }
 
-  public async findPendingByConversationId(conversationId: string): Promise<QuestionRow | null> {
+  public async findPendingByConversationId(conversationId: string): Promise<StoredQuestion | null> {
     const row = await this.selectRows()
       .where('runs.conversation_id', '=', conversationId)
       .where('questions.status', '=', 'pending')
@@ -60,7 +60,9 @@ export class QuestionAdapter implements QuestionPort {
       ]);
   }
 
-  private toRow(row: Awaited<ReturnType<ReturnType<QuestionAdapter['selectRows']>['execute']>>[number]): QuestionRow {
+  private toRow(
+    row: Awaited<ReturnType<ReturnType<QuestionAdapter['selectRows']>['execute']>>[number],
+  ): StoredQuestion {
     return {
       id: row.id,
       runId: row.run_id,

@@ -30,7 +30,7 @@ export class UserAdapter implements UserPort {
     return rows.map((row) => row.id);
   }
 
-  public async insertDisplayNameAndAccessKeyHash(displayName: string, accessKeyHash: string): Promise<UserRecord> {
+  public async add(displayName: string, accessKeyHash: string): Promise<UserRecord> {
     const row = await this.db
       .insertInto('users')
       .values({ display_name: displayName, access_key_hash: accessKeyHash, revoked_at: null })

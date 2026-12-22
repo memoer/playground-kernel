@@ -201,7 +201,7 @@ describe('RunAdapter', () => {
     await adapter.updateToEnded(noHost.run.id, { ...ended, siteHost: null });
     const reported = await adapter.insert(message(seed));
     await adapter.updateToEnded(reported.run.id, ended);
-    await adapter.updateReportedAt(reported.run.id);
+    await adapter.markReported(reported.run.id);
     const active = await adapter.insert(message(seed));
 
     const ids = (await adapter.findUnreported()).map((r) => r.id);
@@ -215,7 +215,7 @@ describe('RunAdapter', () => {
   it('[when]:a task id is saved, [then]:findById returns it and observations come back in order', async () => {
     const seed = await seedConversation();
     const { run } = await adapter.insert(message(seed));
-    await adapter.updateKernelTaskId(run.id, 'task-1');
+    await adapter.attachKernelTask(run.id, 'task-1');
     const at = new Date('2026-12-21T01:00:00Z');
     await db
       .insertInto('run_observations')

@@ -90,7 +90,7 @@ describe('EventLog', () => {
 
     const events = await log.after(run.conversationId, 0);
     expect(events.map((e) => e.seq)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
-    expect(await conversations.findLastEventSeqById(run.conversationId)).toBe(20);
+    expect(await conversations.findLastEventSeq(run.conversationId)).toBe(20);
   });
 
   it('[when]:events are read after 0, after the last and past the end, [then]:all, none and none come back', async () => {
@@ -172,12 +172,12 @@ describe('EventLog', () => {
     const run = await seedRun();
     await log.append(run.conversationId, 'notice', {});
 
-    await conversations.updateEndedAtById(run.conversationId);
+    await conversations.end(run.conversationId);
     expect((await conversations.findByIdAndUserId(run.conversationId, run.userId))?.endedAt).toBeInstanceOf(Date);
 
     await conversations.deleteById(run.conversationId);
     expect(await conversations.findByIdAndUserId(run.conversationId, run.userId)).toBeNull();
-    expect(await conversations.findLastEventSeqById(run.conversationId)).toBeNull();
+    expect(await conversations.findLastEventSeq(run.conversationId)).toBeNull();
     expect(await log.after(run.conversationId, 0)).toEqual([]);
   });
 

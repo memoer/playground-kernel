@@ -220,7 +220,7 @@ export class LoginGuide implements LoginDesk {
     try {
       if (reopening) {
         row = previous;
-        await this.logins.updateRunIdById(row.id, run.runId);
+        await this.logins.assignRun(row.id, run.runId);
         item = await this.vault.reopenForm(run.userId, host);
       } else {
         row = await this.logins.insertCollecting({
@@ -235,7 +235,7 @@ export class LoginGuide implements LoginDesk {
           await this.restore(row, previous);
           throw error;
         }
-        await this.logins.updateItemIdById(row.id, item.itemId);
+        await this.logins.attachItem(row.id, item.itemId);
       }
     } catch (error) {
       if (error instanceof VaultUnavailableError && error.code === 'vault_limit') {

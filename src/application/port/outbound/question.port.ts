@@ -2,7 +2,7 @@ export const QUESTION_PORT = Symbol('QUESTION_PORT');
 
 export type QuestionStatus = 'pending' | 'answered' | 'expired' | 'cancelled';
 
-export interface NewQuestionRow {
+export interface NewStoredQuestion {
   id: string;
   runId: string;
   kind: string;
@@ -10,7 +10,7 @@ export interface NewQuestionRow {
   expiresAt: Date;
 }
 
-export interface QuestionRow {
+export interface StoredQuestion {
   id: string;
   runId: string;
   conversationId: string;
@@ -23,10 +23,10 @@ export interface QuestionRow {
 }
 
 export interface QuestionPort {
-  insert(question: NewQuestionRow): Promise<void>;
-  findById(questionId: string): Promise<QuestionRow | null>;
-  findAllPending(): Promise<QuestionRow[]>;
-  findPendingByConversationId(conversationId: string): Promise<QuestionRow | null>;
+  insert(question: NewStoredQuestion): Promise<void>;
+  findById(questionId: string): Promise<StoredQuestion | null>;
+  findAllPending(): Promise<StoredQuestion[]>;
+  findPendingByConversationId(conversationId: string): Promise<StoredQuestion | null>;
   updateToAnswered(questionId: string, answer: object): Promise<boolean>;
   updateToClosed(questionId: string, status: 'expired' | 'cancelled'): Promise<boolean>;
 }

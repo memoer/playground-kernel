@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { TemporaryLink } from '@/application/port/outbound/browser-page.port.js';
-import { QUESTION_PORT, type QuestionPort, type QuestionRow } from '@/application/port/outbound/question.port.js';
+import { QUESTION_PORT, type QuestionPort, type StoredQuestion } from '@/application/port/outbound/question.port.js';
 import { RUN_PORT, type RunPort } from '@/application/port/outbound/run.port.js';
 import { CLOCK, type Clock } from '@/lib/korea-date.js';
 import {
@@ -190,7 +190,7 @@ export class QuestionDesk implements UserQuestions {
     }
   }
 
-  private validate(row: QuestionRow, answer: UserAnswer): UserAnswer {
+  private validate(row: StoredQuestion, answer: UserAnswer): UserAnswer {
     const payload = row.payload as QuestionPayload;
     if (!payload.options.some((option) => option.id === answer.optionId)) {
       throw new InvalidAnswerError(`option ${answer.optionId} is not offered`);
@@ -220,7 +220,7 @@ export class QuestionDesk implements UserQuestions {
     return subject.userId === userId && subject.conversationId === conversationId;
   }
 
-  private checkSameAnswer(row: QuestionRow, given: UserAnswer): void {
+  private checkSameAnswer(row: StoredQuestion, given: UserAnswer): void {
     const stored = row.answer as UserAnswer | null;
     if (stored?.optionId !== given.optionId || stored.text !== given.text) {
       throw new QuestionAlreadyAnsweredError();

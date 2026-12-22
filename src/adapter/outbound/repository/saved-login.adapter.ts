@@ -86,7 +86,7 @@ export class SavedLoginAdapter implements SavedLoginPort {
     return this.toLogin(row);
   }
 
-  public async updateItemIdById(id: string, itemId: string): Promise<void> {
+  public async attachItem(id: string, itemId: string): Promise<void> {
     await this.db.updateTable('saved_logins').set({ item_id: itemId }).where('id', '=', id).execute();
   }
 
@@ -94,7 +94,7 @@ export class SavedLoginAdapter implements SavedLoginPort {
     await this.db.updateTable('saved_logins').set({ status }).where('id', '=', id).execute();
   }
 
-  public async updateRunIdById(id: string, runId: string): Promise<void> {
+  public async assignRun(id: string, runId: string): Promise<void> {
     await this.db.updateTable('saved_logins').set({ run_id: runId }).where('id', '=', id).execute();
   }
 

@@ -171,11 +171,11 @@ export class RunAdapter implements RunPort {
     });
   }
 
-  public async updateKernelTaskId(runId: string, taskId: string): Promise<void> {
+  public async attachKernelTask(runId: string, taskId: string): Promise<void> {
     await this.db.updateTable('runs').set({ kernel_task_id: taskId }).where('id', '=', runId).execute();
   }
 
-  public async updateReportedAt(runId: string): Promise<void> {
+  public async markReported(runId: string): Promise<void> {
     await this.db
       .updateTable('runs')
       .set({ reported_at: sql<Date>`now()` })

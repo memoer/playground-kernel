@@ -36,7 +36,7 @@ export class RunReporter {
       this.logger.warn(`Kernel did not accept the report of run ${run.id}: ${ErrorText.of(error)}`);
       return;
     }
-    await this.runs.updateReportedAt(run.id);
+    await this.runs.markReported(run.id);
     if (run.status === 'failed' && sessionId) {
       await this.logBrowserEvents(run, sessionId);
     }
@@ -56,7 +56,7 @@ export class RunReporter {
       return run.kernelTaskId;
     }
     const taskId = await this.reports.createTask({ runId: run.id, host, sessionId, startedAt: run.createdAt });
-    await this.runs.updateKernelTaskId(run.id, taskId);
+    await this.runs.attachKernelTask(run.id, taskId);
     return taskId;
   }
 
