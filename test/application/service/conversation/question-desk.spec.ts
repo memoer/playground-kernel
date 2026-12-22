@@ -154,6 +154,25 @@ describe('QuestionDesk', () => {
     ]);
   });
 
+  it('[when]:the run status update fails after the answer was recorded, [then]:the answer call succeeds and the close is still logged', async () => {
+    const { run } = await seedRun();
+    const waiting = desk.ask(run, approve);
+    const question = await opened(run);
+    vi.spyOn(runs, 'updateStatus').mockRejectedValueOnce(new Error('database blinked'));
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    await expect(
+      desk.answer(run.userId, run.conversationId, question.id, { optionId: 'approve' }),
+    ).resolves.toBeUndefined();
+
+    expect(await waiting).toEqual({ optionId: 'approve' });
+    const closed = (await events(run)).filter((e) => e.type === 'question_closed');
+    expect(closed.map((e) => e.payload)).toEqual([
+      { questionId: question.id, status: 'answered', optionId: 'approve' },
+    ]);
+    expect(warn.mock.calls.some(([message]) => String(message).includes(run.runId))).toBe(true);
+  });
+
   const confirmSite: NewQuestion = {
     kind: 'confirm_site',
     text: '이 사이트가 맞나요?',

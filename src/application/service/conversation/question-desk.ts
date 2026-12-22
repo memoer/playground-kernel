@@ -272,11 +272,21 @@ export class QuestionDesk implements UserQuestions {
     this.release(entry);
     try {
       if (backToRunning) {
-        await this.runs.updateStatus(entry.runId, 'running');
+        await this.backToRunning(entry.runId);
       }
       await this.log.append(entry.conversationId, 'question_closed', closed);
     } finally {
       settle();
+    }
+  }
+
+  private async backToRunning(runId: string): Promise<void> {
+    try {
+      await this.runs.updateStatus(runId, 'running');
+    } catch (error) {
+      this.logger.warn(
+        `run ${runId} could not be set back to running after its question closed: ${ErrorText.of(error)}`,
+      );
     }
   }
 
