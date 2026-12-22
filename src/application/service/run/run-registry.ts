@@ -73,6 +73,10 @@ export class RunRegistry {
       case 'busy':
         return { kind: 'busy', conversationId: insertion.run.conversationId, runId: insertion.run.id };
       case 'started':
+        if (this.stopping) {
+          await this.endUnlaunched(insertion.run);
+          return { kind: 'stopping' };
+        }
         this.launch(insertion.run, input.permissionLevel);
         return { kind: 'started', runId: insertion.run.id };
       default:
@@ -116,6 +120,26 @@ export class RunRegistry {
         }),
       );
     }
+  }
+
+  private async endUnlaunched(record: RunRecord): Promise<void> {
+    await this.guarded(record.id, 'the interruption', 'error', async () => {
+      const answer = (await this.book.load()).say('failure.server_restarted');
+      await this.runs.updateToEnded(record.id, {
+        status: 'interrupted',
+        answer,
+        result: 'unknown',
+        failureCode: 'server_restarted',
+        siteHost: null,
+        replayIds: [],
+      });
+      await this.log.append(record.conversationId, 'run_ended', {
+        runId: record.id,
+        status: 'interrupted',
+        answer,
+        failureCode: 'server_restarted',
+      });
+    });
   }
 
   private launch(record: RunRecord, permissionLevel: PermissionLevel): void {

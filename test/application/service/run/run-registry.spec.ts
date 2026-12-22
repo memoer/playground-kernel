@@ -787,6 +787,27 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       expect(reporterSignal?.aborted).toBe(true);
     });
 
+    it('[when]:abortAll runs while a message is being inserted, [then]:the run never works, ends interrupted with its event, and the sender gets stopping', async () => {
+      const gate = deferred();
+      const insert = runs.insert.bind(runs);
+      vi.spyOn(runs, 'insert').mockImplementation(async (input) => {
+        await gate.promise;
+        return insert(input);
+      });
+      const starting = registry.start(message('늦은 메시지'));
+      await registry.abortAll();
+
+      gate.resolve();
+
+      expect(await starting).toEqual({ kind: 'stopping' });
+      const events = await log.after(conversationId, 0);
+      const ended = events.find((event) => event.type === 'run_ended');
+      expect(seen).toHaveLength(0);
+      expect(ended?.payload).toMatchObject({ status: 'interrupted', failureCode: 'server_restarted' });
+      const stored = await db.selectFrom('runs').select(['status', 'failure_code']).execute();
+      expect(stored).toEqual([{ status: 'interrupted', failure_code: 'server_restarted' }]);
+    });
+
     it('[when]:the server starts with runs left running, [then]:they become interrupted', async () => {
       const row = await runs.insert({ conversationId, userId, clientMessageId: 'left', userText: 'x' });
 

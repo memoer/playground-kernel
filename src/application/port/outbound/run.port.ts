@@ -31,7 +31,7 @@ export type RunInsertion =
   { kind: 'started'; run: RunRecord } | { kind: 'repeated'; run: RunRecord } | { kind: 'busy'; run: RunRecord };
 
 export interface EndedRun {
-  status: 'completed' | 'failed' | 'cancelled';
+  status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
   answer: string;
   result: RunResult;
   failureCode: FailureCode | null;
