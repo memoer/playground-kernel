@@ -16,7 +16,10 @@ function unavailable(error: unknown): VaultUnavailableError {
   if (error instanceof VaultUnavailableError) {
     return error;
   }
-  return new VaultUnavailableError('kernel_unavailable');
+  if (!(error instanceof Kernel.APIError)) {
+    throw error;
+  }
+  return new VaultUnavailableError('kernel_unavailable', { cause: error });
 }
 
 function toState(item: Kernel.Vaults.VaultItem): VaultItemState {
@@ -46,7 +49,10 @@ export class KernelVaults implements LoginVault {
         error instanceof Kernel.PermissionDeniedError ||
         error instanceof Kernel.RateLimitError ||
         (error instanceof Kernel.APIError && error.status === 402);
-      throw new VaultUnavailableError(limited ? 'vault_limit' : 'kernel_unavailable');
+      if (!(error instanceof Kernel.APIError)) {
+        throw error;
+      }
+      throw new VaultUnavailableError(limited ? 'vault_limit' : 'kernel_unavailable', { cause: error });
     }
     try {
       const item = await this.client.vaults.items.upsert(key, {
@@ -137,7 +143,10 @@ export class KernelVaults implements LoginVault {
       }
       return 'unknown';
     } catch (error) {
-      const refused = error instanceof Kernel.APIError && typeof error.status === 'number' && error.status < 500;
+      if (!(error instanceof Kernel.APIError)) {
+        throw error;
+      }
+      const refused = typeof error.status === 'number' && error.status < 500;
       return refused && error.status !== 429 ? 'failed' : 'unknown';
     }
   }

@@ -12,15 +12,27 @@ import { KERNEL_CLIENT } from './kernel-client.js';
 
 const SEND_ONCE = { maxRetries: 0 };
 
+function sendOnce(signal?: AbortSignal): { maxRetries: number; signal: AbortSignal | undefined } {
+  return { ...SEND_ONCE, signal };
+}
+
 function isNotFound(error: unknown): boolean {
   return error instanceof Kernel.NotFoundError;
 }
 
 function unavailable(error: unknown): BrowserUnavailableError {
-  if (error instanceof Kernel.RateLimitError) {
-    return new BrowserUnavailableError('browser_limit');
+  if (!(error instanceof Kernel.APIError)) {
+    throw error;
   }
-  return new BrowserUnavailableError('kernel_unavailable');
+  const code = error instanceof Kernel.RateLimitError ? 'browser_limit' : 'kernel_unavailable';
+  return new BrowserUnavailableError(code, { cause: error });
+}
+
+function lostBrowser(error: unknown): CodeResult {
+  if (!(error instanceof Kernel.APIError)) {
+    throw error;
+  }
+  return { ok: false, code: isNotFound(error) ? 'browser_gone' : 'connection_lost' };
 }
 
 async function ignoreNotFound(call: Promise<unknown>): Promise<void> {
@@ -37,7 +49,7 @@ async function asResult(call: () => Promise<unknown>): Promise<CodeResult> {
   try {
     return { ok: true, value: await call() };
   } catch (error) {
-    return { ok: false, code: isNotFound(error) ? 'browser_gone' : 'connection_lost' };
+    return lostBrowser(error);
   }
 }
 
@@ -47,59 +59,62 @@ class KernelSession implements BrowserSession {
     public readonly sessionId: string,
   ) {}
 
-  public async execute(code: string, options?: { repeatable?: boolean }): Promise<CodeResult> {
+  public async execute(code: string, options?: { repeatable?: boolean; signal?: AbortSignal }): Promise<CodeResult> {
     const codeSeconds = 30;
     try {
       const response = await this.client.browsers.playwright.execute(
         this.sessionId,
         { code, timeout_sec: codeSeconds },
-        options?.repeatable ? {} : SEND_ONCE,
+        { ...(options?.repeatable ? {} : SEND_ONCE), signal: options?.signal },
       );
       if (response.success) {
         return { ok: true, value: response.result };
       }
       return { ok: false, code: /timeout/i.test(response.error ?? '') ? 'page_timeout' : 'page_error' };
     } catch (error) {
-      return { ok: false, code: isNotFound(error) ? 'browser_gone' : 'connection_lost' };
+      return lostBrowser(error);
     }
   }
 
-  public clickMouse(x: number, y: number): Promise<CodeResult> {
-    return asResult(() => this.client.browsers.computer.clickMouse(this.sessionId, { x, y }, SEND_ONCE));
+  public clickMouse(x: number, y: number, signal?: AbortSignal): Promise<CodeResult> {
+    return asResult(() => this.client.browsers.computer.clickMouse(this.sessionId, { x, y }, sendOnce(signal)));
   }
 
-  public dragMouse(from: ScreenPoint, to: ScreenPoint): Promise<CodeResult> {
+  public dragMouse(from: ScreenPoint, to: ScreenPoint, signal?: AbortSignal): Promise<CodeResult> {
     const path = [
       [from.x, from.y],
       [to.x, to.y],
     ];
-    return asResult(() => this.client.browsers.computer.dragMouse(this.sessionId, { path }, SEND_ONCE));
+    return asResult(() => this.client.browsers.computer.dragMouse(this.sessionId, { path }, sendOnce(signal)));
   }
 
-  public scrollMouse(x: number, y: number, steps: number): Promise<CodeResult> {
-    return asResult(() => this.client.browsers.computer.scroll(this.sessionId, { x, y, delta_y: steps }, SEND_ONCE));
+  public scrollMouse(x: number, y: number, steps: number, signal?: AbortSignal): Promise<CodeResult> {
+    return asResult(() =>
+      this.client.browsers.computer.scroll(this.sessionId, { x, y, delta_y: steps }, sendOnce(signal)),
+    );
   }
 
-  public typeText(text: string): Promise<CodeResult> {
-    return asResult(() => this.client.browsers.computer.typeText(this.sessionId, { text }, SEND_ONCE));
+  public typeText(text: string, signal?: AbortSignal): Promise<CodeResult> {
+    return asResult(() => this.client.browsers.computer.typeText(this.sessionId, { text }, sendOnce(signal)));
   }
 
-  public async screenshot(): Promise<string> {
+  public async screenshot(signal?: AbortSignal): Promise<string> {
     try {
-      const response = await this.client.browsers.computer.captureScreenshot(this.sessionId);
+      const response = await this.client.browsers.computer.captureScreenshot(this.sessionId, undefined, { signal });
       return Buffer.from(await response.arrayBuffer()).toString('base64');
     } catch (error) {
       throw unavailable(error);
     }
   }
 
-  public async liveViewLink(): Promise<TemporaryLink> {
+  public async liveViewLink(signal?: AbortSignal): Promise<TemporaryLink> {
     const liveViewSeconds = 600;
     try {
-      const view = await this.client.browsers.liveView.create(this.sessionId, {
-        scope: 'control',
-        ttl_seconds: liveViewSeconds,
-      });
+      const view = await this.client.browsers.liveView.create(
+        this.sessionId,
+        { scope: 'control', ttl_seconds: liveViewSeconds },
+        { signal },
+      );
       const expiresAt = view.expires_at ?? new Date(Date.now() + liveViewSeconds * 1000).toISOString();
       return { url: view.url, expiresAt };
     } catch (error) {
@@ -107,9 +122,9 @@ class KernelSession implements BrowserSession {
     }
   }
 
-  public async startReplay(): Promise<string> {
+  public async startReplay(signal?: AbortSignal): Promise<string> {
     try {
-      const replay = await this.client.browsers.replays.start(this.sessionId);
+      const replay = await this.client.browsers.replays.start(this.sessionId, {}, { signal });
       return replay.replay_id;
     } catch (error) {
       throw unavailable(error);
@@ -136,33 +151,33 @@ export class KernelBrowsers implements BrowserDriver {
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
 
-  public async create(userId: string): Promise<BrowserSession> {
+  public async create(userId: string, signal?: AbortSignal): Promise<BrowserSession> {
     const name = KernelBrowsers.nameOf(userId);
     try {
-      const vault = await this.client.vaults.upsert({ name });
-      await this.ensureProfile(name);
+      const vault = await this.client.vaults.upsert({ name }, { signal });
+      await this.ensureProfile(name, signal);
       try {
-        return await this.replaceBrowser(name, vault.id);
+        return await this.replaceBrowser(name, vault.id, signal);
       } catch (error) {
-        if (error instanceof Kernel.RateLimitError) {
+        if (error instanceof Kernel.RateLimitError || signal?.aborted) {
           throw error;
         }
-        return await this.replaceBrowser(name, vault.id);
+        return await this.replaceBrowser(name, vault.id, signal);
       }
     } catch (error) {
       throw unavailable(error);
     }
   }
 
-  public deleteForUser(userId: string): Promise<void> {
-    return ignoreNotFound(this.client.browsers.deleteByID(KernelBrowsers.nameOf(userId)));
+  public deleteForUser(userId: string, signal?: AbortSignal): Promise<void> {
+    return ignoreNotFound(this.client.browsers.deleteByID(KernelBrowsers.nameOf(userId), { signal }));
   }
 
-  public async deleteAll(): Promise<void> {
+  public async deleteAll(signal?: AbortSignal): Promise<void> {
     const tags = { app: 'browser-agent', env: this.settings.appEnv };
     const ids: string[] = [];
     try {
-      for await (const browser of this.client.browsers.list({ status: 'active', tags })) {
+      for await (const browser of this.client.browsers.list({ status: 'active', tags }, { signal })) {
         if (browser.tags?.app === tags.app && browser.tags.env === tags.env) {
           ids.push(browser.session_id);
         }
@@ -170,9 +185,14 @@ export class KernelBrowsers implements BrowserDriver {
     } catch (error) {
       throw unavailable(error);
     }
-    const results = await Promise.allSettled(ids.map((id) => ignoreNotFound(this.client.browsers.deleteByID(id))));
-    if (results.some((result) => result.status === 'rejected')) {
-      throw new BrowserUnavailableError('kernel_unavailable');
+    const results = await Promise.allSettled(
+      ids.map((id) => ignoreNotFound(this.client.browsers.deleteByID(id, { signal }))),
+    );
+    const reasons = results.filter((result) => result.status === 'rejected').map((result) => result.reason as unknown);
+    if (reasons.length > 0) {
+      throw new BrowserUnavailableError('kernel_unavailable', {
+        cause: new AggregateError(reasons, `${reasons.length} of ${ids.length} browsers were not deleted`),
+      });
     }
   }
 
@@ -184,9 +204,9 @@ export class KernelBrowsers implements BrowserDriver {
     return `user-${userId}`;
   }
 
-  private async ensureProfile(name: string): Promise<void> {
+  private async ensureProfile(name: string, signal?: AbortSignal): Promise<void> {
     try {
-      await this.client.profiles.create({ name });
+      await this.client.profiles.create({ name }, { signal });
     } catch (error) {
       if (!(error instanceof Kernel.ConflictError)) {
         throw error;
@@ -194,10 +214,10 @@ export class KernelBrowsers implements BrowserDriver {
     }
   }
 
-  private async replaceBrowser(name: string, vaultId: string): Promise<BrowserSession> {
+  private async replaceBrowser(name: string, vaultId: string, signal?: AbortSignal): Promise<BrowserSession> {
     const browserTimeoutSeconds = 1200;
     try {
-      await this.client.browsers.deleteByID(name);
+      await this.client.browsers.deleteByID(name, { signal });
     } catch (error) {
       if (!isNotFound(error)) {
         throw error;
@@ -217,7 +237,7 @@ export class KernelBrowsers implements BrowserDriver {
         timeout_seconds: browserTimeoutSeconds,
         tags: { app: 'browser-agent', env: this.settings.appEnv },
       },
-      SEND_ONCE,
+      sendOnce(signal),
     );
     return new KernelSession(this.client, browser.session_id);
   }

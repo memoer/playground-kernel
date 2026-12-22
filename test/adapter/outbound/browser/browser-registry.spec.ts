@@ -23,6 +23,7 @@ class FakeSession implements BrowserSession {
   public replaysStopped: string[] = [];
   public failDelete = false;
   public failReplay = false;
+  public executeHangs = false;
 
   public constructor(
     private readonly inner: BrowserSession,
@@ -32,7 +33,12 @@ class FakeSession implements BrowserSession {
     this.sessionId = `session-${number}`;
   }
 
-  public execute(code: string, options?: { repeatable?: boolean }): Promise<CodeResult> {
+  public execute(code: string, options?: { repeatable?: boolean; signal?: AbortSignal }): Promise<CodeResult> {
+    if (this.executeHangs) {
+      return new Promise((resolve) => {
+        options?.signal?.addEventListener('abort', () => resolve({ ok: false, code: 'connection_lost' }));
+      });
+    }
     return this.lost ? Promise.resolve({ ok: false, code: 'browser_gone' }) : this.inner.execute(code, options);
   }
 
@@ -87,9 +93,15 @@ class FakeDriver implements BrowserDriver {
   public readonly calls: string[] = [];
   public failCreate: BrowserUnavailableError | null = null;
   public deleteAllHangs = false;
+  public createHangs = false;
+  public deleteAllSignal: AbortSignal | undefined;
 
-  public async create(userId: string): Promise<BrowserSession> {
+  public async create(userId: string, signal?: AbortSignal): Promise<BrowserSession> {
     this.calls.push(`create:${userId}`);
+    if (this.createHangs) {
+      await new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve()));
+      throw new BrowserUnavailableError('kernel_unavailable');
+    }
     if (this.failCreate) {
       throw this.failCreate;
     }
@@ -104,9 +116,15 @@ class FakeDriver implements BrowserDriver {
     return Promise.resolve();
   }
 
-  public deleteAll(): Promise<void> {
+  public deleteAll(signal?: AbortSignal): Promise<void> {
     this.calls.push('deleteAll');
-    return this.deleteAllHangs ? new Promise<void>(() => undefined) : Promise.resolve();
+    this.deleteAllSignal = signal;
+    if (!this.deleteAllHangs) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    });
   }
 
   public deleteProfile(userId: string): Promise<void> {
@@ -317,6 +335,32 @@ describe('BrowserRegistry', () => {
     expect(driver.calls).toEqual([]);
   });
 
+  it('[when]:the run is cancelled while its browser is being created, [then]:the creation is stopped and the run is cancelled', async () => {
+    driver.createHangs = true;
+    const controller = new AbortController();
+    const page = registryFor().forRun(runOf('c1', 'u1', controller.signal));
+
+    const opening = page.open(origin);
+    await vi.waitFor(() => expect(driver.calls).toEqual(['create:u1']));
+    controller.abort();
+
+    await expect(opening).rejects.toBeInstanceOf(RunCancelledError);
+  });
+
+  it('[when]:the run is cancelled while a page call is in flight, [then]:the call is stopped and the run is cancelled', async () => {
+    const controller = new AbortController();
+    const page = registryFor().forRun(runOf('c1', 'u1', controller.signal));
+    await page.open(origin);
+    const session = driver.sessions[0] as FakeSession;
+    session.executeHangs = true;
+
+    const reading = page.currentUrl();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort();
+
+    await expect(reading).rejects.toBeInstanceOf(RunCancelledError);
+  });
+
   it('[when]:the browser is deleted while the run acts, [then]:the action is cancelled and no replacement is made', async () => {
     const registry = registryFor();
     const page = registry.forRun(runOf('c1'));
@@ -451,6 +495,7 @@ describe('BrowserRegistry', () => {
     await pending;
 
     expect(done).toBe(true);
+    expect(driver.deleteAllSignal?.aborted).toBe(true);
   });
 
   it('[when]:a user is deleted, [then]:the driver deletes the browser and the next run creates a new one', async () => {

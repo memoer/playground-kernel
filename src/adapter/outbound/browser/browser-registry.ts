@@ -27,6 +27,7 @@ import { SETTINGS, type Settings } from '@/settings.js';
 
 class WatchedSession implements BrowserSession {
   public lost = false;
+  public signal: AbortSignal | undefined;
 
   public constructor(private readonly inner: BrowserSession) {}
 
@@ -35,35 +36,35 @@ class WatchedSession implements BrowserSession {
   }
 
   public execute(code: string, options?: { repeatable?: boolean }): Promise<CodeResult> {
-    return this.watch(this.inner.execute(code, options));
+    return this.watch(this.inner.execute(code, { ...options, signal: this.signal }));
   }
 
   public clickMouse(x: number, y: number): Promise<CodeResult> {
-    return this.watch(this.inner.clickMouse(x, y));
+    return this.watch(this.inner.clickMouse(x, y, this.signal));
   }
 
   public dragMouse(from: ScreenPoint, to: ScreenPoint): Promise<CodeResult> {
-    return this.watch(this.inner.dragMouse(from, to));
+    return this.watch(this.inner.dragMouse(from, to, this.signal));
   }
 
   public scrollMouse(x: number, y: number, steps: number): Promise<CodeResult> {
-    return this.watch(this.inner.scrollMouse(x, y, steps));
+    return this.watch(this.inner.scrollMouse(x, y, steps, this.signal));
   }
 
   public typeText(text: string): Promise<CodeResult> {
-    return this.watch(this.inner.typeText(text));
+    return this.watch(this.inner.typeText(text, this.signal));
   }
 
   public screenshot(): Promise<string> {
-    return this.inner.screenshot();
+    return this.inner.screenshot(this.signal);
   }
 
   public liveViewLink(): Promise<TemporaryLink> {
-    return this.inner.liveViewLink();
+    return this.inner.liveViewLink(this.signal);
   }
 
   public startReplay(): Promise<string> {
-    return this.inner.startReplay();
+    return this.inner.startReplay(this.signal);
   }
 
   public stopReplay(replayId: string): Promise<void> {
@@ -259,17 +260,13 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     }
     this.entries.clear();
     this.undeleted.clear();
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<'timeout'>((resolve) => {
-      timer = setTimeout(() => resolve('timeout'), deleteAllMs);
-    });
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), deleteAllMs);
     try {
-      const outcome = await Promise.race([this.driver.deleteAll().then(() => 'done' as const), timeout]);
-      if (outcome === 'timeout') {
-        this.logger.warn('Deleting all browsers did not finish in time');
-      }
+      await this.driver.deleteAll(deadline.signal);
     } catch (error) {
-      this.logger.warn(`Deleting all browsers failed: ${BrowserRegistry.describe(error)}`);
+      const reason = deadline.signal.aborted ? 'did not finish in time' : 'failed';
+      this.logger.warn(`Deleting all browsers ${reason}: ${BrowserRegistry.describe(error)}`);
     } finally {
       clearTimeout(timer);
     }
@@ -289,7 +286,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
   }
 
   private static describe(error: unknown): string {
-    return error instanceof BrowserUnavailableError ? error.code : 'unexpected error';
+    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 
   private static asRunFailure(error: unknown): unknown {
@@ -334,19 +331,20 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
         throw new RunCancelledError();
       }
       const entry = await this.entryFor(state);
+      entry.session.signal = state.run.signal;
       let result: T;
       try {
         result = await call(entry);
       } catch (error) {
-        if (entry.deleted) {
-          throw new RunCancelledError();
+        if (entry.deleted || state.run.signal.aborted) {
+          throw new RunCancelledError('The run was cancelled during a browser call', { cause: error });
         }
         if (entry.session.lost) {
           await this.replaceLost(state, entry);
         }
         throw BrowserRegistry.asRunFailure(error);
       }
-      if (entry.deleted) {
+      if (entry.deleted || state.run.signal.aborted) {
         throw new RunCancelledError();
       }
       if (entry.session.lost) {
@@ -387,10 +385,10 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
           await this.discard(current);
         }
         if (this.undeleted.has(userId)) {
-          await this.driver.deleteForUser(userId);
+          await this.driver.deleteForUser(userId, state.run.signal);
           this.undeleted.delete(userId);
         }
-        const session = new WatchedSession(await this.driver.create(userId));
+        const session = new WatchedSession(await this.driver.create(userId, state.run.signal));
         const reader = new PageReader(session);
         const created: Entry = {
           userId,
@@ -407,6 +405,9 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       state.sessionId = entry.session.sessionId;
       return entry;
     } catch (error) {
+      if (state.run.signal.aborted) {
+        throw new RunCancelledError('The run was cancelled while its browser was being made', { cause: error });
+      }
       throw BrowserRegistry.asRunFailure(error);
     }
   }
@@ -420,7 +421,9 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       await entry.session.delete();
     } catch (error) {
       this.undeleted.add(entry.userId);
-      this.logger.warn(`Deleting a browser failed: ${BrowserRegistry.describe(error)}`);
+      this.logger.warn(
+        `Deleting browser ${entry.session.sessionId} of user ${entry.userId} failed: ${BrowserRegistry.describe(error)}`,
+      );
     }
   }
 
@@ -439,11 +442,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
 
   private async afterOpen(state: RunState, entry: Entry, url: string): Promise<void> {
     if (state.siteHost === '') {
-      try {
-        state.siteHost = new URL(url).host;
-      } catch {
-        state.siteHost = '';
-      }
+      state.siteHost = URL.parse(url)?.host ?? '';
     }
     if (!state.opened) {
       state.opened = true;
@@ -467,7 +466,9 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       state.replayId = replayId;
       state.replayIds.push(replayId);
     } catch (error) {
-      this.logger.warn(`Starting a replay failed: ${BrowserRegistry.describe(error)}`);
+      this.logger.warn(
+        `Starting a replay of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${BrowserRegistry.describe(error)}`,
+      );
     }
   }
 
@@ -481,7 +482,9 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     try {
       await entry.session.stopReplay(replayId);
     } catch (error) {
-      this.logger.warn(`Stopping a replay failed: ${BrowserRegistry.describe(error)}`);
+      this.logger.warn(
+        `Stopping replay ${replayId} of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${BrowserRegistry.describe(error)}`,
+      );
     }
   }
 }

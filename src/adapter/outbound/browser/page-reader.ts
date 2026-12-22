@@ -1,21 +1,30 @@
 import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
+import { z } from 'zod';
 import { PageReadError, SecretOnPageError, type PageView } from '@/application/port/outbound/browser-page.port.js';
 import type { BrowserSession, SecretGate } from './browser-driver.js';
 import { GuardedFields } from './guarded-fields.js';
 import { PageStatusClassifier } from './page-status.js';
+import { RemoteValue } from './remote-value.js';
 
 export { PageReadError, SecretOnPageError };
 
-interface RawRead {
-  unverified: boolean;
-  url: string;
-  title: string;
-  text: string;
-  links: string[];
-  responseStatus: number;
-  captchaShown: boolean;
-}
+const rawRead = z.discriminatedUnion('unverified', [
+  z.object({ unverified: z.literal(true) }),
+  z.object({
+    unverified: z.literal(false),
+    url: z.string(),
+    title: z.string(),
+    text: z.string(),
+    links: z.array(z.string()),
+    responseStatus: z.number(),
+    captchaShown: z.boolean(),
+  }),
+]);
+type RawRead = z.infer<typeof rawRead>;
+
+const fingerprintState = z.object({ unverified: z.boolean(), tabs: z.number(), url: z.string(), text: z.string() });
+const lookShot = z.object({ unverified: z.boolean(), png: z.string() });
 
 export class PageReader implements SecretGate {
   private locked = false;
@@ -64,9 +73,7 @@ export class PageReader implements SecretGate {
 
   public async fingerprint(): Promise<string> {
     this.refuseWhileLocked();
-    const state = await this.run<{ unverified: boolean; tabs: number; url: string; text: string }>(
-      this.fingerprintCode(),
-    );
+    const state = await this.run(fingerprintState, this.fingerprintCode());
     const digest = state.unverified
       ? 'unverified'
       : createHash('sha256').update(state.text.replaceAll(' [active]', '')).digest('hex');
@@ -75,7 +82,7 @@ export class PageReader implements SecretGate {
 
   public async look(): Promise<string> {
     this.refuseWhileLocked();
-    const shot = await this.run<{ unverified: boolean; png: string }>(this.lookCode());
+    const shot = await this.run(lookShot, this.lookCode());
     if (shot.unverified) {
       throw new SecretOnPageError();
     }
@@ -87,11 +94,11 @@ export class PageReader implements SecretGate {
     const pollMs = this.options.captchaPollMs ?? 2_000;
     const deadline = Date.now() + waitMs;
 
-    let raw = await this.run<RawRead>(this.readCode());
-    while (raw.captchaShown && Date.now() < deadline) {
-      await setTimeout(pollMs);
+    let raw = await this.run(rawRead, this.readCode());
+    while (!raw.unverified && raw.captchaShown && Date.now() < deadline) {
+      await setTimeout(pollMs, undefined, { signal: this.session.signal });
       this.refuseWhileLocked();
-      raw = await this.run<RawRead>(this.readCode());
+      raw = await this.run(rawRead, this.readCode());
     }
     return raw;
   }
@@ -102,12 +109,12 @@ export class PageReader implements SecretGate {
     }
   }
 
-  private async run<T>(code: string): Promise<T> {
-    const result = await this.session.execute(code, { repeatable: true });
+  private async run<T>(schema: z.ZodType<T>, code: string): Promise<T> {
+    const result = await this.session.execute(code, { repeatable: true, signal: this.session.signal });
     if (!result.ok) {
       throw new PageReadError(result.code);
     }
-    return result.value as T;
+    return RemoteValue.parse(schema, result.value);
   }
 
   private emptyAllFramesCode(): string {

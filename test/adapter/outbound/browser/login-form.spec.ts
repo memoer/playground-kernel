@@ -400,6 +400,33 @@ describe('LoginFormFiller', () => {
     expect(await leftover()).not.toContain(SECRET);
   });
 
+  it('[when]:the remote browser answers the form check with something else, [then]:unknown without asking the vault', async () => {
+    await open('/login');
+    const garbled = { ...session, execute: () => Promise.resolve({ ok: true, value: 'nonsense' }) } as BrowserSession;
+    const active: ActiveBrowser = { session: garbled, gate: reader, delete: () => Promise.resolve() };
+    const odd = new LoginFormFiller({ activeFor: () => active }, vault);
+
+    const result = await odd.fillAndSubmit(run, {
+      loginHost: 'login.example.com',
+      usernameRef: null,
+      passwordRef: await refOf('textbox', '비밀번호'),
+      submitRef: null,
+    });
+
+    expect(result).toBe('unknown');
+    expect(vault.fills).toBe(0);
+  });
+
+  it('[when]:the vault throws while typing, [then]:the warning names the error without the secret', async () => {
+    await open('/login');
+    vault.throwOnFill = true;
+
+    await submit();
+
+    expect(logged.some((line) => line.includes('run-1') && line.includes('fill'))).toBe(true);
+    expect(logged.join('\n')).not.toContain(SECRET);
+  });
+
   it('[when]:no browser is active for the run, [then]:unknown without asking the vault', async () => {
     await open('/login');
     const result = await filler.fillAndSubmit(

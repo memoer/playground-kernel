@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright';
+import type { BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
 import { PageStatusClassifier } from '@/adapter/outbound/browser/page-status.js';
 import { PageReader, SecretOnPageError } from '@/adapter/outbound/browser/page-reader.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
@@ -154,6 +155,7 @@ describe('PageReader', () => {
   let page: Page;
   let reader: PageReader;
   let close: () => Promise<void>;
+  let local: Awaited<ReturnType<typeof openLocalSession>>;
 
   beforeAll(async () => {
     server = createServer((request, response) => {
@@ -171,7 +173,7 @@ describe('PageReader', () => {
   });
 
   beforeEach(async () => {
-    const local = await openLocalSession();
+    local = await openLocalSession();
     page = local.page;
     close = local.close;
     reader = new PageReader(local.session, { captchaWaitMs: 1200, captchaPollMs: 200 });
@@ -350,6 +352,31 @@ describe('PageReader', () => {
     expect(view.status).toBe('captcha');
     expect(Date.now() - started).toBeGreaterThanOrEqual(1200);
     expect(view.text).toContain('captcha');
+  });
+
+  it('[when]:the run is cancelled during the captcha wait, [then]:the reader stops polling', async () => {
+    await page.goto(`${origin}/captcha`);
+    const cancel = new AbortController();
+    const session = Object.assign(Object.create(Object.getPrototypeOf(local.session)), local.session, {
+      signal: cancel.signal,
+    }) as BrowserSession;
+    const waiting = new PageReader(session, { captchaWaitMs: 60_000, captchaPollMs: 200 });
+
+    const reading = waiting.read(1).catch((error: unknown) => error);
+    setTimeout(() => cancel.abort(), 300);
+    const started = Date.now();
+
+    expect(await reading).toMatchObject({ name: 'AbortError' });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('[when]:the remote browser returns something that is not a page read, [then]:the read fails as page_error', async () => {
+    const garbled = { ...local.session, sessionId: 'garbled', execute: () => Promise.resolve({ ok: true, value: 42 }) };
+    const garbledReader = new PageReader(garbled as unknown as BrowserSession);
+
+    await expect(garbledReader.read(1)).rejects.toMatchObject({ name: 'Error', code: 'page_error' });
+    await expect(garbledReader.fingerprint()).rejects.toMatchObject({ code: 'page_error' });
+    await expect(garbledReader.look()).rejects.toMatchObject({ code: 'page_error' });
   });
 
   it('[when]:a captcha frame has a token, [then]:the status is ok', async () => {

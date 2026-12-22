@@ -126,6 +126,7 @@ describe('KernelBrowsers', () => {
 
       expect(error).toBeInstanceOf(BrowserUnavailableError);
       expect((error as BrowserUnavailableError).code).toBe('kernel_unavailable');
+      expect((error as BrowserUnavailableError).cause).toMatchObject({ status: 500 });
       expect(stub.called('POST', BROWSERS)).toHaveLength(2);
     });
 
@@ -181,6 +182,19 @@ describe('KernelBrowsers', () => {
         code: 'return 1',
         timeout_sec: 30,
       });
+    });
+
+    it('[when]:the run is cancelled while code runs, [then]:the request is abandoned at once', async () => {
+      const session = await open();
+      stub.on('POST', '/browsers/sess-1/playwright/execute', 'hang');
+      const cancel = new AbortController();
+
+      const pending = session.execute('return 1', { repeatable: true, signal: cancel.signal });
+      await vi.waitFor(() => expect(stub.called('POST', '/browsers/sess-1/playwright/execute')).toHaveLength(1));
+      cancel.abort();
+
+      expect(await pending).toEqual({ ok: false, code: 'connection_lost' });
+      expect(stub.called('POST', '/browsers/sess-1/playwright/execute')).toHaveLength(1);
     });
 
     it('[when]:the browser answers 404, [then]:the result is browser_gone', async () => {
@@ -284,6 +298,32 @@ describe('KernelBrowsers', () => {
   });
 
   describe('cleanup', () => {
+    it('[when]:the cleanup is cancelled while it lists, [then]:the list request is abandoned', async () => {
+      stub.on('GET', BROWSERS, 'hang');
+      const cancel = new AbortController();
+
+      const pending = driver.deleteAll(cancel.signal).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(stub.called('GET', BROWSERS)).toHaveLength(1));
+      cancel.abort();
+
+      expect(await pending).toBeInstanceOf(BrowserUnavailableError);
+    });
+
+    it('[when]:two deletions are refused, [then]:the error names both as its cause', async () => {
+      stub.on('GET', BROWSERS, {
+        status: 200,
+        body: [
+          { session_id: 'a', tags: { app: 'browser-agent', env: 'staging' } },
+          { session_id: 'b', tags: { app: 'browser-agent', env: 'staging' } },
+        ],
+      });
+      stub.on('DELETE', /^\/browsers\/[ab]$/, { status: 500, body: { message: 'down' } });
+
+      const error = (await driver.deleteAll().catch((caught: unknown) => caught)) as BrowserUnavailableError;
+
+      expect((error.cause as AggregateError).errors).toHaveLength(2);
+    });
+
     it('[when]:boot cleanup runs, [then]:only browsers with this app and env tag are deleted', async () => {
       stub.on('GET', BROWSERS, {
         status: 200,

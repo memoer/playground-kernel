@@ -125,6 +125,7 @@ describe('KernelVaults', () => {
       const failure = await vaults.openItem('u1', 'example.com', 'Example').catch((error: unknown) => error);
 
       expect((failure as VaultUnavailableError).code).toBe('kernel_unavailable');
+      expect((failure as VaultUnavailableError).cause).toMatchObject({ status: 500 });
     });
   });
 

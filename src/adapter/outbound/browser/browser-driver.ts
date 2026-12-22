@@ -6,14 +6,15 @@ export type CodeResult =
 
 export interface BrowserSession {
   readonly sessionId: string;
-  execute(code: string, options?: { repeatable?: boolean }): Promise<CodeResult>;
-  clickMouse(x: number, y: number): Promise<CodeResult>;
-  dragMouse(from: ScreenPoint, to: ScreenPoint): Promise<CodeResult>;
-  scrollMouse(x: number, y: number, steps: number): Promise<CodeResult>;
-  typeText(text: string): Promise<CodeResult>;
-  screenshot(): Promise<string>;
-  liveViewLink(): Promise<TemporaryLink>;
-  startReplay(): Promise<string>;
+  readonly signal?: AbortSignal;
+  execute(code: string, options?: { repeatable?: boolean; signal?: AbortSignal }): Promise<CodeResult>;
+  clickMouse(x: number, y: number, signal?: AbortSignal): Promise<CodeResult>;
+  dragMouse(from: ScreenPoint, to: ScreenPoint, signal?: AbortSignal): Promise<CodeResult>;
+  scrollMouse(x: number, y: number, steps: number, signal?: AbortSignal): Promise<CodeResult>;
+  typeText(text: string, signal?: AbortSignal): Promise<CodeResult>;
+  screenshot(signal?: AbortSignal): Promise<string>;
+  liveViewLink(signal?: AbortSignal): Promise<TemporaryLink>;
+  startReplay(signal?: AbortSignal): Promise<string>;
   stopReplay(replayId: string): Promise<void>;
   delete(): Promise<void>;
 }
@@ -21,9 +22,9 @@ export interface BrowserSession {
 export const BROWSER_DRIVER = Symbol('BROWSER_DRIVER');
 
 export interface BrowserDriver {
-  create(userId: string): Promise<BrowserSession>;
-  deleteForUser(userId: string): Promise<void>;
-  deleteAll(): Promise<void>;
+  create(userId: string, signal?: AbortSignal): Promise<BrowserSession>;
+  deleteForUser(userId: string, signal?: AbortSignal): Promise<void>;
+  deleteAll(signal?: AbortSignal): Promise<void>;
   deleteProfile(userId: string): Promise<void>;
 }
 
@@ -45,7 +46,10 @@ export interface ActiveBrowsers {
 }
 
 export class BrowserUnavailableError extends Error {
-  public constructor(public readonly code: 'kernel_unavailable' | 'browser_limit') {
-    super(code);
+  public constructor(
+    public readonly code: 'kernel_unavailable' | 'browser_limit',
+    options?: ErrorOptions,
+  ) {
+    super(code, options);
   }
 }

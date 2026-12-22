@@ -1,4 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
+import { Logger } from '@nestjs/common';
+import { z } from 'zod';
 import {
   PageReadError,
   SecretOnPageError,
@@ -13,20 +15,34 @@ import type { BrowserSession, CodeResult } from './browser-driver.js';
 import { GuardedFields } from './guarded-fields.js';
 import { PageReader } from './page-reader.js';
 import { PageStatusClassifier } from './page-status.js';
+import { RemoteValue } from './remote-value.js';
 
 type AcceptDialog = PageDialog | 'any' | undefined;
 
-interface Navigation {
-  failed: boolean;
-  responseStatus: number;
-  proxyErrorHeader: boolean;
-}
+const navigationSchema = z.object({ failed: z.boolean(), responseStatus: z.number(), proxyErrorHeader: z.boolean() });
+type Navigation = z.infer<typeof navigationSchema>;
 
-interface Attempt {
-  dialogs: PageDialog[];
-  error: string | null;
-  stage: 'check' | 'act';
-}
+const dialogSchema = z.object({ type: z.enum(['alert', 'confirm', 'prompt', 'beforeunload']), message: z.string() });
+const attemptSchema = z.object({
+  dialogs: z.array(dialogSchema),
+  error: z.string().nullable(),
+  stage: z.enum(['check', 'act']),
+});
+
+const elementFactsSchema = z
+  .object({
+    name: z.string(),
+    tag: z.string(),
+    role: z.string().nullable(),
+    inputType: z.string().nullable(),
+    href: z.string().nullable(),
+    formMethod: z.enum(['get', 'post']).nullable(),
+    formAction: z.string().nullable(),
+    isSearch: z.boolean(),
+    isGuarded: z.boolean(),
+    pageUrl: z.string(),
+  })
+  .nullable();
 
 interface PageState {
   tabs: number;
@@ -41,6 +57,7 @@ interface OperatorTimes {
 }
 
 export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
+  private readonly logger = new Logger(PageOperator.name);
   private readonly times: OperatorTimes;
 
   public constructor(
@@ -77,7 +94,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
   }
 
   public async currentUrl(): Promise<string> {
-    return this.evaluate<string>('return page.url();');
+    return this.evaluate(z.string(), 'return page.url();');
   }
 
   public async inspect(ref: string): Promise<ElementFacts | null> {
@@ -175,14 +192,17 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
 
     return { name, tag, role, inputType: type, href, formMethod, formAction, isSearch, isGuarded };
   }`;
-    return this.evaluate<ElementFacts | null>(`
+    return this.evaluate(
+      elementFactsSchema,
+      `
       const locator = ${PageOperator.locator(ref)};
       if ((await locator.count()) === 0) {
         return null;
       }
       const facts = await locator.first().evaluate(${factsOfElement}, undefined, { timeout: ${this.times.actionMs} });
       return { ...facts, pageUrl: page.url() };
-    `);
+    `,
+    );
   }
 
   public async click(ref: string, acceptDialog?: PageDialog | 'any'): Promise<ActionResult> {
@@ -292,7 +312,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       { repeatable: true },
     );
     if (result.ok) {
-      return result.value as Navigation;
+      return RemoteValue.parse(navigationSchema, result.value);
     }
     if (result.code === 'page_timeout') {
       return { failed: true, responseStatus: 0, proxyErrorHeader: false };
@@ -300,12 +320,12 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     throw new PageReadError(result.code);
   }
 
-  private async evaluate<T>(code: string): Promise<T> {
+  private async evaluate<T>(schema: z.ZodType<T>, code: string): Promise<T> {
     const result = await this.session.execute(code, { repeatable: true });
     if (!result.ok) {
       throw new PageReadError(result.code);
     }
-    return result.value as T;
+    return RemoteValue.parse(schema, result.value);
   }
 
   private attempt(body: string, acceptDialog: AcceptDialog): Promise<CodeResult> {
@@ -337,7 +357,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     if (!result.ok) {
       return this.report(before, 'unknown', undefined);
     }
-    const attempt = result.value as Attempt;
+    const attempt = RemoteValue.parse(attemptSchema, result.value);
     const dialog =
       attempt.dialogs.find((seen) => seen.type === 'confirm' || seen.type === 'prompt') ?? attempt.dialogs[0];
     if (attempt.error === null) {
@@ -376,7 +396,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
   }
 
   private async stateOf(): Promise<PageState> {
-    const tabs = await this.evaluate<number>('return context.pages().length;');
+    const tabs = await this.evaluate(z.number(), 'return context.pages().length;');
     return { tabs, fingerprint: await this.reader.fingerprint() };
   }
 
@@ -384,7 +404,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     const deadline = Date.now() + this.times.changeWaitMs;
     try {
       while (Date.now() < deadline) {
-        await setTimeout(this.times.changePollMs);
+        await setTimeout(this.times.changePollMs, undefined, { signal: this.session.signal });
         await this.activateNewTab(before.tabs);
         if ((await this.stateOf()).fingerprint !== before.fingerprint) {
           return await this.reader.read(1);
@@ -394,17 +414,21 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       if (!(error instanceof PageReadError)) {
         throw error;
       }
+      this.logger.warn(`Waiting for the page to change failed: ${error.code}`);
     }
     return null;
   }
 
   private async activateNewTab(knownTabs: number): Promise<void> {
-    await this.evaluate(`
+    await this.evaluate(
+      z.number(),
+      `
       const tabs = context.pages();
       if (tabs.length > ${knownTabs}) {
         await tabs[tabs.length - 1].bringToFront();
       }
       return tabs.length;
-    `);
+    `,
+    );
   }
 }

@@ -9,7 +9,7 @@ export interface RecordedRequest {
   body: unknown;
 }
 
-export type StubAnswer = { status: number; body?: unknown; headers?: Record<string, string> } | 'drop';
+export type StubAnswer = { status: number; body?: unknown; headers?: Record<string, string> } | 'drop' | 'hang';
 
 type Route = { method: string; path: string | RegExp; answers: StubAnswer[]; used: number };
 
@@ -40,6 +40,9 @@ export class StubKernel {
         };
         this.requests.push(recorded);
         const answer = this.answerFor(recorded);
+        if (answer === 'hang') {
+          return;
+        }
         if (answer === 'drop') {
           request.socket.destroy();
           return;
