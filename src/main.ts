@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { SETTINGS, type Settings } from './lib/settings.js';
+import { SETTINGS, type Settings } from './settings.js';
 
 async function bootstrap(): Promise<void> {
   const stopLimitMs = 15_000;

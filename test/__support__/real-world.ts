@@ -13,7 +13,7 @@ import {
   type ModelSetup,
 } from '@/application/port/outbound/model-session.port.js';
 import { AccessKey } from '@/lib/access-key.js';
-import { readSettings, type Settings } from '@/lib/settings.js';
+import { readSettings, type Settings } from '@/settings.js';
 import { startTestDatabase } from './test-database.js';
 
 export interface Question {

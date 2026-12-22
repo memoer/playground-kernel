@@ -23,7 +23,7 @@ import {
   type TemporaryLink,
 } from '@/application/port/outbound/browser-page.port.js';
 import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
-import { SETTINGS, type Settings } from '@/lib/settings.js';
+import { SETTINGS, type Settings } from '@/settings.js';
 
 class WatchedSession implements BrowserSession {
   public lost = false;

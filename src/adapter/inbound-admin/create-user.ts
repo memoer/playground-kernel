@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url';
 import type { Kysely } from 'kysely';
 import { CreateUserHandler } from '@/application/handler/create-user.handler.js';
 import { EmptyDisplayNameError } from '@/application/port/inbound/create-user.port.js';
-import { readSettings } from '@/lib/settings.js';
+import { readSettings } from '@/settings.js';
 import { createDatabase } from '../outbound/kysely/database.module.js';
 import type { Database } from '../outbound/kysely/schema.js';
 import { UserAdapter } from '../outbound/repository/user.adapter.js';

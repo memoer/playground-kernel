@@ -7,7 +7,7 @@ import {
 } from '@/application/port/inbound/create-user.port.js';
 import { USER_PORT, type UserPort } from '@/application/port/outbound/user.port.js';
 import { AccessKey } from '@/lib/access-key.js';
-import { SETTINGS, type Settings } from '@/lib/settings.js';
+import { SETTINGS, type Settings } from '@/settings.js';
 
 @Injectable()
 export class CreateUserHandler implements CreateUser {

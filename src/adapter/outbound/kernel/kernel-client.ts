@@ -1,5 +1,5 @@
 import Kernel from '@onkernel/sdk';
-import type { Settings } from '@/lib/settings.js';
+import type { Settings } from '@/settings.js';
 
 export const KERNEL_CLIENT = Symbol('KERNEL_CLIENT');
 

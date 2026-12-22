@@ -1,4 +1,4 @@
-import { readSettings } from '@/lib/settings.js';
+import { readSettings } from '@/settings.js';
 
 const full = {
   APP_ENV: 'staging',

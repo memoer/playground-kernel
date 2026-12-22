@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { ClaudeSessions } from '@/adapter/outbound/claude/claude-sessions.js';
 import type { ModelSession, ModelSetup } from '@/application/port/outbound/model-session.port.js';
 import { RunCancelledError, RunFailedError } from '@/application/service/run/run-context.js';
-import type { Settings } from '@/lib/settings.js';
+import type { Settings } from '@/settings.js';
 
 interface Scripted {
   status?: number;

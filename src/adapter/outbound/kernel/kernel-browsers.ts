@@ -7,7 +7,7 @@ import {
   type CodeResult,
 } from '@/adapter/outbound/browser/browser-driver.js';
 import type { ScreenPoint, TemporaryLink } from '@/application/port/outbound/browser-page.port.js';
-import { SETTINGS, type Settings } from '@/lib/settings.js';
+import { SETTINGS, type Settings } from '@/settings.js';
 import { KERNEL_CLIENT } from './kernel-client.js';
 
 const SEND_ONCE = { maxRetries: 0 };

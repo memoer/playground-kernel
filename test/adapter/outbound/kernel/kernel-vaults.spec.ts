@@ -1,7 +1,7 @@
 import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelVaults } from '@/adapter/outbound/kernel/kernel-vaults.js';
 import { VaultUnavailableError } from '@/application/port/outbound/login-vault.port.js';
-import { readSettings } from '@/lib/settings.js';
+import { readSettings } from '@/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
 const VAULTS = '/vaults';

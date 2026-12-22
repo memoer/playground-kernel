@@ -32,7 +32,7 @@ import { SAVED_LOGIN_PORT } from '@/application/port/outbound/saved-login.port.j
 import { TASK_REPORTS } from '@/application/port/outbound/task-report.port.js';
 import { USER_PORT } from '@/application/port/outbound/user.port.js';
 import { WELL_KNOWN_SITE_PORT } from '@/application/port/outbound/well-known-site.port.js';
-import { SETTINGS, type Settings } from '@/lib/settings.js';
+import { SETTINGS, type Settings } from '@/settings.js';
 
 const exposed = [
   AGENT_TEXT_PORT,

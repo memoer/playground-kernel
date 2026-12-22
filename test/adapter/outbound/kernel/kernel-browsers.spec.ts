@@ -1,7 +1,7 @@
 import { BrowserUnavailableError, type BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
 import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelBrowsers } from '@/adapter/outbound/kernel/kernel-browsers.js';
-import { readSettings } from '@/lib/settings.js';
+import { readSettings } from '@/settings.js';
 import { StubKernel } from '../../../__support__/stub-kernel.js';
 
 const BROWSERS = '/browsers';

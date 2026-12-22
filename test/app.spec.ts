@@ -18,7 +18,7 @@ import {
 import { TASK_REPORTS } from '@/application/port/outbound/task-report.port.js';
 import { RunCancelledError } from '@/application/service/run/run-context.js';
 import { AccessKey } from '@/lib/access-key.js';
-import { SETTINGS, type Settings } from '@/lib/settings.js';
+import { SETTINGS, type Settings } from '@/settings.js';
 import { openLocalSession } from './__support__/local-browser.js';
 import { startTestDatabase } from './__support__/test-database.js';
 
