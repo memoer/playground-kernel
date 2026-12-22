@@ -76,6 +76,10 @@ export class QuestionDesk implements UserQuestions {
       expiresAt: expiresAt.toISOString(),
     };
     await this.questions.insert({ id, runId: run.runId, kind: question.kind, payload, expiresAt });
+    if (run.signal.aborted) {
+      await this.questions.updateToClosed(id, 'cancelled');
+      throw new RunCancelledError();
+    }
 
     let entry!: OpenQuestion;
     const waiting = new Promise<UserAnswer>((resolve, reject) => {

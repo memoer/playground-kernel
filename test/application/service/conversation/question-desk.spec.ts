@@ -330,6 +330,23 @@ describe('QuestionDesk', () => {
     expect(closed.map((e) => e.payload)).toEqual([{ questionId: question.id, status: 'cancelled' }]);
   });
 
+  it('[when]:the run is aborted while the question is being stored, [then]:ask rejects as cancelled at once and the row is closed as cancelled', async () => {
+    const { run, abort } = await seedRun();
+    const store = new QuestionAdapter(db);
+    const insert = store.insert.bind(store);
+    vi.spyOn(store, 'insert').mockImplementation(async (row) => {
+      await insert(row);
+      abort();
+    });
+    desk = new QuestionDesk(store, runs, log, () => now);
+
+    const outcome = await settled(desk.ask(run, approve));
+
+    expect(outcome.error).toBeInstanceOf(RunCancelledError);
+    const rows = await db.selectFrom('questions').select('status').where('run_id', '=', run.runId).execute();
+    expect(rows).toEqual([{ status: 'cancelled' }]);
+  });
+
   it('[when]:cancelForRun is called, [then]:the open question of that run is cancelled', async () => {
     const { run } = await seedRun();
     const waiting = settled(desk.ask(run, approve));
