@@ -19,8 +19,11 @@ import { GetAssetController } from './page/get-asset.controller.js';
 import { GetPageController } from './page/get-page.controller.js';
 import { AccessKeyGuard } from './shared/access-key.guard.js';
 import { HttpErrorFilter } from './shared/http-error.filter.js';
+import { RequestLimits } from './shared/request-limits.js';
+import { UserThrottlerGuard } from './shared/user-throttler.guard.js';
 
 @Module({
+  imports: [RequestLimits.module()],
   controllers: [
     GetHealthController,
     GetMeController,
@@ -40,6 +43,7 @@ import { HttpErrorFilter } from './shared/http-error.filter.js';
   ],
   providers: [
     { provide: APP_GUARD, useClass: AccessKeyGuard },
+    { provide: APP_GUARD, useClass: UserThrottlerGuard },
     { provide: APP_FILTER, useClass: HttpErrorFilter },
     { provide: APP_PIPE, useClass: StandardSchemaValidationPipe },
   ],

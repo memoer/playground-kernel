@@ -1,10 +1,12 @@
 import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { SEND_MESSAGE, type SendMessage } from '@/application/port/inbound/send-message.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
 import { ApiException } from '../shared/api-exception.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
+import { RequestLimits } from '../shared/request-limits.js';
 import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
 
 const bodySchema = z.object({
@@ -12,6 +14,7 @@ const bodySchema = z.object({
   text: z.string().trim().min(1).max(4000),
 });
 
+@Throttle({ default: { ttl: RequestLimits.WINDOW_MS, limit: RequestLimits.SEND_MESSAGE } })
 @Controller('conversations/:id/messages')
 export class SendMessageController {
   public constructor(@Inject(SEND_MESSAGE) private readonly sendMessage: SendMessage) {}

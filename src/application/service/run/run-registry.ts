@@ -193,7 +193,11 @@ export class RunRegistry {
       this.reporter.report(runId, summary?.sessionId ?? null, this.shutdown.signal),
     );
     this.reporting.add(report);
-    void report.finally(() => this.reporting.delete(report));
+    report
+      .finally(() => this.reporting.delete(report))
+      .catch((error: unknown) =>
+        this.logger.error(`Run ${runId}: tracking the report failed: ${RunRegistry.describe(error)}`),
+      );
   }
 
   private summaryOf(runId: string): BrowserSummary | null {
