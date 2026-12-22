@@ -23,11 +23,6 @@ const TEN_MINUTES = 10 * 60 * 1000;
 describe('QuestionDesk', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
-  let now: Date;
-  let runs: RunAdapter;
-  let log: EventLog;
-  let desk: QuestionDesk;
-
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
   }, 90_000);
@@ -35,6 +30,11 @@ describe('QuestionDesk', () => {
   afterAll(async () => {
     await stop();
   });
+
+  let now: Date;
+  let runs: RunAdapter;
+  let log: EventLog;
+  let desk: QuestionDesk;
 
   beforeEach(() => {
     now = new Date('2026-12-21T09:00:00.000Z');
@@ -98,32 +98,12 @@ describe('QuestionDesk', () => {
     ],
   };
 
-  const confirmSite: NewQuestion = {
-    kind: 'confirm_site',
-    text: '이 사이트가 맞나요?',
-    options: [
-      { id: 'yes', label: '맞아요' },
-      { id: 'no', label: '아니요' },
-    ],
-    allowsText: true,
-  };
-
-  async function until(condition: () => Promise<boolean>): Promise<void> {
-    for (let i = 0; i < 400; i += 1) {
-      if (await condition()) {
-        return;
-      }
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    throw new Error('condition not met');
-  }
-
   async function events(run: RunContext): Promise<{ type: string; payload: Record<string, unknown> }[]> {
     return (await log.after(run.conversationId, 0)) as { type: string; payload: Record<string, unknown> }[];
   }
 
   async function opened(run: RunContext): Promise<{ id: string; hasLink: boolean }> {
-    await until(async () => (await events(run)).some((e) => e.type === 'question_asked'));
+    await vi.waitFor(async () => expect((await events(run)).map((e) => e.type)).toContain('question_asked'));
     const asked = (await events(run)).find((e) => e.type === 'question_asked');
     return asked?.payload.question as { id: string; hasLink: boolean };
   }
@@ -139,21 +119,50 @@ describe('QuestionDesk', () => {
     );
   }
 
-  it('[when]:the user answers an open question, [then]:the waiting run gets that answer, the run was waiting meanwhile and the close is logged', async () => {
+  it('[when]:a question is open, [then]:the run waits for the user', async () => {
+    const { run } = await seedRun();
+    void desk.ask(run, approve);
+    await opened(run);
+
+    const status = await runStatus(run);
+
+    expect(status).toBe('waiting_for_user');
+  });
+
+  it('[when]:the user answers an open question, [then]:the waiting run gets that answer and runs on', async () => {
     const { run } = await seedRun();
     const waiting = desk.ask(run, approve);
     const question = await opened(run);
-    expect(await runStatus(run)).toBe('waiting_for_user');
 
     await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'approve' });
 
     expect(await waiting).toEqual({ optionId: 'approve' });
     expect(await runStatus(run)).toBe('running');
+  });
+
+  it('[when]:the user answers an open question, [then]:the close is logged', async () => {
+    const { run } = await seedRun();
+    const waiting = desk.ask(run, approve);
+    const question = await opened(run);
+
+    await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'approve' });
+
+    await waiting;
     const closed = (await events(run)).filter((e) => e.type === 'question_closed');
     expect(closed.map((e) => e.payload)).toEqual([
       { questionId: question.id, status: 'answered', optionId: 'approve' },
     ]);
   });
+
+  const confirmSite: NewQuestion = {
+    kind: 'confirm_site',
+    text: '이 사이트가 맞나요?',
+    options: [
+      { id: 'yes', label: '맞아요' },
+      { id: 'no', label: '아니요' },
+    ],
+    allowsText: true,
+  };
 
   it('[when]:the same answer comes again, [then]:it is accepted and the close is logged once', async () => {
     const { run } = await seedRun();
@@ -183,7 +192,7 @@ describe('QuestionDesk', () => {
 
   it('[when]:an option that is not offered is answered, [then]:it is refused and the question stays open', async () => {
     const { run } = await seedRun();
-    const waiting = desk.ask(run, approve);
+    void desk.ask(run, approve);
     const question = await opened(run);
 
     await expect(
@@ -191,7 +200,16 @@ describe('QuestionDesk', () => {
     ).rejects.toBeInstanceOf(InvalidAnswerError);
 
     expect(await runStatus(run)).toBe('waiting_for_user');
+  });
+
+  it('[when]:a valid answer follows a refused one, [then]:the run gets the valid answer', async () => {
+    const { run } = await seedRun();
+    const waiting = desk.ask(run, approve);
+    const question = await opened(run);
+    await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'maybe' }).catch(() => undefined);
+
     await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'reject' });
+
     expect(await waiting).toEqual({ optionId: 'reject' });
   });
 
@@ -384,37 +402,48 @@ describe('QuestionDesk', () => {
     expect(rows).toEqual([{ status: 'cancelled' }]);
   });
 
-  it('[when]:a question has a link, [then]:no event carries it and the owner gets it on request', async () => {
-    const { run } = await seedRun();
-    const link = vi.fn(async () => ({
-      url: 'https://kernel.example/live/abc?token=secret',
-      expiresAt: '2026-12-21T09:05:00.000Z',
-    }));
-    void desk.ask(run, {
-      kind: 'use_live_view',
-      text: '직접 로그인해 주세요',
-      options: [
-        { id: 'done', label: '완료' },
-        { id: 'cancel', label: '취소' },
-      ],
-      link,
-    });
-    const question = await opened(run);
+  describe('a question with a link', () => {
+    const liveLink = { url: 'https://kernel.example/live/abc?token=secret', expiresAt: '2026-12-21T09:05:00.000Z' };
 
-    const all = JSON.stringify(await events(run));
-    expect(all).not.toContain('kernel.example');
-    expect(question.hasLink).toBe(true);
-    expect(link).not.toHaveBeenCalled();
-    expect(await desk.link(run.userId, run.conversationId, question.id)).toEqual({
-      url: 'https://kernel.example/live/abc?token=secret',
-      expiresAt: '2026-12-21T09:05:00.000Z',
+    async function askWithLink() {
+      const { run } = await seedRun();
+      const link = vi.fn(async () => liveLink);
+      void desk.ask(run, {
+        kind: 'use_live_view',
+        text: '직접 로그인해 주세요',
+        options: [
+          { id: 'done', label: '완료' },
+          { id: 'cancel', label: '취소' },
+        ],
+        link,
+      });
+      const question = await opened(run);
+      return { run, link, question };
+    }
+
+    it('[when]:a question has a link, [then]:no event carries it', async () => {
+      const { run, link, question } = await askWithLink();
+
+      const all = JSON.stringify(await events(run));
+
+      expect(all).not.toContain('kernel.example');
+      expect(question.hasLink).toBe(true);
+      expect(link).not.toHaveBeenCalled();
+    });
+
+    it('[when]:the owner asks for the link, [then]:the link comes back', async () => {
+      const { run, question } = await askWithLink();
+
+      const link = await desk.link(run.userId, run.conversationId, question.id);
+
+      expect(link).toEqual(liveLink);
     });
   });
 
   it('[when]:another user asks for the answer or the link, [then]:the question is not found and stays open', async () => {
     const { run } = await seedRun();
     const stranger = await seedRun();
-    const waiting = desk.ask(run, {
+    void desk.ask(run, {
       ...approve,
       link: async () => ({ url: 'https://x.example', expiresAt: '2026-12-21T09:05:00.000Z' }),
     });
@@ -428,31 +457,54 @@ describe('QuestionDesk', () => {
     );
 
     expect(await runStatus(run)).toBe('waiting_for_user');
+  });
+
+  it('[when]:the owner answers after another user was refused, [then]:the run gets the answer', async () => {
+    const { run } = await seedRun();
+    const stranger = await seedRun();
+    const waiting = desk.ask(run, approve);
+    const question = await opened(run);
+    await desk
+      .answer(stranger.run.userId, run.conversationId, question.id, { optionId: 'reject' })
+      .catch(() => undefined);
+
     await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'approve' });
+
     expect(await waiting).toEqual({ optionId: 'approve' });
   });
 
-  it('[when]:a link is asked for on a question without one or already closed, [then]:it is not found', async () => {
+  it('[when]:a link is asked for on a question without one, [then]:it is not found', async () => {
     const { run } = await seedRun();
-    const waiting = desk.ask(run, approve);
+    void desk.ask(run, approve);
     const question = await opened(run);
 
     await expect(desk.link(run.userId, run.conversationId, question.id)).rejects.toBeInstanceOf(QuestionNotFoundError);
+  });
+
+  it('[when]:a link is asked for on a closed question, [then]:it is not found', async () => {
+    const { run } = await seedRun();
+    const waiting = desk.ask(run, {
+      ...approve,
+      link: async () => ({ url: 'https://x.example', expiresAt: '2026-12-21T09:05:00.000Z' }),
+    });
+    const question = await opened(run);
     await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'approve' });
     await waiting;
+
     await expect(desk.link(run.userId, run.conversationId, question.id)).rejects.toBeInstanceOf(QuestionNotFoundError);
   });
+
   it('[when]:expireLeftovers runs after a restart, [then]:each pending row in each conversation closes as expired once, an answered row stays and a second call changes nothing', async () => {
     const port = new QuestionAdapter(db);
     const first = await seedRun();
     const second = await seedRun();
-    const third = await seedRun();
     const leftoverIds = [first.run, second.run].map(() => crypto.randomUUID());
-    const answeredId = crypto.randomUUID();
     const expiresAt = new Date(now.getTime() + TEN_MINUTES);
     const payload = { options: [{ id: 'approve', label: '승인' }], allowsText: false };
     await port.insert({ id: leftoverIds[0]!, runId: first.run.runId, kind: 'approve_action', payload, expiresAt });
     await port.insert({ id: leftoverIds[1]!, runId: second.run.runId, kind: 'approve_action', payload, expiresAt });
+    const third = await seedRun();
+    const answeredId = crypto.randomUUID();
     await port.insert({ id: answeredId, runId: third.run.runId, kind: 'approve_action', payload, expiresAt });
     await port.updateToAnswered(answeredId, { optionId: 'approve' });
 
@@ -469,7 +521,8 @@ describe('QuestionDesk', () => {
       .select(['id', 'status'])
       .where('id', 'in', [...leftoverIds, answeredId])
       .execute();
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({
+    const statuses = Object.fromEntries(rows.map((r) => [r.id, r.status]));
+    expect(statuses).toEqual({
       [leftoverIds[0]!]: 'expired',
       [leftoverIds[1]!]: 'expired',
       [answeredId]: 'answered',

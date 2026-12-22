@@ -7,6 +7,7 @@ import {
   type ElementFacts,
   type PageView,
 } from '@/application/port/outbound/browser-page.port.js';
+import type { ToolContent } from '@/application/port/outbound/model-session.port.js';
 import type {
   LoginDesk,
   NewQuestion,
@@ -19,7 +20,7 @@ import type {
 import { QuestionExpiredError } from '@/application/service/agent/collaborators.js';
 import { PermissionPolicy } from '@/application/service/agent/permission-policy.js';
 import { ToolRunner, type ToolOutcome } from '@/application/service/agent/tool-runner.js';
-import { RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
 import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 
@@ -68,7 +69,10 @@ const done = (overrides: Partial<ActionResult> = {}): ActionResult => ({
 });
 
 function textOf(outcome: ToolOutcome): string {
-  return outcome.content.map((part) => (part.type === 'text' ? part.text : `[image ${part.pngBase64}]`)).join('\n');
+  return outcome.content
+    .filter((part): part is Extract<ToolContent, { type: 'text' }> => part.type === 'text')
+    .map((part) => part.text)
+    .join('\n');
 }
 
 interface Setup {
@@ -79,6 +83,7 @@ interface Setup {
   answers?: (UserAnswer | Error)[];
   kept?: boolean;
   stepFails?: boolean;
+  signal?: AbortSignal;
 }
 
 function setup(options: Setup = {}) {
@@ -139,7 +144,7 @@ function setup(options: Setup = {}) {
     userText: options.userText ?? '주문 내역 알려줘',
     today: '2026-12-21',
     history: [],
-    signal: new AbortController().signal,
+    signal: options.signal ?? new AbortController().signal,
     texts,
   };
   const runner = new ToolRunner(run, page as BrowserPage, new PermissionPolicy(), questions, events, sites, login);
@@ -585,7 +590,9 @@ describe('ToolRunner approvals', () => {
   it('[when]:ref is unknown, [then]:answers ELEMENT_NOT_FOUND', async () => {
     const { runner } = setup({ page: { inspect: vi.fn(async () => null) } });
 
-    expect(textOf(await runner.run('click', clickInput))).toContain('ELEMENT_NOT_FOUND');
+    const outcome = await runner.run('click', clickInput);
+
+    expect(textOf(outcome)).toContain('ELEMENT_NOT_FOUND');
   });
 
   it('[when]:the click could not start, [then]:answers ELEMENT_NOT_FOUND with the screenshot', async () => {
@@ -803,7 +810,7 @@ describe('ToolRunner blocked hosts', () => {
     expect(textOf(other)).toContain('page body');
   });
 
-  it('[when]:ask_user follows a block, [then]:offers retry, and choosing it allows the host once', async () => {
+  it('[when]:ask_user follows a block, [then]:the question offers retry after the given options', async () => {
     const open = vi.fn(async (url: string) => blockedView(url));
     const { runner, questions } = setup({
       level: 'allow_all',
@@ -813,12 +820,21 @@ describe('ToolRunner blocked hosts', () => {
     await runner.run('open_url', openInput(`${shop}/a`));
 
     await runner.run('ask_user', { question: '어떻게 할까요?', options: ['다른 사이트'], recommended: null });
-    const retried = await runner.run('open_url', openInput(`${shop}/a`));
-    const again = await runner.run('open_url', openInput(`${shop}/a`));
 
     const ids = questions.ask.mock.calls[0]![1].options.map((option) => option.id);
     expect(ids).toEqual(['option_1', 'retry']);
     expect(questions.ask.mock.calls[0]![1].options[1]!.label).toBe('한 번 더 시도하기');
+  });
+
+  it('[when]:retry is chosen after a block, [then]:the host is allowed once', async () => {
+    const open = vi.fn(async (url: string) => blockedView(url));
+    const { runner } = setup({ level: 'allow_all', page: { open }, answers: [{ optionId: 'retry' }] });
+    await runner.run('open_url', openInput(`${shop}/a`));
+    await runner.run('ask_user', { question: '어떻게 할까요?', options: ['다른 사이트'], recommended: null });
+
+    const retried = await runner.run('open_url', openInput(`${shop}/a`));
+    const again = await runner.run('open_url', openInput(`${shop}/a`));
+
     expect(textOf(retried)).toContain('SITE_BLOCKED');
     expect(open).toHaveBeenCalledTimes(2);
     expect(textOf(again)).toContain('SITE_BLOCKED');
@@ -855,7 +871,9 @@ describe('ToolRunner blocked hosts', () => {
   it('[when]:read_page reads a blocked page, [then]:answers SITE_BLOCKED', async () => {
     const { runner } = setup({ page: { read: vi.fn(async () => blockedView(`${shop}/a`)) } });
 
-    expect(textOf(await runner.run('read_page', { part: 1 }))).toContain('SITE_BLOCKED');
+    const outcome = await runner.run('read_page', { part: 1 });
+
+    expect(textOf(outcome)).toContain('SITE_BLOCKED');
   });
 });
 
@@ -871,11 +889,11 @@ describe('ToolRunner unknown outcome', () => {
     const scroll = await runner.run('scroll', { x: 1, y: 1, steps: 1 });
     const typed = await runner.run('type', { ref: 'e', text: 'a', press_enter: false, effect: 'read', note });
 
+    const unknownText = expect.stringContaining('OUTCOME_UNKNOWN');
+    const refused = [click, open, scroll, typed];
     expect(textOf(first)).toContain('OUTCOME_UNKNOWN');
-    for (const outcome of [click, open, scroll, typed]) {
-      expect(textOf(outcome)).toContain('OUTCOME_UNKNOWN');
-      expect(outcome.isError).toBe(true);
-    }
+    expect(refused.map(textOf)).toEqual([unknownText, unknownText, unknownText, unknownText]);
+    expect(refused.map((outcome) => outcome.isError)).toEqual([true, true, true, true]);
     expect(page.click).toHaveBeenCalledTimes(1);
     expect(page.open).not.toHaveBeenCalled();
     expect(page.scroll).not.toHaveBeenCalled();
@@ -890,9 +908,8 @@ describe('ToolRunner unknown outcome', () => {
     const handOver = await runner.run('hand_over', { request: '직접 해 주세요' });
     const finish = await runner.run('finish', { answer: '끝', result: 'unknown' });
 
-    for (const outcome of [look, ask, handOver, finish]) {
-      expect(textOf(outcome)).not.toContain('OUTCOME_UNKNOWN');
-    }
+    const known = expect.not.stringContaining('OUTCOME_UNKNOWN');
+    expect([look, ask, handOver, finish].map(textOf)).toEqual([known, known, known, known]);
   });
 
   it('[when]:the page has been read, [then]:acting tools work again', async () => {
@@ -959,7 +976,9 @@ describe('ToolRunner reading tools', () => {
   it('[when]:find_site finds nothing, [then]:answers NOT_LISTED', async () => {
     const { runner } = setup();
 
-    expect(textOf(await runner.run('find_site', { name: 'x' }))).toContain('NOT_LISTED');
+    const outcome = await runner.run('find_site', { name: 'x' });
+
+    expect(textOf(outcome)).toContain('NOT_LISTED');
   });
 });
 
@@ -1040,9 +1059,7 @@ describe('ToolRunner input checks', () => {
 
     expect(textOf(outcome)).toContain('INVALID_INPUT');
     expect(outcome.isError).toBe(true);
-    for (const method of Object.values(page)) {
-      expect(method).not.toHaveBeenCalled();
-    }
+    expect(Object.values(page).filter((method) => vi.mocked(method).mock.calls.length > 0)).toEqual([]);
     expect(questions.ask).not.toHaveBeenCalled();
     expect(events.step).not.toHaveBeenCalled();
   });
@@ -1050,13 +1067,17 @@ describe('ToolRunner input checks', () => {
   it('[when]:the tool is unknown, [then]:answers INVALID_INPUT', async () => {
     const { runner } = setup();
 
-    expect(textOf(await runner.run('run_code', {}))).toContain('INVALID_INPUT');
+    const outcome = await runner.run('run_code', {});
+
+    expect(textOf(outcome)).toContain('INVALID_INPUT');
   });
 
   it('[when]:the tool name is a prototype key, [then]:answers INVALID_INPUT', async () => {
     const { runner } = setup();
 
-    expect(textOf(await runner.run('constructor', {}))).toContain('INVALID_INPUT');
+    const outcome = await runner.run('constructor', {});
+
+    expect(textOf(outcome)).toContain('INVALID_INPUT');
   });
 });
 
@@ -1109,7 +1130,9 @@ describe('ToolRunner login and hand over', () => {
     });
     await runner.run('read_page', { part: 1 });
 
-    expect(textOf(await runner.run('log_in', logIn))).toContain('SITE_BLOCKED');
+    const outcome = await runner.run('log_in', logIn);
+
+    expect(textOf(outcome)).toContain('SITE_BLOCKED');
     expect(login.logIn).not.toHaveBeenCalled();
   });
 
@@ -1166,7 +1189,9 @@ describe('ToolRunner errors', () => {
     });
     const { runner } = setup({ level: 'allow_all', page: { click: restarted, read: restarted } });
 
-    expect(textOf(await runner.run('click', clickInput))).toContain('BROWSER_RESTARTED');
+    const outcome = await runner.run('click', clickInput);
+
+    expect(textOf(outcome)).toContain('BROWSER_RESTARTED');
   });
 
   it('[when]:Kernel fails for good, [then]:RunFailedError reaches the loop', async () => {
@@ -1175,16 +1200,17 @@ describe('ToolRunner errors', () => {
     });
     const { runner } = setup({ page: { open } });
 
-    await expect(runner.run('open_url', openInput(`${shop}/a`))).rejects.toBeInstanceOf(RunFailedError);
+    const input = openInput(`${shop}/a`);
+
+    await expect(runner.run('open_url', input)).rejects.toBeInstanceOf(RunFailedError);
   });
 
   it('[when]:the run is already cancelled, [then]:the call throws before any port is touched', async () => {
-    const { runner, run, page } = setup();
     const controller = new AbortController();
     controller.abort();
-    Object.assign(run, { signal: controller.signal });
+    const { runner, page } = setup({ signal: controller.signal });
 
-    await expect(runner.run('look', {})).rejects.toThrow();
+    await expect(runner.run('look', {})).rejects.toBeInstanceOf(RunCancelledError);
     expect(page.look).not.toHaveBeenCalled();
   });
 

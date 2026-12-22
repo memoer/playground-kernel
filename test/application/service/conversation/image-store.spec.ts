@@ -8,9 +8,10 @@ describe('ImageStore', () => {
     const store = new ImageStore();
     const oldest = putImage(store, 'c1', Buffer.allocUnsafe(thirtyTwoMegabytes));
     const second = putImage(store, 'c2', Buffer.allocUnsafe(thirtyTwoMegabytes));
-    for (const conversationId of ['c3', 'c4', 'c5', 'c6']) {
-      putImage(store, conversationId, Buffer.allocUnsafe(thirtyTwoMegabytes));
-    }
+    putImage(store, 'c3', Buffer.allocUnsafe(thirtyTwoMegabytes));
+    putImage(store, 'c4', Buffer.allocUnsafe(thirtyTwoMegabytes));
+    putImage(store, 'c5', Buffer.allocUnsafe(thirtyTwoMegabytes));
+    putImage(store, 'c6', Buffer.allocUnsafe(thirtyTwoMegabytes));
     const newest = putImage(store, 'c7', Buffer.allocUnsafe(thirtyTwoMegabytes));
 
     expect(store.get('c1', oldest)).toBeNull();
@@ -22,9 +23,10 @@ describe('ImageStore', () => {
     const store = new ImageStore();
     const first = putImage(store, 'c1', Buffer.allocUnsafe(thirtyTwoMegabytes));
     const quiet = putImage(store, 'c2', Buffer.allocUnsafe(thirtyTwoMegabytes));
-    for (const conversationId of ['c3', 'c4', 'c5', 'c6']) {
-      putImage(store, conversationId, Buffer.allocUnsafe(thirtyTwoMegabytes));
-    }
+    putImage(store, 'c3', Buffer.allocUnsafe(thirtyTwoMegabytes));
+    putImage(store, 'c4', Buffer.allocUnsafe(thirtyTwoMegabytes));
+    putImage(store, 'c5', Buffer.allocUnsafe(thirtyTwoMegabytes));
+    putImage(store, 'c6', Buffer.allocUnsafe(thirtyTwoMegabytes));
     const refreshed = putImage(store, 'c1', Buffer.allocUnsafe(1));
     putImage(store, 'c7', Buffer.allocUnsafe(thirtyTwoMegabytes));
 

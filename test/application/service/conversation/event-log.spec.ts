@@ -13,10 +13,6 @@ import { putImage } from '../../../__support__/put-image.js';
 describe('EventLog', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
-  let conversations: ConversationAdapter;
-  let images: ImageStore;
-  let log: EventLog;
-
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
   }, 90_000);
@@ -24,6 +20,10 @@ describe('EventLog', () => {
   afterAll(async () => {
     await stop();
   });
+
+  let conversations: ConversationAdapter;
+  let images: ImageStore;
+  let log: EventLog;
 
   beforeEach(() => {
     conversations = new ConversationAdapter(db);
@@ -103,11 +103,20 @@ describe('EventLog', () => {
       { seq: 1, type: 'user_message', payload: { text: 'a' } },
       { seq: 2, type: 'run_started', payload: { runId: run.runId } },
     ]);
-    expect(typeof all[0]?.createdAt).toBe('string');
-    expect(Number.isNaN(Date.parse(all[0]?.createdAt ?? ''))).toBe(false);
     expect(await log.after(run.conversationId, 1)).toMatchObject([{ seq: 2 }]);
     expect(await log.after(run.conversationId, 2)).toEqual([]);
     expect(await log.after(run.conversationId, 99)).toEqual([]);
+  });
+
+  it('[when]:an event is read, [then]:its createdAt is a date string', async () => {
+    const run = await seedRun();
+    await log.append(run.conversationId, 'user_message', { text: 'a' });
+
+    const [event] = await log.after(run.conversationId, 0);
+
+    const createdAt = Date.parse(event?.createdAt ?? '');
+    expect(typeof event?.createdAt).toBe('string');
+    expect(Number.isNaN(createdAt)).toBe(false);
   });
 
   it('[when]:more than 200 events exist, [then]:a read returns the first 200 and the rest is read after it', async () => {
@@ -128,23 +137,30 @@ describe('EventLog', () => {
     await log.image(run, png.toString('base64'), 'cap');
 
     const [event] = await log.after(run.conversationId, 0);
-    const payload = event?.payload as { runId: string; imageId: string; caption: string };
     expect(event?.type).toBe('image');
+    const payload = event?.payload as { runId: string; imageId: string; caption: string };
     expect(payload).toEqual({ runId: run.runId, imageId: expect.any(String), caption: 'cap' });
     expect(images.get(run.conversationId, payload.imageId)).toEqual(png);
   });
 
-  it('[when]:step, notice and observe are called, [then]:events carry their payloads and observations count 1, 2', async () => {
+  it('[when]:step and notice are called, [then]:events carry their payloads', async () => {
     const run = await seedRun();
 
     await log.step(run, 'one');
     await log.notice(run, 'two');
-    await Promise.all([log.observe(run, 'a.example', 'captcha'), log.observe(run, 'b.example', 'rate_limited')]);
 
-    expect((await log.after(run.conversationId, 0)).map((e) => [e.type, e.payload])).toEqual([
+    const events = await log.after(run.conversationId, 0);
+    expect(events.map((e) => [e.type, e.payload])).toEqual([
       ['step', { runId: run.runId, text: 'one' }],
       ['notice', { runId: run.runId, text: 'two' }],
     ]);
+  });
+
+  it('[when]:two observations are made at once, [then]:they count 1, 2', async () => {
+    const run = await seedRun();
+
+    await Promise.all([log.observe(run, 'a.example', 'captcha'), log.observe(run, 'b.example', 'rate_limited')]);
+
     const rows = await db
       .selectFrom('run_observations')
       .select(['n', 'host', 'symptom'])
@@ -173,12 +189,15 @@ describe('EventLog', () => {
     await log.append(run.conversationId, 'notice', {});
 
     await conversations.deleteById(run.conversationId);
+
     expect(await conversations.findByIdAndUserId(run.conversationId, run.userId)).toBeNull();
     expect(await log.after(run.conversationId, 0)).toEqual([]);
   });
 
   it('[when]:a conversation does not exist, [then]:append fails instead of inventing a number', async () => {
-    await expect(log.append(crypto.randomUUID(), 'notice', {})).rejects.toThrow();
+    const missing = crypto.randomUUID();
+
+    await expect(log.append(missing, 'notice', {})).rejects.toThrow(/not found/);
   });
 });
 
@@ -188,9 +207,8 @@ describe('ImageStore', () => {
     const ids = Array.from({ length: 21 }, (_, i) => putImage(store, 'c1', Buffer.from(`img${i}`)));
 
     expect(store.get('c1', ids[0] as string)).toBeNull();
-    for (const [i, id] of ids.slice(1).entries()) {
-      expect(store.get('c1', id)).toEqual(Buffer.from(`img${i + 1}`));
-    }
+    const kept = ids.slice(1).map((id) => store.get('c1', id));
+    expect(kept).toEqual(Array.from({ length: 20 }, (_, i) => Buffer.from(`img${i + 1}`)));
   });
 
   it('[when]:an unknown id or another conversation is asked, [then]:null comes back', () => {
@@ -215,9 +233,7 @@ describe('ImageStore', () => {
   it('[when]:conversations fill their own 20, [then]:one does not push out the other', () => {
     const store = new ImageStore();
     const first = putImage(store, 'c1', Buffer.from('a'));
-    for (let i = 0; i < 20; i += 1) {
-      putImage(store, 'c2', Buffer.from('b'));
-    }
+    Array.from({ length: 20 }, () => putImage(store, 'c2', Buffer.from('b')));
 
     expect(store.get('c1', first)).toEqual(Buffer.from('a'));
   });
