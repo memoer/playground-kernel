@@ -79,6 +79,20 @@ describe('request limits', () => {
     expect(statuses.at(-1)).toBe(429);
   });
 
+  it('[when]:a message is refused by the limit, [then]:the body names the limit, not an internal error', async () => {
+    const key = newUser('u1');
+    for (let number = 0; number < RequestLimits.SEND_MESSAGE; number += 1) {
+      await send(key, number);
+    }
+
+    const refused = await send(key, RequestLimits.SEND_MESSAGE);
+
+    expect(refused.body).toEqual({
+      code: 'TOO_MANY_REQUESTS',
+      message: '요청이 너무 많습니다. 잠시 뒤에 다시 시도해 주세요.',
+    });
+  });
+
   it('[when]:one user has used up the message limit, [then]:another user can still send', async () => {
     const first = newUser('u1');
     const second = newUser('u2');
