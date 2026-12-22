@@ -24,6 +24,8 @@ class FakeSession implements BrowserSession {
   public failDelete = false;
   public failReplay = false;
   public executeHangs = false;
+  public stopSignal: AbortSignal | undefined;
+  public deleteSignal: AbortSignal | undefined;
 
   public constructor(
     private readonly inner: BrowserSession,
@@ -74,12 +76,14 @@ class FakeSession implements BrowserSession {
     return Promise.resolve(`replay-${this.sessionId}-${this.replaysStarted}`);
   }
 
-  public stopReplay(replayId: string): Promise<void> {
+  public stopReplay(replayId: string, signal?: AbortSignal): Promise<void> {
+    this.stopSignal = signal;
     this.replaysStopped.push(replayId);
     return Promise.resolve();
   }
 
-  public async delete(): Promise<void> {
+  public async delete(signal?: AbortSignal): Promise<void> {
+    this.deleteSignal = signal;
     this.deletes += 1;
     if (this.failDelete) {
       throw new BrowserUnavailableError('kernel_unavailable');
@@ -221,6 +225,28 @@ describe('BrowserRegistry', () => {
 
     expect(driver.sessions[0]?.deletes).toBe(1);
     expect(driver.sessions).toHaveLength(2);
+  });
+
+  it('[when]:a run ends with a deadline signal, [then]:the replay stop and the browser delete get that signal', async () => {
+    const registry = registryFor();
+    const run = runOf();
+    await registry.forRun(run).open(origin);
+    const deadline = new AbortController();
+
+    await registry.endRun(run.runId, false, deadline.signal);
+
+    expect(driver.sessions[0]?.stopSignal).toBe(deadline.signal);
+    expect(driver.sessions[0]?.deleteSignal).toBe(deadline.signal);
+  });
+
+  it('[when]:the deadline has passed before the browser delete, [then]:endRun fails and the delete is not sent', async () => {
+    const registry = registryFor();
+    const run = runOf();
+    await registry.forRun(run).open(origin);
+
+    await expect(registry.endRun(run.runId, false, AbortSignal.abort())).rejects.toThrow();
+
+    expect(driver.sessions[0]?.deletes).toBe(0);
   });
 
   it('[when]:a second conversation of the user needs a browser, [then]:the first conversation browser is deleted', async () => {

@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   BROWSER_PAGES,
@@ -30,8 +29,10 @@ export type StartResult =
   | { kind: 'stopping' };
 
 interface LiveRun {
+  runId: string;
   conversationId: string;
   controller: AbortController;
+  ending: AbortController;
   done: Promise<void>;
 }
 
@@ -52,7 +53,7 @@ export class RunRegistry {
     @Inject(LOGIN_DESK) private readonly login: LoginDesk,
     private readonly reporter: RunReporter,
     private readonly koreaDate: KoreaDate,
-    @Optional() private readonly options: { cancelWaitMs?: number } = {},
+    @Optional() private readonly options: { cancelWaitMs?: number; abortWaitMs?: number } = {},
   ) {}
 
   public async start(input: StartRun): Promise<StartResult> {
@@ -84,16 +85,7 @@ export class RunRegistry {
     for (const entry of entries) {
       entry.controller.abort();
     }
-    const cancelWaitMs = this.options.cancelWaitMs ?? 10_000;
-    const wait = new AbortController();
-    const finished = await Promise.race([
-      Promise.all(entries.map((entry) => entry.done)).then(() => true),
-      sleep(cancelWaitMs, false, { signal: wait.signal }),
-    ]);
-    wait.abort();
-    if (!finished) {
-      this.logger.warn(`Conversation ${conversationId}: its runs did not end within ${cancelWaitMs} ms; going on`);
-    }
+    await this.waitForEnds(entries, this.options.cancelWaitMs ?? 10_000, `Conversation ${conversationId}`);
   }
 
   public async abortAll(): Promise<void> {
@@ -103,7 +95,7 @@ export class RunRegistry {
     for (const entry of entries) {
       entry.controller.abort();
     }
-    await Promise.all(entries.map((entry) => entry.done));
+    await this.waitForEnds(entries, this.options.abortWaitMs ?? 3_000, 'Shutdown');
     await Promise.all(this.reporting);
   }
 
@@ -124,13 +116,44 @@ export class RunRegistry {
 
   private launch(record: RunRecord, permissionLevel: PermissionLevel): void {
     const controller = new AbortController();
-    const done = this.execute(record, permissionLevel, controller.signal).finally(() => {
+    const ending = new AbortController();
+    const done = this.execute(record, permissionLevel, controller.signal, ending.signal).finally(() => {
       this.live.delete(record.id);
     });
-    this.live.set(record.id, { conversationId: record.conversationId, controller, done });
+    this.live.set(record.id, { runId: record.id, conversationId: record.conversationId, controller, ending, done });
   }
 
-  private async execute(record: RunRecord, permissionLevel: PermissionLevel, signal: AbortSignal): Promise<void> {
+  private async waitForEnds(entries: LiveRun[], limitMs: number, what: string): Promise<void> {
+    const deadline = AbortSignal.timeout(limitMs);
+    const unfinished = new Set(entries);
+    const allEnded = Promise.all(
+      entries.map((entry) =>
+        entry.done
+          .catch(() => undefined)
+          .then(() => {
+            unfinished.delete(entry);
+          }),
+      ),
+    );
+    const timedOut = new Promise<void>((resolve) =>
+      deadline.addEventListener('abort', () => resolve(), { once: true }),
+    );
+    await Promise.race([allEnded, timedOut]);
+    for (const entry of unfinished) {
+      entry.ending.abort();
+    }
+    if (unfinished.size > 0) {
+      const ids = [...unfinished].map((entry) => entry.runId).join(', ');
+      this.logger.warn(`${what}: runs ${ids} did not end within ${limitMs} ms; their end steps are told to stop`);
+    }
+  }
+
+  private async execute(
+    record: RunRecord,
+    permissionLevel: PermissionLevel,
+    signal: AbortSignal,
+    endSignal: AbortSignal,
+  ): Promise<void> {
     let texts: AgentTexts | null = null;
     let outcome: RunOutcome;
     try {
@@ -154,7 +177,7 @@ export class RunRegistry {
       this.logger.error(`Run ${record.id} could not work: ${RunRegistry.describe(error)}`);
       outcome = RunRegistry.internalError(texts);
     }
-    await this.end(record, outcome);
+    await this.end(record, outcome, endSignal);
   }
 
   private async historyOf(conversationId: string): Promise<RunContext['history']> {
@@ -165,10 +188,12 @@ export class RunRegistry {
     ]);
   }
 
-  private async end(record: RunRecord, outcome: RunOutcome): Promise<void> {
+  private async end(record: RunRecord, outcome: RunOutcome, endSignal: AbortSignal): Promise<void> {
     const runId = record.id;
-    await this.guarded(runId, 'the login desk', 'warn', () => this.login.endRun(runId));
-    await this.guarded(runId, 'the browser', 'warn', () => this.pages.endRun(runId, outcome.status !== 'failed'));
+    await this.guarded(runId, 'the login desk', 'warn', () => this.login.endRun(runId, endSignal));
+    await this.guarded(runId, 'the browser', 'warn', () =>
+      this.pages.endRun(runId, outcome.status !== 'failed', endSignal),
+    );
     const summary = this.summaryOf(runId);
     await this.guarded(runId, 'the run row', 'error', () =>
       this.runs.updateToEnded(runId, {

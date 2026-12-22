@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { ConversationEventAdapter } from '@/adapter/outbound/repository/conversation-event.adapter.js';
@@ -617,6 +618,123 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
 
     it('[when]:a conversation without a run is cancelled, [then]:it settles', async () => {
       await expect(registry.cancelConversation(conversationId)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('the end of a run under a deadline', () => {
+    const unendingUntilAborted = (signal: AbortSignal | undefined): Promise<void> =>
+      new Promise<void>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+
+    function registryWith(
+      loop: AgentLoop['run'],
+      ends: { login: (signal?: AbortSignal) => Promise<void>; browser: (signal?: AbortSignal) => Promise<void> },
+      options: { cancelWaitMs?: number; abortWaitMs?: number },
+    ): RunRegistry {
+      return new RunRegistry(
+        runs,
+        log,
+        { load: () => Promise.resolve(texts) } as unknown as AgentTextBook,
+        { run: loop } as unknown as AgentLoop,
+        {
+          endRun: (_id: string, _keep: boolean, signal?: AbortSignal) => ends.browser(signal),
+          summary: () => null,
+        } as unknown as BrowserPages,
+        { endRun: (_id: string, signal?: AbortSignal) => ends.login(signal) } as unknown as LoginDesk,
+        { report: () => Promise.resolve() } as unknown as RunReporter,
+        new KoreaDate(() => new Date('2026-12-22T01:00:00.000Z')),
+        options,
+      );
+    }
+
+    const cancelled = () => Promise.resolve<RunOutcome>({ status: 'cancelled', answer: '멈췄어요', result: 'failed' });
+
+    it('[when]:an end step does not settle after the conversation is cancelled, [then]:the cancel settles at the limit, the step is aborted and the later steps still run', async () => {
+      const signals: Record<string, AbortSignal | undefined> = {};
+      let browserEnded = false;
+      registry = registryWith(
+        cancelled,
+        {
+          login: (signal) => {
+            signals.login = signal;
+            return unendingUntilAborted(signal);
+          },
+          browser: (signal) => {
+            signals.browser = signal;
+            browserEnded = true;
+            return Promise.resolve();
+          },
+        },
+        { cancelWaitMs: 100 },
+      );
+      const started = await registry.start(message());
+      const runId = (started as { runId: string }).runId;
+
+      await registry.cancelConversation(conversationId);
+
+      expect(signals.login?.aborted).toBe(true);
+      await until(async () => expect((await runs.findById(runId))?.status).toBe('cancelled'));
+      expect(browserEnded).toBe(true);
+      expect(await eventTypes()).toContain('run_ended');
+    });
+
+    it('[when]:an end step does not settle at shutdown, [then]:abortAll settles at the limit and aborts the step', async () => {
+      let browserSignal: AbortSignal | undefined;
+      registry = registryWith(
+        cancelled,
+        {
+          login: () => Promise.resolve(),
+          browser: (signal) => {
+            browserSignal = signal;
+            return unendingUntilAborted(signal);
+          },
+        },
+        { abortWaitMs: 100 },
+      );
+      await registry.start(message());
+      await until(() => expect(browserSignal).toBeDefined());
+
+      await registry.abortAll();
+
+      expect(browserSignal?.aborted).toBe(true);
+    });
+
+    it('[when]:a run does not end at shutdown, [then]:abortAll settles at the limit and logs the run id', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      registry = registryWith(
+        () => new Promise(() => undefined),
+        { login: () => Promise.resolve(), browser: () => Promise.resolve() },
+        { abortWaitMs: 100 },
+      );
+      const started = await registry.start(message());
+      const runId = (started as { runId: string }).runId;
+
+      await registry.abortAll();
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(runId));
+      warn.mockRestore();
+    });
+
+    it('[when]:the run ends in time, [then]:the end steps get a signal that is not aborted', async () => {
+      let loginSignal: AbortSignal | undefined;
+      registry = registryWith(
+        cancelled,
+        {
+          login: (signal) => {
+            loginSignal = signal;
+            return Promise.resolve();
+          },
+          browser: () => Promise.resolve(),
+        },
+        { cancelWaitMs: 5_000 },
+      );
+      await registry.start(message());
+
+      await registry.cancelConversation(conversationId);
+      await until(async () => expect(await eventTypes()).toContain('run_ended'));
+
+      expect(loginSignal?.aborted).toBe(false);
     });
   });
 

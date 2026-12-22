@@ -67,12 +67,12 @@ class WatchedSession implements BrowserSession {
     return this.inner.startReplay(this.signal);
   }
 
-  public stopReplay(replayId: string): Promise<void> {
-    return this.inner.stopReplay(replayId);
+  public stopReplay(replayId: string, signal?: AbortSignal): Promise<void> {
+    return this.inner.stopReplay(replayId, signal);
   }
 
-  public delete(): Promise<void> {
-    return this.inner.delete();
+  public delete(signal?: AbortSignal): Promise<void> {
+    return this.inner.delete(signal);
   }
 
   private async watch(call: Promise<CodeResult>): Promise<CodeResult> {
@@ -218,16 +218,16 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     return { sessionId: state.sessionId, siteHost: state.siteHost, replayIds: [...state.replayIds] };
   }
 
-  public async endRun(runId: string, keepBrowser: boolean): Promise<void> {
+  public async endRun(runId: string, keepBrowser: boolean, signal?: AbortSignal): Promise<void> {
     const state = this.runs.get(runId);
     if (!state || state.ended) {
       return;
     }
     state.ended = true;
-    await this.stopReplay(state);
+    await this.stopReplay(state, signal);
     const entry = state.entry;
     if (entry && !keepBrowser) {
-      await this.serialize(entry.userId, () => this.discard(entry));
+      await this.serialize(entry.userId, () => this.discard(entry, signal), signal);
     }
   }
 
@@ -422,13 +422,13 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     }
   }
 
-  private async discard(entry: Entry): Promise<void> {
+  private async discard(entry: Entry, signal?: AbortSignal): Promise<void> {
     entry.deleted = true;
     if (this.entries.get(entry.userId) === entry) {
       this.entries.delete(entry.userId);
     }
     try {
-      await entry.session.delete();
+      await entry.session.delete(signal);
     } catch (error) {
       this.undeleted.add(entry.userId);
       this.logger.warn(
@@ -437,9 +437,12 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     }
   }
 
-  private serialize<T>(userId: string, work: () => Promise<T>): Promise<T> {
+  private serialize<T>(userId: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     const previous = this.tails.get(userId) ?? Promise.resolve();
-    const next = previous.then(work);
+    const next = previous.then(() => {
+      signal?.throwIfAborted();
+      return work();
+    });
     this.tails.set(
       userId,
       next.then(
@@ -482,7 +485,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     }
   }
 
-  private async stopReplay(state: RunState): Promise<void> {
+  private async stopReplay(state: RunState, signal?: AbortSignal): Promise<void> {
     const replayId = state.replayId;
     const entry = state.entry;
     if (!replayId || !entry) {
@@ -490,7 +493,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     }
     state.replayId = null;
     try {
-      await entry.session.stopReplay(replayId);
+      await entry.session.stopReplay(replayId, signal);
     } catch (error) {
       this.logger.warn(
         `Stopping replay ${replayId} of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${BrowserRegistry.describe(error)}`,

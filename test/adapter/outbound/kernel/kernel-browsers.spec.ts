@@ -289,6 +289,16 @@ describe('KernelBrowsers', () => {
       await expect(session.screenshot()).resolves.toBe(Buffer.from('png-bytes').toString('base64'));
     });
 
+    it('[when]:the deadline has passed, [then]:the replay stop and the delete send no request', async () => {
+      const session = await open();
+
+      await expect(session.stopReplay('r1', AbortSignal.abort())).rejects.toThrow();
+      await expect(session.delete(AbortSignal.abort())).rejects.toThrow();
+
+      expect(stub.called('POST', '/browsers/sess-1/replays/r1/stop')).toHaveLength(0);
+      expect(stub.called('DELETE', '/browsers/sess-1')).toHaveLength(0);
+    });
+
     it('[when]:the session is deleted and gone already, [then]:the 404 is ignored', async () => {
       const session = await open();
       stub.on('DELETE', '/browsers/sess-1', notFound);

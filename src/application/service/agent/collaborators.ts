@@ -83,5 +83,5 @@ export interface LoginDesk {
   logIn(run: RunContext, request: LoginRequest): Promise<LoginStatus>;
   confirmLogin(run: RunContext, signedIn: boolean): Promise<void>;
   handOver(run: RunContext, request: string): Promise<'done' | 'cancelled'>;
-  endRun(runId: string): Promise<void>;
+  endRun(runId: string, signal?: AbortSignal): Promise<void>;
 }

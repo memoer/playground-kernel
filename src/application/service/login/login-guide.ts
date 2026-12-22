@@ -107,13 +107,14 @@ export class LoginGuide implements LoginDesk {
     return done ? 'done' : 'cancelled';
   }
 
-  public async endRun(runId: string): Promise<void> {
+  public async endRun(runId: string, signal?: AbortSignal): Promise<void> {
     this.runs.delete(runId);
     const rows = await this.logins.findAllByRunIdAndStatuses(runId, LoginGuide.LEFTOVERS);
-    const failures = await this.removeAll(rows);
+    const failures = await this.removeAll(rows, signal);
     if (failures.length > 0) {
       throw failures[0];
     }
+    signal?.throwIfAborted();
   }
 
   public async sweepAtBoot(signal?: AbortSignal): Promise<void> {

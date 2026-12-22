@@ -122,16 +122,16 @@ class KernelSession implements BrowserSession {
     }
   }
 
-  public async stopReplay(replayId: string): Promise<void> {
+  public async stopReplay(replayId: string, signal?: AbortSignal): Promise<void> {
     try {
-      await this.client.browsers.replays.stop(replayId, { id_or_name: this.sessionId });
+      await this.client.browsers.replays.stop(replayId, { id_or_name: this.sessionId }, { signal });
     } catch (error) {
       throw unavailable(error);
     }
   }
 
-  public delete(): Promise<void> {
-    return ignoreNotFound(this.client.browsers.deleteByID(this.sessionId));
+  public delete(signal?: AbortSignal): Promise<void> {
+    return ignoreNotFound(this.client.browsers.deleteByID(this.sessionId, { signal }));
   }
 
   private static lostBrowser(error: unknown): CodeResult {

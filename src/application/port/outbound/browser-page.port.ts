@@ -76,7 +76,7 @@ export interface BrowserPages {
   pauseReplay(runId: string): Promise<void>;
   resumeReplay(runId: string): Promise<void>;
   summary(runId: string): BrowserSummary | null;
-  endRun(runId: string, keepBrowser: boolean): Promise<void>;
+  endRun(runId: string, keepBrowser: boolean, signal?: AbortSignal): Promise<void>;
   endConversation(conversationId: string): Promise<void>;
   deleteForUser(userId: string): Promise<void>;
   deleteProfile(userId: string): Promise<void>;

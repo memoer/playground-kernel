@@ -973,6 +973,15 @@ describe('LoginGuide', () => {
       expect(await logins.findAllByUserId(run.userId)).toEqual([]);
     });
 
+    it('[when]:the end of the run is past its deadline, [then]:endRun fails and the rows stay', async () => {
+      const run = await seedRun();
+      await seedRow(run, 'a.example', 'trial');
+
+      await expect(guide.endRun(run.runId, AbortSignal.abort())).rejects.toThrow();
+
+      expect((await logins.findAllByUserId(run.userId)).map((row) => row.loginHost)).toEqual(['a.example']);
+    });
+
     it('[when]:deleting an item fails, [then]:its row stays for the next try and the others are still removed', async () => {
       const run = await seedRun();
       await seedRow(run, 'a.example', 'trial');

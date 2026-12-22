@@ -15,8 +15,8 @@ export interface BrowserSession {
   screenshot(signal?: AbortSignal): Promise<string>;
   liveViewLink(signal?: AbortSignal): Promise<TemporaryLink>;
   startReplay(signal?: AbortSignal): Promise<string>;
-  stopReplay(replayId: string): Promise<void>;
-  delete(): Promise<void>;
+  stopReplay(replayId: string, signal?: AbortSignal): Promise<void>;
+  delete(signal?: AbortSignal): Promise<void>;
 }
 
 export const BROWSER_DRIVER = Symbol('BROWSER_DRIVER');
