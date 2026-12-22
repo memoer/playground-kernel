@@ -41,9 +41,10 @@ docker compose up -d database
 
 ### 1-3. 키를 화면에 보이지 않게 저장하기
 
-본인 터미널(zsh)에서 실행해요. 키는 입력할 때도, 기록에도 남지 않아요.
+본인 터미널(zsh)에서, 프로젝트 폴더 안의 `server` 폴더로 이동해서 실행해요. 키는 입력할 때도, 기록에도 남지 않아요.
 
 ```zsh
+cd server
 read -s "KEY?Kernel API key: " && echo
 read "PROJECT?Kernel project id: "
 (umask 177 && printf 'APP_ENV=staging\nKERNEL_API_KEY=%s\nKERNEL_PROJECT_ID=%s\nDATABASE_URL=%s\n' \

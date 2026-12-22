@@ -16,7 +16,7 @@ A pnpm workspace with two packages:
 | `playground-kernel-server` | `server/` | The NestJS API. Allows the origins in `CORS_ORIGINS` and sets API security headers. |
 | `playground-kernel-web` | `web/` | The chat page. Its image (nginx) listens on 8080. |
 
-The server scripts run from `server/` and read the settings file at the repository root (`../.env.staging`). Some names keep their first form because they already exist outside this repository: the Kernel API keys `browser-agent-staging` and `browser-agent-production`, and the local database name and user `browser_agent`.
+Each package keeps its own files: the server's settings file is `server/.env.staging`, its image `server/docker/production/Dockerfile`; the web page's image is `web/docker/Dockerfile`. The root holds only what the workspace shares (`package.json`, the lock, `compose.yaml`, hooks, CI and these documents). Some names keep their first form because they already exist outside this repository: the Kernel API keys `browser-agent-staging` and `browser-agent-production`, and the local database name and user `browser_agent`.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ docker compose up -d database
 1. Open https://dashboard.onkernel.com, choose the project, and create an API key named `browser-agent-staging`, valid for 90 days.
 2. Give it full access, limited to the project (not the organization). Do not use the restricted mode: its permissions cover only Browsers, Profiles, Vaults and Proxies, and the server also needs tasks and reports, which the restricted mode cannot grant.
 3. The project id is in `kernel projects list -o json`.
-4. In your own terminal (zsh), from the project folder, type the key at a hidden prompt and write the settings file. The key is never printed and never enters your shell history.
+4. In your own terminal (zsh), from the `server/` folder, type the key at a hidden prompt and write the settings file. The key is never printed and never enters your shell history.
 
 ```zsh
 read -s "KEY?Kernel API key: " && echo
@@ -173,7 +173,7 @@ Words and sites have no versions: to go back, write the earlier value again.
 | `web` | The chat page `playground-kernel-web`: Vite + React + TypeScript (`src`, `test`, `nginx`, `Dockerfile`) |
 | `compose.yaml` | The local database, server and web page |
 | `server/docker/production` | The server image (`Dockerfile`; build it from the repository root) |
-| `web/Dockerfile` | The web image (nginx on 8080) |
+| `web/docker/Dockerfile` | The web image (nginx on 8080) |
 | `server/test` | Specs mirroring `src`; `test/e2e` holds the end-to-end specs |
 | `docs/manual-check.md` | The Korean check list for trying 네이버 and 쿠팡이츠 스토어 with a real login |
 
@@ -192,7 +192,7 @@ Imports run `adapter → application → domain`; the linter refuses the other d
 
 ## Deploy
 
-Two images deploy separately: the server image (`server/docker/production/Dockerfile`, built from the repository root) and the web image (`web/Dockerfile`, nginx on 8080). Build the web image with `VITE_API_BASE_URL` set to the server's public origin, and add the web page's public origin to the server's `CORS_ORIGINS`.
+Two images deploy separately: the server image (`server/docker/production/Dockerfile`, built from the repository root) and the web image (`web/docker/Dockerfile`, nginx on 8080). Build the web image with `VITE_API_BASE_URL` set to the server's public origin, and add the web page's public origin to the server's `CORS_ORIGINS`.
 
 ## Production
 

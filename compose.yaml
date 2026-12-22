@@ -23,7 +23,7 @@ services:
       database:
         condition: service_healthy
     env_file:
-      - path: .env.staging
+      - path: server/.env.staging
         required: false
     environment:
       HOST: 0.0.0.0
@@ -34,7 +34,7 @@ services:
   web:
     build:
       context: .
-      dockerfile: web/Dockerfile
+      dockerfile: web/docker/Dockerfile
       args:
         VITE_API_BASE_URL: http://127.0.0.1:3000
     depends_on:

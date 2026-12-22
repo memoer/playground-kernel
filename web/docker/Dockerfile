@@ -4,7 +4,7 @@
 #   final : nginx serving dist with the page's security headers
 #
 # Build from the repository root:
-#   docker build -f web/Dockerfile --build-arg VITE_API_BASE_URL=http://127.0.0.1:3000 .
+#   docker build -f web/docker/Dockerfile --build-arg VITE_API_BASE_URL=http://127.0.0.1:3000 .
 
 FROM node:26-alpine AS build
 ENV PNPM_HOME=/pnpm

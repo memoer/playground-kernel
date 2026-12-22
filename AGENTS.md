@@ -39,7 +39,7 @@ This repository is a pnpm workspace (`server`, `web`). The folders below are ins
 | `server` | the NestJS package `playground-kernel-server`; the folders above are inside it |
 | `web` | the chat page `playground-kernel-web`: Vite + React + TypeScript; `src`, `test`, `nginx`, `Dockerfile` |
 | `server/docker/production` | `Dockerfile` (the server image, built from the repository root) |
-| `web/Dockerfile` | the web image (nginx on 8080) |
+| `web/docker/Dockerfile` | the web image (nginx on 8080) |
 | `compose.yaml` | PostgreSQL, the server and the web page on this machine |
 | `.githooks` | `pre-commit` runs `pnpm check` at the root, the one check of the project: every package's `check` script |
 | `.github/workflows` | `integration.yml` runs the root check on pull requests and on `main` |
