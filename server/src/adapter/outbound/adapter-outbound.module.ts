@@ -5,6 +5,7 @@ import { LoginFormFiller } from '@/adapter/outbound/browser/login-form.js';
 import { ClaudeSessions } from '@/adapter/outbound/claude/claude-sessions.js';
 import { KERNEL_CLIENT, KernelClientFactory } from '@/adapter/outbound/kernel/kernel-client.js';
 import { KernelBrowsers } from '@/adapter/outbound/kernel/kernel-browsers.js';
+import { KernelProfiles } from '@/adapter/outbound/kernel/kernel-profiles.js';
 import { KernelReports } from '@/adapter/outbound/kernel/kernel-reports.js';
 import { KernelVaults } from '@/adapter/outbound/kernel/kernel-vaults.js';
 import { DatabaseModule } from '@/adapter/outbound/kysely/database.module.js';
@@ -45,8 +46,10 @@ import { SETTINGS, type Settings } from '@/settings.js';
       inject: [SETTINGS],
     },
     { provide: MODEL_SESSIONS, useFactory: (settings: Settings) => new ClaudeSessions(settings), inject: [SETTINGS] },
+    KernelProfiles,
+    KernelVaults,
     { provide: BROWSER_DRIVER, useClass: KernelBrowsers },
-    { provide: LOGIN_VAULT, useClass: KernelVaults },
+    { provide: LOGIN_VAULT, useExisting: KernelVaults },
     { provide: TASK_REPORTS, useClass: KernelReports },
     BrowserRegistry,
     { provide: BROWSER_PAGES, useExisting: BrowserRegistry },

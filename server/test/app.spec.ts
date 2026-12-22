@@ -17,7 +17,7 @@ import {
   type ModelSetup,
 } from '@/application/port/outbound/model-session.port.js';
 import { TASK_REPORTS } from '@/application/port/outbound/task-report.port.js';
-import { RunCancelledError } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import { AccessKey } from '@/lib/access-key.js';
 import { CreateUser } from '../resources/script/create-user.js';
 import { SETTINGS, type Settings } from '@/settings.js';

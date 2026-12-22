@@ -7,38 +7,14 @@ import {
   type ToolContent,
 } from '@/application/port/outbound/model-session.port.js';
 import type { FailureCode } from '@/domain/enums/run-outcome.js';
-import {
-  RunCancelledError,
-  RunFailedError,
-  type RunContext,
-  type RunOutcome,
-} from '@/application/service/run/run-context.js';
-import { QuestionExpiredError, type NewQuestion, type UserAnswer, type UserQuestions } from './collaborators.js';
-import { ToolRunners, type ToolRunner } from './tool-runner.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext, RunOutcome } from '@/application/service/run/run-context.js';
+import { QuestionExpiredError } from './collaborators.js';
+import { QuestionClock } from './question-clock.js';
+import type { ToolRunner } from './tool-runner.js';
+import { ToolRunners } from './tool-runners.js';
 import { ErrorText } from '@/lib/error-text.js';
-
-export class QuestionClock implements UserQuestions {
-  private readonly waited = new Map<string, number>();
-
-  public constructor(private readonly inner: UserQuestions) {}
-
-  public async ask(run: RunContext, question: NewQuestion): Promise<UserAnswer> {
-    const startedAt = Date.now();
-    try {
-      return await this.inner.ask(run, question);
-    } finally {
-      this.waited.set(run.runId, this.waitedMs(run.runId) + Date.now() - startedAt);
-    }
-  }
-
-  public waitedMs(runId: string): number {
-    return this.waited.get(runId) ?? 0;
-  }
-
-  public forget(runId: string): void {
-    this.waited.delete(runId);
-  }
-}
 
 @Injectable()
 export class AgentLoop {

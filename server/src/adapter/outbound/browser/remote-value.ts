@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { PageReadError } from '@/application/port/outbound/browser-page.port.js';
+import { PageReadError } from '@/application/port/outbound/page-read-error.js';
 
 export class RemoteValue {
   public static parse<T>(schema: z.ZodType<T>, value: unknown): T {

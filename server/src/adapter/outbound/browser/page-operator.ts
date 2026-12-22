@@ -1,16 +1,16 @@
 import { setTimeout } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
-import {
-  PageReadError,
-  SecretOnPageError,
-  type ActionResult,
-  type BrowserPage,
-  type ElementFacts,
-  type PageDialog,
-  type PageView,
-  type ScreenPoint,
+import type {
+  ActionResult,
+  BrowserPage,
+  ElementFacts,
+  PageDialog,
+  PageView,
+  ScreenPoint,
 } from '@/application/port/outbound/browser-page.port.js';
+import { PageReadError } from '@/application/port/outbound/page-read-error.js';
+import { SecretOnPageError } from '@/application/port/outbound/secret-on-page-error.js';
 import type { BrowserSession, CodeResult } from './browser-driver.js';
 import { IS_GUARDED } from './guarded-fields.js';
 import { PageReader } from './page-reader.js';

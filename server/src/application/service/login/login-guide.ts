@@ -27,7 +27,8 @@ import {
   type SiteDirectory,
   type UserQuestions,
 } from '@/application/service/agent/collaborators.js';
-import { RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { ErrorText } from '@/lib/error-text.js';
 
 interface RunState {

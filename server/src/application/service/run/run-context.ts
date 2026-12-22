@@ -20,14 +20,3 @@ export interface RunOutcome {
   result: RunResult;
   failureCode?: FailureCode;
 }
-
-export class RunFailedError extends Error {
-  public constructor(
-    public readonly code: FailureCode,
-    options?: ErrorOptions,
-  ) {
-    super(code, options);
-  }
-}
-
-export class RunCancelledError extends Error {}

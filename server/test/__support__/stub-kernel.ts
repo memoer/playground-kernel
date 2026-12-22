@@ -85,13 +85,8 @@ export class StubKernel {
       request.socket.destroy();
       return;
     }
-    const binary = Buffer.isBuffer(answer.body);
-    response.writeHead(answer.status, {
-      'content-type': binary ? 'image/png' : 'application/json',
-      ...answer.headers,
-    });
-    const payload = binary ? answer.body : answer.body === undefined ? '' : JSON.stringify(answer.body);
-    response.end(payload);
+    response.writeHead(answer.status, { 'content-type': 'application/json', ...answer.headers });
+    response.end(answer.body === undefined ? '' : JSON.stringify(answer.body));
   }
 
   private routeFor(request: RecordedRequest): Route | undefined {
