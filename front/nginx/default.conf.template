@@ -1,0 +1,25 @@
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' __API_ORIGIN__; frame-src https://*.onkernel.com https://*.kernel.sh https://*.onkernel.com:8443 https://*.kernel.sh:8443; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'" always;
+    add_header Referrer-Policy "strict-origin" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location = /favicon.ico {
+        return 204;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+}
