@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { BROWSER_PAGES, type BrowserPages } from '@/application/port/outbound/browser-page.port.js';
-import { AgentTextBook } from '../agent/agent-texts.js';
-import { QuestionDesk } from '../conversation/question-desk.js';
-import { LoginGuide } from '../login/login-guide.js';
+import { AgentTextBook } from '@/application/service/agent/agent-texts.js';
+import { QuestionDesk } from '@/application/service/conversation/question-desk.js';
+import { LoginGuide } from '@/application/service/login/login-guide.js';
 import { RunRegistry } from './run-registry.js';
 import { RunReporter } from './run-reporter.js';
 import { ErrorText } from '@/lib/error-text.js';

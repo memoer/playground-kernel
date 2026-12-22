@@ -1,8 +1,8 @@
 import { Controller, HttpCode, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import { CANCEL_RUN, type CancelRun } from '@/application/port/inbound/cancel-run.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
-import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
+import { UuidParamPipe } from '@/adapter/inbound-service/shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id/runs/:runId/cancel')
 export class CancelRunController {

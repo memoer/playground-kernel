@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { UserPort, UserRecord } from '@/application/port/outbound/user.port.js';
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
-import { DATABASE } from '../kysely/database.module.js';
-import type { Database } from '../kysely/schema.js';
+import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
+import type { Database } from '@/adapter/outbound/kysely/schema.js';
 
 interface UserRow {
   id: string;

@@ -9,7 +9,7 @@ import {
 import type { ToolDefinition } from '@/application/port/outbound/model-session.port.js';
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
 import type { FailureCode } from '@/domain/enums/run-outcome.js';
-import type { RunContext } from '../run/run-context.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { TOOL_INPUTS, type ToolName } from './tools.js';
 
 export interface AgentWords {

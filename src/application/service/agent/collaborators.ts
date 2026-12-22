@@ -1,6 +1,6 @@
 import type { TemporaryLink } from '@/application/port/outbound/browser-page.port.js';
 import type { BlockSymptom } from '@/domain/enums/run-outcome.js';
-import type { RunContext } from '../run/run-context.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 
 export const USER_QUESTIONS = Symbol('USER_QUESTIONS');
 export const RUN_EVENTS = Symbol('RUN_EVENTS');

@@ -1,6 +1,6 @@
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
 import type { FailureCode, RunResult } from '@/domain/enums/run-outcome.js';
-import type { AgentTexts } from '../agent/agent-texts.js';
+import type { AgentTexts } from '@/application/service/agent/agent-texts.js';
 
 export interface RunContext {
   runId: string;

@@ -7,8 +7,8 @@ import {
 } from '@/application/port/outbound/conversation-event.port.js';
 import { RUN_PORT, type RunPort } from '@/application/port/outbound/run.port.js';
 import type { BlockSymptom } from '@/domain/enums/run-outcome.js';
-import type { RunEvents } from '../agent/collaborators.js';
-import type { RunContext } from '../run/run-context.js';
+import type { RunEvents } from '@/application/service/agent/collaborators.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { ImageStore } from './image-store.js';
 
 @Injectable()

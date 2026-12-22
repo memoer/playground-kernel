@@ -2,8 +2,8 @@ import { Controller, Get, Inject, NotFoundException, Param, Query } from '@nestj
 import { z } from 'zod';
 import { GET_EVENTS, type GetEvents } from '@/application/port/inbound/get-events.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
-import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
+import { UuidParamPipe } from '@/adapter/inbound-service/shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id/events')
 export class GetEventsController {

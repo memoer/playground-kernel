@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { WellKnownSite } from '@/application/port/outbound/well-known-site.port.js';
-import type { SiteMatch } from '../agent/collaborators.js';
+import type { SiteMatch } from '@/application/service/agent/collaborators.js';
 
 @Injectable()
 export class SiteTable {

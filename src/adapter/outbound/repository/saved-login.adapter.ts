@@ -6,8 +6,8 @@ import type {
   SavedLoginPort,
   SavedLoginStatus,
 } from '@/application/port/outbound/saved-login.port.js';
-import { DATABASE } from '../kysely/database.module.js';
-import type { Database, SavedLoginsTable } from '../kysely/schema.js';
+import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
+import type { Database, SavedLoginsTable } from '@/adapter/outbound/kysely/schema.js';
 
 @Injectable()
 export class SavedLoginAdapter implements SavedLoginPort {

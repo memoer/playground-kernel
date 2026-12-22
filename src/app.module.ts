@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AdapterInboundServiceModule } from './adapter/inbound-service/adapter-inbound-service.module.js';
-import { AdapterOutboundModule } from './adapter/outbound/adapter-outbound.module.js';
-import { ApplicationModule } from './application/application.module.js';
+import { AdapterInboundServiceModule } from '@/adapter/inbound-service/adapter-inbound-service.module.js';
+import { AdapterOutboundModule } from '@/adapter/outbound/adapter-outbound.module.js';
+import { ApplicationModule } from '@/application/application.module.js';
 import { SettingsModule } from './settings.js';
 
 @Module({

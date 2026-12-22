@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Controller, Get, Header, NotFoundException, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ProjectPath } from '@/lib/project-path.js';
-import { Public } from '../shared/public.decorator.js';
+import { Public } from '@/adapter/inbound-service/shared/public.decorator.js';
 
 @Controller()
 @Public()

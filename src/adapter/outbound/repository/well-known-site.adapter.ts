@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { WellKnownSite, WellKnownSitePort } from '@/application/port/outbound/well-known-site.port.js';
-import { DATABASE } from '../kysely/database.module.js';
-import type { Database } from '../kysely/schema.js';
+import { DATABASE } from '@/adapter/outbound/kysely/database.module.js';
+import type { Database } from '@/adapter/outbound/kysely/schema.js';
 
 @Injectable()
 export class WellKnownSiteAdapter implements WellKnownSitePort {

@@ -4,10 +4,10 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { SEND_MESSAGE, type SendMessage } from '@/application/port/inbound/send-message.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { ApiException } from '../shared/api-exception.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
-import { RequestLimits } from '../shared/request-limits.js';
-import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { ApiException } from '@/adapter/inbound-service/shared/api-exception.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
+import { RequestLimits } from '@/adapter/inbound-service/shared/request-limits.js';
+import { UuidParamPipe } from '@/adapter/inbound-service/shared/uuid-param.pipe.js';
 
 @Throttle({ default: { ttl: RequestLimits.WINDOW_MS, limit: RequestLimits.SEND_MESSAGE } })
 @Controller('conversations/:id/messages')

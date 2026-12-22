@@ -7,10 +7,10 @@ import {
 import { RUN_PORT, type RunPort, type RunRecord } from '@/application/port/outbound/run.port.js';
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
 import { KoreaDate } from '@/lib/korea-date.js';
-import { AgentLoop } from '../agent/agent-loop.js';
-import { AgentTextBook, type AgentTexts } from '../agent/agent-texts.js';
-import { LOGIN_DESK, type LoginDesk } from '../agent/collaborators.js';
-import { EventLog } from '../conversation/event-log.js';
+import { AgentLoop } from '@/application/service/agent/agent-loop.js';
+import { AgentTextBook, type AgentTexts } from '@/application/service/agent/agent-texts.js';
+import { LOGIN_DESK, type LoginDesk } from '@/application/service/agent/collaborators.js';
+import { EventLog } from '@/application/service/conversation/event-log.js';
 import type { RunContext, RunOutcome } from './run-context.js';
 import { RunReporter } from './run-reporter.js';
 import { ErrorText } from '@/lib/error-text.js';

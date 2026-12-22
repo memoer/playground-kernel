@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CONFIRMED_SITE_PORT, type ConfirmedSitePort } from '@/application/port/outbound/confirmed-site.port.js';
 import { WELL_KNOWN_SITE_PORT, type WellKnownSitePort } from '@/application/port/outbound/well-known-site.port.js';
 import { LoginHost } from '@/domain/vo/login-host.js';
-import type { SiteDirectory, SiteMatch } from '../agent/collaborators.js';
+import type { SiteDirectory, SiteMatch } from '@/application/service/agent/collaborators.js';
 import { SiteTable } from './site-table.js';
 
 @Injectable()

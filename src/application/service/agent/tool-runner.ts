@@ -13,7 +13,7 @@ import {
 } from '@/application/port/outbound/browser-page.port.js';
 import type { ToolContent } from '@/application/port/outbound/model-session.port.js';
 import type { BlockSymptom, RunResult } from '@/domain/enums/run-outcome.js';
-import { RunCancelledError, type RunContext } from '../run/run-context.js';
+import { RunCancelledError, type RunContext } from '@/application/service/run/run-context.js';
 import {
   LOGIN_DESK,
   RUN_EVENTS,

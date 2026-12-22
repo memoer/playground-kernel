@@ -6,7 +6,7 @@ import {
   type UpdateMyPermissionResult,
 } from '@/application/port/inbound/update-my-permission.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
 
 @Controller('me/permission')
 export class UpdateMyPermissionController {

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Controller, Get, Header } from '@nestjs/common';
 import { ProjectPath } from '@/lib/project-path.js';
-import { Public } from '../shared/public.decorator.js';
+import { Public } from '@/adapter/inbound-service/shared/public.decorator.js';
 
 @Controller()
 @Public()

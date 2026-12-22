@@ -1,8 +1,8 @@
 import { Controller, Get, Header, Inject, NotFoundException, Param } from '@nestjs/common';
 import { GET_QUESTION_LINK, type GetQuestionLink } from '@/application/port/inbound/get-question-link.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
-import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
+import { UuidParamPipe } from '@/adapter/inbound-service/shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id/questions/:questionId/link')
 export class GetQuestionLinkController {

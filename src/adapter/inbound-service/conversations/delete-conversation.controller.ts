@@ -1,8 +1,8 @@
 import { Controller, Delete, HttpCode, Inject, NotFoundException, Param } from '@nestjs/common';
 import { DELETE_CONVERSATION, type DeleteConversation } from '@/application/port/inbound/delete-conversation.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
-import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
+import { UuidParamPipe } from '@/adapter/inbound-service/shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id')
 export class DeleteConversationController {

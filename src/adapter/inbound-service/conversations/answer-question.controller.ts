@@ -2,9 +2,9 @@ import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post } fr
 import { z } from 'zod';
 import { ANSWER_QUESTION, type AnswerQuestion } from '@/application/port/inbound/answer-question.port.js';
 import type { UserRecord } from '@/application/port/outbound/user.port.js';
-import { ApiException } from '../shared/api-exception.js';
-import { CurrentUser } from '../shared/current-user.decorator.js';
-import { UuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { ApiException } from '@/adapter/inbound-service/shared/api-exception.js';
+import { CurrentUser } from '@/adapter/inbound-service/shared/current-user.decorator.js';
+import { UuidParamPipe } from '@/adapter/inbound-service/shared/uuid-param.pipe.js';
 
 @Controller('conversations/:id/questions/:questionId/answer')
 export class AnswerQuestionController {

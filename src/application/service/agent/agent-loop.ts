@@ -7,7 +7,12 @@ import {
   type ToolContent,
 } from '@/application/port/outbound/model-session.port.js';
 import type { FailureCode } from '@/domain/enums/run-outcome.js';
-import { RunCancelledError, RunFailedError, type RunContext, type RunOutcome } from '../run/run-context.js';
+import {
+  RunCancelledError,
+  RunFailedError,
+  type RunContext,
+  type RunOutcome,
+} from '@/application/service/run/run-context.js';
 import { QuestionExpiredError, type NewQuestion, type UserAnswer, type UserQuestions } from './collaborators.js';
 import { ToolRunners, type ToolRunner } from './tool-runner.js';
 import { ErrorText } from '@/lib/error-text.js';
