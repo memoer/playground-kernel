@@ -16,7 +16,7 @@
 
 ### 1-1. 서버 프로그램 설치와 데이터베이스 켜기
 
-터미널에서 프로젝트 폴더로 이동한 뒤 실행해요.
+터미널에서 프로젝트 폴더(`playground-kernel`)로 이동한 뒤 실행해요.
 
 ```zsh
 pnpm install
@@ -71,11 +71,17 @@ cd ..
 - `start:staging` 에서 정상: 마지막에 `Nest application successfully started`. 이 터미널은 서버가 쓰는 중이니 그대로 두세요.
 - 결과 적는 칸: ______
 
-### 1-5. 화면 열기
+### 1-5. 화면 켜고 열기
 
-브라우저에서 http://127.0.0.1:3000 을 열고 접근 키를 넣어요.
+서버는 API만 해요. 화면은 `front/` 가 따로 보여 줘요. **새 터미널**을 열고, 프로젝트 폴더에서 실행해요.
 
-- 이렇게 보이면 정상: 채팅 화면이 나오고 위에 본인 이름이 보여요.
+```zsh
+pnpm --filter playground-kernel-front dev
+```
+
+브라우저에서 http://127.0.0.1:5173 을 열고 접근 키를 넣어요. 서버(1-4)가 켜져 있어야 해요.
+
+- 이렇게 보이면 정상: 터미널에 `http://127.0.0.1:5173` 이 보이고, 채팅 화면이 나오고 위에 본인 이름이 보여요.
 - 결과 적는 칸: ______
 
 ## 2. 확인 1: 네이버
@@ -162,6 +168,7 @@ cd ..
 | 할 일 | 방법 | 이렇게 보이면 정상 |
 |---|---|---|
 | 저장된 로그인 지우기 | 화면 "설정"의 "저장된 로그인 삭제" | 삭제 확인 후 완료. 사이트에 이미 로그인된 상태는 그대로예요. |
+| 화면 끄기 | `pnpm --filter playground-kernel-front dev` 를 켠 터미널에서 Ctrl-C | 화면 서버가 꺼져요. |
 | 서버 끄기 | 서버를 켠 터미널에서 Ctrl-C | 1초쯤 뒤 서버가 꺼져요. 서버가 열어 둔 브라우저도 지워요. |
 | 데이터베이스 끄기 | `docker compose -f docker/local/compose.yaml down` | 컨테이너가 사라져요. 데이터는 남아요. `-v` 를 붙이면 데이터도 지워요. |
 
@@ -181,8 +188,8 @@ cd ..
 
 1. Kernel 요금제를 올려요. (무료는 프로젝트 1개, 금고 3개예요.)
 2. `kernel login --force` 로 다시 로그인하고, 모든 프로젝트를 허용해요.
-3. `pnpm setup:kernel production` 으로 `production` 프로젝트를 만들어요. 키는 위 1-2처럼 대시보드에서 `browser-agent-production` 이름으로 직접 만들고, 1-3처럼 `.env.production` 에 `APP_ENV=production` 으로 저장해요.
-4. `pnpm migrate:production`, `pnpm create-user:production "이름"`, `pnpm start:production` 순서로 해요.
+3. `server/` 안에서 `pnpm setup:kernel production` 으로 `production` 프로젝트를 만들어요. 키는 위 1-2처럼 대시보드에서 `browser-agent-production` 이름으로 직접 만들고, 1-3처럼 프로젝트 폴더의 `.env.production` 에 `APP_ENV=production` 으로 저장해요.
+4. `server/` 안에서 `pnpm migrate:production`, `pnpm create-user:production "이름"`, `pnpm start:production` 순서로 해요.
 
 ## 7. 프롬프트, 단어, 사이트 고치기
 
