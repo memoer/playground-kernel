@@ -14,7 +14,7 @@ export class RunReporter {
     @Inject(TASK_REPORTS) private readonly reports: TaskReports,
   ) {}
 
-  public async report(runId: string, sessionId: string | null = null): Promise<void> {
+  public async report(runId: string, sessionId: string | null = null, signal?: AbortSignal): Promise<void> {
     const run = await this.runs.findById(runId);
     if (!run || !run.endedAt || run.reportedAt || !run.siteHost) {
       return;
@@ -22,6 +22,7 @@ export class RunReporter {
     try {
       const taskId = await this.taskFor(run, run.siteHost, sessionId);
       for (const observation of await this.runs.findObservationsByRunId(run.id)) {
+        signal?.throwIfAborted();
         await this.reports.reportObservation({ runId: run.id, taskId, ...observation });
       }
       await this.reports.reportResult({
@@ -40,9 +41,12 @@ export class RunReporter {
     }
   }
 
-  public async retryUnreported(): Promise<void> {
+  public async retryUnreported(signal?: AbortSignal): Promise<void> {
     for (const run of await this.runs.findUnreported()) {
-      await this.report(run.id, null);
+      if (signal?.aborted) {
+        return;
+      }
+      await this.report(run.id, null, signal);
     }
   }
 
@@ -116,6 +120,6 @@ export class RunReporter {
   }
 
   private static describe(error: unknown): string {
-    return error instanceof Error ? error.constructor.name : 'unknown error';
+    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 }

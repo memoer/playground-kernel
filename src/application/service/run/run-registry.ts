@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   BROWSER_PAGES,
   type BrowserPages,
@@ -38,6 +39,8 @@ interface LiveRun {
 export class RunRegistry {
   private readonly logger = new Logger(RunRegistry.name);
   private readonly live = new Map<string, LiveRun>();
+  private readonly reporting = new Set<Promise<void>>();
+  private readonly shutdown = new AbortController();
   private stopping = false;
 
   public constructor(
@@ -49,6 +52,7 @@ export class RunRegistry {
     @Inject(LOGIN_DESK) private readonly login: LoginDesk,
     private readonly reporter: RunReporter,
     private readonly koreaDate: KoreaDate,
+    @Optional() private readonly options: { cancelWaitMs?: number } = {},
   ) {}
 
   public async start(input: StartRun): Promise<StartResult> {
@@ -80,16 +84,27 @@ export class RunRegistry {
     for (const entry of entries) {
       entry.controller.abort();
     }
-    await Promise.all(entries.map((entry) => entry.done));
+    const cancelWaitMs = this.options.cancelWaitMs ?? 10_000;
+    const wait = new AbortController();
+    const finished = await Promise.race([
+      Promise.all(entries.map((entry) => entry.done)).then(() => true),
+      sleep(cancelWaitMs, false, { signal: wait.signal }),
+    ]);
+    wait.abort();
+    if (!finished) {
+      this.logger.warn(`Conversation ${conversationId}: its runs did not end within ${cancelWaitMs} ms; going on`);
+    }
   }
 
   public async abortAll(): Promise<void> {
     this.stopping = true;
+    this.shutdown.abort();
     const entries = [...this.live.values()];
     for (const entry of entries) {
       entry.controller.abort();
     }
     await Promise.all(entries.map((entry) => entry.done));
+    await Promise.all(this.reporting);
   }
 
   public async interruptLeftovers(): Promise<number> {
@@ -174,7 +189,11 @@ export class RunRegistry {
         ...(outcome.failureCode ? { failureCode: outcome.failureCode } : {}),
       }),
     );
-    void this.guarded(runId, 'the report', 'warn', () => this.reporter.report(runId, summary?.sessionId ?? null));
+    const report = this.guarded(runId, 'the report', 'warn', () =>
+      this.reporter.report(runId, summary?.sessionId ?? null, this.shutdown.signal),
+    );
+    this.reporting.add(report);
+    void report.finally(() => this.reporting.delete(report));
   }
 
   private summaryOf(runId: string): BrowserSummary | null {

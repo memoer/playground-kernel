@@ -80,7 +80,7 @@ export interface BrowserPages {
   endConversation(conversationId: string): Promise<void>;
   deleteForUser(userId: string): Promise<void>;
   deleteProfile(userId: string): Promise<void>;
-  deleteAll(): Promise<void>;
+  deleteAll(signal?: AbortSignal): Promise<void>;
 }
 
 export class BrowserRestartedError extends Error {}

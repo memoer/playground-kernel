@@ -253,7 +253,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     return this.driver.deleteProfile(userId);
   }
 
-  public async deleteAll(): Promise<void> {
+  public async deleteAll(caller?: AbortSignal): Promise<void> {
     const deleteAllMs = 10_000;
     for (const entry of this.entries.values()) {
       entry.deleted = true;
@@ -263,7 +263,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), deleteAllMs);
     try {
-      await this.driver.deleteAll(deadline.signal);
+      await this.driver.deleteAll(caller ? AbortSignal.any([deadline.signal, caller]) : deadline.signal);
     } catch (error) {
       const reason = deadline.signal.aborted ? 'did not finish in time' : 'failed';
       this.logger.warn(`Deleting all browsers ${reason}: ${BrowserRegistry.describe(error)}`);

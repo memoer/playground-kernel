@@ -171,9 +171,9 @@ describe('SavedSiteDirectory', () => {
     });
 
     it.each(['ftp://files.example/', 'not a url', 'http://203.0.113.7/', 'http://host.example:8080/'])(
-      '[when]:the url is "%s", [then]:nothing is stored',
+      '[when]:the url is "%s", [then]:remember refuses it and nothing is stored',
       async (url) => {
-        await directory.remember(alice, { name: '이상한 곳', url });
+        await expect(directory.remember(alice, { name: '이상한 곳', url })).rejects.toThrow('이상한 곳');
         const rows = await db.selectFrom('confirmed_sites').selectAll().where('user_id', '=', alice).execute();
         expect(rows).toEqual([]);
       },

@@ -69,7 +69,7 @@ export class SavedSiteDirectory implements SiteDirectory {
   public async remember(userId: string, site: { name: string; url: string }): Promise<void> {
     const host = loginHost(site.url.replace(/^http:/iu, 'https:'));
     if (host === null || !/^https?:/iu.test(site.url)) {
-      return;
+      throw new Error(`the site ${site.name} has no address that can be remembered: ${site.url}`);
     }
     await this.confirmedSites.insert({
       userId,

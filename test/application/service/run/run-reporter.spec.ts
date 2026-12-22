@@ -251,6 +251,7 @@ describe('RunReporter', () => {
     await expect(reporter.report(id, 'session-1')).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('kernel down');
     expect(await runs.findUnreported().then((list) => list.map((r) => r.id))).toContain(id);
   });
 

@@ -117,9 +117,12 @@ export class LoginGuide implements LoginDesk {
     }
   }
 
-  public async sweepAtBoot(): Promise<void> {
+  public async sweepAtBoot(signal?: AbortSignal): Promise<void> {
     await this.removeAll(await this.logins.findAllByStatuses(LoginGuide.LEFTOVERS));
     for (const userId of await this.logins.findAllUserIds()) {
+      if (signal?.aborted) {
+        return;
+      }
       try {
         const hosts = await this.vault.listItemHosts(userId);
         const withRow = new Set((await this.logins.findAllByUserId(userId)).map((row) => row.loginHost));
@@ -252,7 +255,12 @@ export class LoginGuide implements LoginDesk {
       .waitUntilReady(run.userId, host, reopening ? item.version : null, AbortSignal.any([run.signal, stop.signal]))
       .then(
         (state) => (state.ready ? 'submitted' : waiting),
-        () => waiting,
+        (error: unknown) => {
+          if (!stop.signal.aborted && !run.signal.aborted) {
+            this.logger.warn(`waiting for the login of ${host} in run ${run.runId} failed: ${this.describe(error)}`);
+          }
+          return waiting;
+        },
       );
     try {
       const answer = await this.questions.ask(run, {
@@ -269,7 +277,9 @@ export class LoginGuide implements LoginDesk {
           }
           const reopened = await this.vault.reopenForm(run.userId, host);
           if (!reopened.form) {
-            throw new VaultUnavailableError('kernel_unavailable');
+            throw new VaultUnavailableError('kernel_unavailable', {
+              cause: new Error(`the reopened login item of ${host} has no form`),
+            });
           }
           return reopened.form;
         },

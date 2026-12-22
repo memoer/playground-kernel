@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { ConversationEventAdapter } from '@/adapter/outbound/repository/conversation-event.adapter.js';
@@ -260,6 +261,43 @@ describe('QuestionDesk', () => {
     await vi.advanceTimersByTimeAsync(TEN_MINUTES);
 
     expect((await waiting).value).toEqual({ optionId: 'discard' });
+  });
+
+  it('[when]:the question cannot be opened and its cleanup close fails too, [then]:the failure is logged with the question id', async () => {
+    const { run } = await seedRun();
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    vi.spyOn(runs, 'updateStatus').mockRejectedValue(new Error('status failed'));
+    const questions = new QuestionAdapter(db);
+    vi.spyOn(questions, 'updateToClosed').mockRejectedValue(new Error('close failed'));
+    const broken = new QuestionDesk(questions, runs, log, () => now);
+
+    await expect(broken.ask(run, approve)).rejects.toThrow('status failed');
+
+    expect(warn.mock.calls.map((call) => String(call[0])).join('\n')).toContain('close failed');
+  });
+
+  it('[when]:answeredBy rejects, [then]:the failure is logged and the question stays open for the user', async () => {
+    const { run } = await seedRun();
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    let fail!: (error: Error) => void;
+    const answeredBy = new Promise<string>((_resolve, reject) => {
+      fail = reject;
+    });
+    const waiting = desk.ask(run, {
+      kind: 'fill_login',
+      text: '입력해 주세요',
+      options: [
+        { id: 'submitted', label: '입력했어요' },
+        { id: 'cancel', label: '취소' },
+      ],
+      answeredBy,
+    });
+    const question = await opened(run);
+    fail(new Error('source broke'));
+
+    await vi.waitFor(() => expect(warn.mock.calls.map((call) => String(call[0])).join('\n')).toContain('source broke'));
+    await desk.answer(run.userId, run.conversationId, question.id, { optionId: 'cancel' });
+    expect(await waiting).toEqual({ optionId: 'cancel' });
   });
 
   it('[when]:answeredBy settles before the user, [then]:it wins the row and a later user answer is refused', async () => {

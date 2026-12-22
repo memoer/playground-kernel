@@ -644,7 +644,7 @@ export class ToolRunner {
       await this.deps.events.observe(this.context, host, symptom);
     } catch (error) {
       if (this.context.signal.aborted) {
-        throw new RunCancelledError();
+        throw new RunCancelledError('The run was cancelled while an observation was recorded', { cause: error });
       }
       this.logger.warn(`could not record a ${symptom} observation: ${String(error)}`);
     }

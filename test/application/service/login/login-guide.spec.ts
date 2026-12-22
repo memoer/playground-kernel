@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AgentTextAdapter } from '@/adapter/outbound/repository/agent-text.adapter.js';
@@ -54,6 +55,7 @@ describe('LoginGuide', () => {
     public rowStatusAtOpen: string | null = null;
     public rowStatusAtDelete: (string | null)[] = [];
     public waitAfter: (number | null)[] = [];
+    public waitFailure: Error | null = null;
     public reopened = 0;
     private waiters: { after: number | null; signal: AbortSignal; settle: () => void; key: string }[] = [];
     public userId = '';
@@ -84,6 +86,9 @@ describe('LoginGuide', () => {
       signal: AbortSignal,
     ): Promise<VaultItemState> {
       this.waitAfter.push(afterVersion);
+      if (this.waitFailure) {
+        return Promise.reject(this.waitFailure);
+      }
       this.openWaits += 1;
       return new Promise<VaultItemState>((resolve) => {
         const settle = (): void => {
@@ -423,6 +428,18 @@ describe('LoginGuide', () => {
 
       expect(status).toBe('submitted');
       expect(vault.openWaits).toBe(0);
+    });
+
+    it('[when]:the vault wait fails, [then]:the failure is logged and the card still waits for the button', async () => {
+      const run = await seedRun();
+      const warn = vi.spyOn(Logger.prototype, 'warn');
+      vault.waitFailure = new Error('vault wait broke');
+      formResults.push('form_gone');
+      answers.fill_login = [async () => ({ optionId: 'submitted' })];
+
+      await guide.logIn(run, passwordLogin);
+
+      expect(warn.mock.calls.map((call) => String(call[0])).join('\n')).toContain('vault wait broke');
     });
 
     it('[when]:the button is pressed first, [then]:the vault wait is closed', async () => {

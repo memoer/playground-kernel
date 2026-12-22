@@ -106,13 +106,19 @@ export class QuestionDesk implements UserQuestions {
       await this.log.append(run.conversationId, 'question_asked', { question: payload });
     } catch (error) {
       this.release(entry);
-      await this.questions.updateToClosed(id, 'cancelled').catch(() => false);
+      await this.questions.updateToClosed(id, 'cancelled').catch((closeError: unknown) => {
+        this.logger.warn(
+          `question ${id} could not be closed after it failed to open: ${QuestionDesk.describe(closeError)}`,
+        );
+      });
       throw error;
     }
 
     question.answeredBy?.then(
       (optionId) => this.acceptFromSource(entry, { optionId }),
-      () => undefined,
+      (sourceError: unknown) => {
+        this.logger.warn(`the source of question ${id} failed: ${QuestionDesk.describe(sourceError)}`);
+      },
     );
     return waiting;
   }
@@ -282,5 +288,9 @@ export class QuestionDesk implements UserQuestions {
     this.open.delete(entry.id);
     clearTimeout(entry.timer);
     entry.signal.removeEventListener('abort', entry.onAbort);
+  }
+
+  private static describe(error: unknown): string {
+    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 }

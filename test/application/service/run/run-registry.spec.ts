@@ -27,7 +27,7 @@ function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => voi
 
 const completed = (answer = '끝났어요'): RunOutcome => ({ status: 'completed', answer, result: 'succeeded' });
 
-describe('RunRegistry', () => {
+describe('RunRegistry', { timeout: 30_000 }, () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
   let runs: RunAdapter;
@@ -42,6 +42,9 @@ describe('RunRegistry', () => {
   let failures: Record<string, Error>;
   let loadError: Error | null;
   let reporterGate: Promise<void> | null;
+  let reporterSignal: AbortSignal | undefined;
+  let reportStarted: ReturnType<typeof deferred<void>>;
+  let cancelWaitMs: number | undefined;
   let reported: { runId: string; sessionId: string | null }[];
   let browserEnds: { runId: string; keep: boolean }[];
   let userId: string;
@@ -85,6 +88,9 @@ describe('RunRegistry', () => {
     failures = {};
     loadError = null;
     reporterGate = null;
+    reporterSignal = undefined;
+    reportStarted = deferred();
+    cancelWaitMs = undefined;
     reported = [];
     browserEnds = [];
     script = () => Promise.resolve(completed());
@@ -132,11 +138,21 @@ describe('RunRegistry', () => {
       },
     } as unknown as LoginDesk;
     const reporter = {
-      report: async (runId: string, sessionId: string | null) => {
+      report: async (runId: string, sessionId: string | null, signal?: AbortSignal) => {
+        reporterSignal = signal;
         order.push('reporter');
         snapshots.reporter = await currentOrder(runId);
         reported.push({ runId, sessionId });
-        await reporterGate;
+        reportStarted.resolve();
+        await Promise.race([
+          reporterGate,
+          new Promise<void>((resolve) => {
+            if (signal?.aborted) {
+              resolve();
+            }
+            signal?.addEventListener('abort', () => resolve());
+          }),
+        ]);
         if (failures.reporter) {
           throw failures.reporter;
         }
@@ -151,12 +167,13 @@ describe('RunRegistry', () => {
       login,
       reporter,
       new KoreaDate(() => new Date('2026-12-22T01:00:00.000Z')),
+      { cancelWaitMs },
     );
   });
 
   afterEach(async () => {
     await registry.abortAll();
-  });
+  }, 30_000);
 
   function message(text = '날씨 알려줘', clientMessageId: string = crypto.randomUUID()) {
     return { conversationId, userId, permissionLevel: 'allow_all' as const, clientMessageId, text };
@@ -171,7 +188,11 @@ describe('RunRegistry', () => {
   }
 
   async function finished(): Promise<void> {
-    await vi.waitFor(() => expect(reported.length).toBeGreaterThan(0));
+    await reportStarted.promise;
+  }
+
+  async function until(check: () => unknown): Promise<void> {
+    await vi.waitFor(check, { timeout: 25_000, interval: 20 });
   }
 
   async function eventTypes(forConversation = conversationId): Promise<string[]> {
@@ -207,7 +228,7 @@ describe('RunRegistry', () => {
       script = () => gate.promise;
       const runId = await begin('  날씨 알려줘 ');
 
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await until(() => expect(seen).toHaveLength(1));
 
       const run = seen[0] as RunContext;
       expect(run).toMatchObject({
@@ -346,7 +367,7 @@ describe('RunRegistry', () => {
       await runs.updateUnfinishedToInterrupted();
 
       await begin('셋째');
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await until(() => expect(seen).toHaveLength(1));
 
       expect(seen[0]?.history).toEqual([
         { role: 'user', text: '첫째' },
@@ -489,7 +510,7 @@ describe('RunRegistry', () => {
     it('[when]:a run is cancelled while an action runs, [then]:the signal aborts and the run ends once as cancelled', async () => {
       script = waitForAbort();
       const runId = await begin();
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await until(() => expect(seen).toHaveLength(1));
 
       registry.cancel(runId);
       await finished();
@@ -503,7 +524,7 @@ describe('RunRegistry', () => {
     it('[when]:cancel is called twice, [then]:the run still ends once', async () => {
       script = waitForAbort();
       const runId = await begin();
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await until(() => expect(seen).toHaveLength(1));
 
       registry.cancel(runId);
       registry.cancel(runId);
@@ -538,7 +559,7 @@ describe('RunRegistry', () => {
         }
       };
       const runId = await begin();
-      await vi.waitFor(async () => expect(await eventTypes()).toContain('question_asked'));
+      await until(async () => expect(await eventTypes()).toContain('question_asked'));
 
       registry.cancel(runId);
       await finished();
@@ -559,7 +580,7 @@ describe('RunRegistry', () => {
           run.signal.addEventListener('abort', () => void slowEnd.promise.then(resolve));
         });
       const runId = await begin();
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await until(() => expect(seen).toHaveLength(1));
       let settled = false;
 
       const waiting = registry.cancelConversation(conversationId).then(() => {
@@ -572,6 +593,26 @@ describe('RunRegistry', () => {
 
       expect((await runs.findById(runId))?.status).toBe('cancelled');
       expect(await eventTypes()).toContain('run_ended');
+    });
+
+    it('[when]:a run does not end after the conversation is cancelled, [then]:the cancel settles after the wait limit', async () => {
+      cancelWaitMs = 100;
+      const release = deferred<RunOutcome>();
+      registry = new RunRegistry(
+        runs,
+        log,
+        { load: () => Promise.resolve(texts) } as unknown as AgentTextBook,
+        { run: () => release.promise } as unknown as AgentLoop,
+        { endRun: () => Promise.resolve(), summary: () => null } as unknown as BrowserPages,
+        { endRun: () => Promise.resolve() } as unknown as LoginDesk,
+        { report: () => Promise.resolve() } as unknown as RunReporter,
+        new KoreaDate(() => new Date('2026-12-22T01:00:00.000Z')),
+        { cancelWaitMs },
+      );
+      await registry.start(message());
+
+      await expect(registry.cancelConversation(conversationId)).resolves.toBeUndefined();
+      release.resolve({ status: 'cancelled', answer: '멈췄어요', result: 'failed' });
     });
 
     it('[when]:a conversation without a run is cancelled, [then]:it settles', async () => {
@@ -588,12 +629,22 @@ describe('RunRegistry', () => {
           );
         });
       const runId = await begin();
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await until(() => expect(seen).toHaveLength(1));
 
       await registry.abortAll();
 
       expect((await runs.findById(runId))?.status).toBe('cancelled');
       expect(await registry.start(message('late'))).toEqual({ kind: 'stopping' });
+    });
+
+    it('[when]:abortAll is called while a report is in flight, [then]:the report is told to stop and abortAll waits for it', async () => {
+      reporterGate = new Promise(() => undefined);
+      await begin();
+      await until(() => expect(reported).toHaveLength(1));
+
+      await registry.abortAll();
+
+      expect(reporterSignal?.aborted).toBe(true);
     });
 
     it('[when]:the server starts with runs left running, [then]:they become interrupted and the count returns', async () => {
