@@ -3,7 +3,7 @@
 A chat page and the API server behind it, where a Korean-speaking user asks an AI agent to do work on websites. The agent opens a cloud browser at [Kernel](https://www.kernel.sh), logs in as that user, reads and clicks, and answers in Korean. It asks before it changes anything, according to the permission level the user chose.
 
 - `server/`: NestJS 12 on Node 26, PostgreSQL 17, Kysely, zod. API only; it serves no page.
-- `front/`: the chat page, Vite + React + TypeScript. A separate app that calls the API from another origin.
+- `web/`: the chat page, Vite + React + TypeScript. A separate app that calls the API from another origin.
 - Claude runs the agent. Kernel runs the browsers, the vaults that keep logins, and the replays.
 - Passwords never reach the model, a log or the database. Only the page-reading code reads a page.
 
@@ -14,7 +14,7 @@ A pnpm workspace with two packages:
 | Package | Folder | Is |
 |---|---|---|
 | `playground-kernel-server` | `server/` | The NestJS API. Allows the origins in `CORS_ORIGINS` and sets API security headers. |
-| `playground-kernel-front` | `front/` | The chat page. Its image (nginx) listens on 8080. |
+| `playground-kernel-web` | `web/` | The chat page. Its image (nginx) listens on 8080. |
 
 The server scripts run from `server/` and read the settings file at the repository root (`../.env.staging`). Some names keep their first form because they already exist outside this repository: the Kernel API keys `browser-agent-staging` and `browser-agent-production`, and the local database name and user `browser_agent`.
 
@@ -70,7 +70,7 @@ The server answers on http://127.0.0.1:3000 (API only). Stop with Ctrl-C; the se
 In a second terminal, from the repository root:
 
 ```sh
-pnpm --filter playground-kernel-front dev
+pnpm --filter playground-kernel-web dev
 ```
 
 Open http://127.0.0.1:5173 and enter the access key. The dev server proxies `/me`, `/conversations` and `/health` to the server on port 3000, so the server must be running. To build the page against another API origin, set `VITE_API_BASE_URL` for the build; that origin must be in the server's `CORS_ORIGINS`.
@@ -81,7 +81,7 @@ Open http://127.0.0.1:5173 and enter the access key. The dev server proxies `/me
 docker compose -f docker/local/compose.yaml up --build
 ```
 
-This starts the database, the server image on http://127.0.0.1:3000 and the front image (nginx) on http://127.0.0.1:8080. The server reads `.env.staging` (the same file; add `ANTHROPIC_API_KEY=` to it, since no signed-in Claude account exists in the container) and replaces `DATABASE_URL` with the compose database. The image migrates the database, then starts the server (`resources/script/start`).
+This starts the database, the server image on http://127.0.0.1:3000 and the web image (nginx) on http://127.0.0.1:8080. The server reads `.env.staging` (the same file; add `ANTHROPIC_API_KEY=` to it, since no signed-in Claude account exists in the container) and replaces `DATABASE_URL` with the compose database. The image migrates the database, then starts the server (`resources/script/start`).
 
 ## Settings
 
@@ -103,10 +103,10 @@ Read from the environment, `.env.<APP_ENV>` for the package scripts.
 | Command | Does |
 |---|---|
 | `pnpm check` (root) | Runs the check of every package (server: format, lint, type check and build at once, then the tests); the git hook and CI run this |
-| `pnpm build` (root) | Builds every package; the server writes `server/dist/` (`dist/src` is the server, `dist/resources/script` the hand-run programs) and the front writes `front/dist/` |
+| `pnpm build` (root) | Builds every package; the server writes `server/dist/` (`dist/src` is the server, `dist/resources/script` the hand-run programs) and the web page writes `web/dist/` |
 | `pnpm --filter playground-kernel-server test:e2e` | The server's end-to-end tests; they read `.env.staging` and need the database |
-| `pnpm --filter playground-kernel-front dev` | The chat page on http://127.0.0.1:5173 |
-| `pnpm --filter playground-kernel-front test` | Builds the page, then runs its tests |
+| `pnpm --filter playground-kernel-web dev` | The chat page on http://127.0.0.1:5173 |
+| `pnpm --filter playground-kernel-web test` | Builds the page, then runs its tests |
 
 Run the next commands inside `server/` (or from the root with `pnpm --filter playground-kernel-server <script>`):
 
@@ -170,10 +170,10 @@ Words and sites have no versions: to go back, write the earlier value again.
 | `server/resources/script` | `check`, `start` (migrates, then runs the server), and the programs a person runs by hand: `migrate`, `create-user`, `setup-kernel` |
 | `server/resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
 | `server` | The NestJS package `playground-kernel-server` (the `server/` folders below are inside it) |
-| `front` | The chat page `playground-kernel-front`: Vite + React + TypeScript (`src`, `test`, `nginx`, `Dockerfile`) |
-| `docker/local` | The local database, server and front (`compose.yaml`) |
+| `web` | The chat page `playground-kernel-web`: Vite + React + TypeScript (`src`, `test`, `nginx`, `Dockerfile`) |
+| `docker/local` | The local database, server and web page (`compose.yaml`) |
 | `server/docker/production` | The server image (`Dockerfile`; build it from the repository root) |
-| `front/Dockerfile` | The front image (nginx on 8080) |
+| `web/Dockerfile` | The web image (nginx on 8080) |
 | `scripts` | `prepare` (points git at `.githooks`, run by `pnpm install`) |
 | `server/test` | Specs mirroring `src`; `test/e2e` holds the end-to-end specs |
 | `docs/manual-check.md` | The Korean check list for trying 네이버 and 쿠팡이츠 스토어 with a real login |
@@ -193,7 +193,7 @@ Imports run `adapter → application → domain`; the linter refuses the other d
 
 ## Deploy
 
-Two images deploy separately: the server image (`server/docker/production/Dockerfile`, built from the repository root) and the front image (`front/Dockerfile`, nginx on 8080). Build the front with `VITE_API_BASE_URL` set to the server's public origin, and add the front's public origin to the server's `CORS_ORIGINS`.
+Two images deploy separately: the server image (`server/docker/production/Dockerfile`, built from the repository root) and the web image (`web/Dockerfile`, nginx on 8080). Build the web image with `VITE_API_BASE_URL` set to the server's public origin, and add the web page's public origin to the server's `CORS_ORIGINS`.
 
 ## Production
 

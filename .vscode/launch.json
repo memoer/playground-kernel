@@ -13,11 +13,11 @@
       "skipFiles": ["<node_internals>/**"]
     },
     {
-      "name": "Front dev server",
+      "name": "Web dev server",
       "type": "node",
       "request": "launch",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "playground-kernel-front", "dev"],
+      "runtimeArgs": ["--filter", "playground-kernel-web", "dev"],
       "console": "integratedTerminal",
       "skipFiles": ["<node_internals>/**"]
     },
