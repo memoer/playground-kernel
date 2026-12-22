@@ -5,17 +5,18 @@ type Node = Root | RootContent;
 export class KoreanMarkdown {
   public static readonly plugin =
     () =>
-    (tree: Root, file: { toString: () => string }): void => {
-      KoreanMarkdown.fixChildren(tree, file.toString());
-    };
+    (tree: Root, file: { toString: () => string }): Root =>
+      KoreanMarkdown.fixTree(tree, file.toString());
 
-  private static fixChildren(node: Node, source: string): void {
+  private static fixTree<T extends Node>(node: T, source: string): T {
     if (!('children' in node)) {
-      return;
+      return node;
     }
-    node.children.forEach((child) => KoreanMarkdown.fixChildren(child, source));
-    const fixed = node.children.flatMap((child) => KoreanMarkdown.fix(child, source));
-    Object.assign(node, { children: fixed });
+    const children = node.children.flatMap((child) => {
+      const fixedChild = KoreanMarkdown.fixTree(child, source);
+      return KoreanMarkdown.fix(fixedChild, source);
+    });
+    return Object.assign({}, node, { children });
   }
 
   private static fix(node: RootContent, source: string): RootContent[] {
