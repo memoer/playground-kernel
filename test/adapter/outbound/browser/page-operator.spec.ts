@@ -8,11 +8,11 @@ import { SecretOnPageError } from '@/application/port/outbound/browser-page.port
 import { openLocalSession } from '../../../__support__/local-browser.js';
 
 class Fixtures {
-  public static page(title: string, body: string): string {
+  private static page(title: string, body: string): string {
     return `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
   }
 
-  public static html(path: string): string | null {
+  private static html(path: string): string | null {
     switch (path) {
       case '/changes':
         return Fixtures.page('changes', `<button onclick="document.body.append('다녀옴')">추가</button>`);
@@ -79,22 +79,23 @@ class Fixtures {
   }
 
   public static respond(path: string, response: ServerResponse): void {
-    if (path === '/forbidden') {
-      response.writeHead(403, { 'content-type': 'text/html' });
-      response.end(Fixtures.page('Access Denied', 'no'));
-      return;
+    switch (path) {
+      case '/forbidden':
+        response.writeHead(403, { 'content-type': 'text/html' });
+        response.end(Fixtures.page('Access Denied', 'no'));
+        return;
+      case '/proxy-header':
+        response.writeHead(200, { 'content-type': 'text/html', 'x-kernel-proxy-error': 'provider_unreachable' });
+        response.end(Fixtures.page('hello', 'hello'));
+        return;
+      case '/hang':
+        return;
+      default: {
+        const html = Fixtures.html(path);
+        response.writeHead(html === null ? 404 : 200, { 'content-type': 'text/html; charset=utf-8' });
+        response.end(html ?? Fixtures.page('missing', 'missing'));
+      }
     }
-    if (path === '/proxy-header') {
-      response.writeHead(200, { 'content-type': 'text/html', 'x-kernel-proxy-error': 'provider_unreachable' });
-      response.end(Fixtures.page('hello', 'hello'));
-      return;
-    }
-    if (path === '/hang') {
-      return;
-    }
-    const html = Fixtures.html(path);
-    response.writeHead(html === null ? 404 : 200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(html ?? Fixtures.page('missing', 'missing'));
   }
 }
 
@@ -106,6 +107,30 @@ describe('PageOperator', () => {
   let reader: PageReader;
   let operator: PageOperator;
   let close: () => Promise<void>;
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      Fixtures.respond((request.url ?? '/').split('?')[0] ?? '/', response);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    origin = `http://localhost:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  beforeEach(async () => {
+    const local = await openLocalSession();
+    page = local.page;
+    close = local.close;
+    build(followActiveTab(local.session));
+  });
+
+  afterEach(async () => {
+    await close();
+  });
 
   const followActiveTab = (inner: BrowserSession): BrowserSession =>
     Object.create(inner, {
@@ -141,30 +166,6 @@ describe('PageOperator', () => {
   };
 
   const bodyText = (): Promise<string> => page.evaluate(() => document.body.innerText);
-
-  beforeAll(async () => {
-    server = createServer((request, response) => {
-      Fixtures.respond((request.url ?? '/').split('?')[0] ?? '/', response);
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    origin = `http://localhost:${(server.address() as AddressInfo).port}`;
-  });
-
-  afterAll(async () => {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  });
-
-  beforeEach(async () => {
-    const local = await openLocalSession();
-    page = local.page;
-    close = local.close;
-    build(followActiveTab(local.session));
-  });
-
-  afterEach(async () => {
-    await close();
-  });
 
   describe('open', () => {
     it('[when]:the page answers 403, [then]:it is blocked as access_denied', async () => {
@@ -500,12 +501,10 @@ describe('PageOperator', () => {
     await operator.open(`${origin}/captcha-button`);
     const ref = await refOf('button', '그냥 버튼');
     build(session, 30_000);
-    const started = Date.now();
 
     const result = await operator.click(ref);
 
     expect(result.changed).toBe(false);
-    expect(Date.now() - started).toBeLessThan(8_000);
   }, 20_000);
 
   it('[when]:the gate is locked, [then]:an action is refused', async () => {

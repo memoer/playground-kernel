@@ -18,6 +18,7 @@ import { unusedTexts } from '../../../__support__/agent-texts.js';
 class FakeSession implements BrowserSession {
   public readonly sessionId: string;
   public lost = false;
+  public closed = false;
   public deletes = 0;
   public replaysStarted = 0;
   public replaysStopped: string[] = [];
@@ -29,7 +30,7 @@ class FakeSession implements BrowserSession {
 
   public constructor(
     private readonly inner: BrowserSession,
-    public readonly close: () => Promise<void>,
+    private readonly closeLocal: () => Promise<void>,
     number: number,
   ) {
     this.sessionId = `session-${number}`;
@@ -41,19 +42,19 @@ class FakeSession implements BrowserSession {
         options?.signal?.addEventListener('abort', () => resolve({ ok: false, code: 'connection_lost' }));
       });
     }
-    return this.lost ? Promise.resolve({ ok: false, code: 'browser_gone' }) : this.inner.execute(code, options);
+    return this.whenAlive(() => this.inner.execute(code, options));
   }
 
   public clickMouse(x: number, y: number): Promise<CodeResult> {
-    return this.lost ? Promise.resolve({ ok: false, code: 'browser_gone' }) : this.inner.clickMouse(x, y);
+    return this.whenAlive(() => this.inner.clickMouse(x, y));
   }
 
   public dragMouse(from: { x: number; y: number }, to: { x: number; y: number }): Promise<CodeResult> {
-    return this.lost ? Promise.resolve({ ok: false, code: 'browser_gone' }) : this.inner.dragMouse(from, to);
+    return this.whenAlive(() => this.inner.dragMouse(from, to));
   }
 
   public scrollMouse(x: number, y: number, steps: number): Promise<CodeResult> {
-    return this.lost ? Promise.resolve({ ok: false, code: 'browser_gone' }) : this.inner.scrollMouse(x, y, steps);
+    return this.whenAlive(() => this.inner.scrollMouse(x, y, steps));
   }
 
   public typeText(text: string): Promise<CodeResult> {
@@ -89,6 +90,15 @@ class FakeSession implements BrowserSession {
       throw new BrowserUnavailableError('kernel_unavailable');
     }
     await this.close();
+  }
+
+  public async close(): Promise<void> {
+    this.closed = true;
+    await this.closeLocal();
+  }
+
+  private whenAlive(action: () => Promise<CodeResult>): Promise<CodeResult> {
+    return this.lost ? Promise.resolve({ ok: false, code: 'browser_gone' }) : action();
   }
 }
 
@@ -137,7 +147,8 @@ class FakeDriver implements BrowserDriver {
   }
 
   public async closeAll(): Promise<void> {
-    await Promise.all(this.sessions.map((session) => session.close().catch(() => undefined)));
+    const open = this.sessions.filter((session) => !session.closed);
+    await Promise.all(open.map((session) => session.close()));
   }
 }
 
@@ -145,28 +156,6 @@ describe('BrowserRegistry', () => {
   let server: Server;
   let origin: string;
   let driver: FakeDriver;
-  let runNumber = 0;
-
-  const settings = (appEnv: 'staging' | 'production'): Settings => ({ appEnv }) as Settings;
-
-  const registryFor = (appEnv: 'staging' | 'production' = 'staging'): BrowserRegistry =>
-    new BrowserRegistry(driver, settings(appEnv));
-
-  const runOf = (conversationId = 'c1', userId = 'u1', signal = new AbortController().signal): RunContext => {
-    runNumber += 1;
-    return {
-      runId: `r${runNumber}`,
-      conversationId,
-      userId,
-      permissionLevel: 'allow_all',
-      userText: '',
-      today: '2026-12-21',
-      history: [],
-      signal,
-      texts: unusedTexts,
-    };
-  };
-
   beforeAll(async () => {
     server = createServer((_request, response) => {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -190,6 +179,28 @@ describe('BrowserRegistry', () => {
     await driver.closeAll();
   });
 
+  let runNumber = 0;
+
+  const settings = (appEnv: 'staging' | 'production'): Settings => ({ appEnv }) as Settings;
+
+  const registryFor = (appEnv: 'staging' | 'production' = 'staging'): BrowserRegistry =>
+    new BrowserRegistry(driver, settings(appEnv));
+
+  const runOf = (conversationId = 'c1', userId = 'u1', signal = new AbortController().signal): RunContext => {
+    runNumber += 1;
+    return {
+      runId: `r${runNumber}`,
+      conversationId,
+      userId,
+      permissionLevel: 'allow_all',
+      userText: '',
+      today: '2026-12-21',
+      history: [],
+      signal,
+      texts: unusedTexts,
+    };
+  };
+
   it('[when]:a run opens no page, [then]:no browser is created and no summary exists', async () => {
     const registry = registryFor();
     const run = runOf();
@@ -208,6 +219,7 @@ describe('BrowserRegistry', () => {
     await registry.forRun(first).open(origin);
     await registry.endRun(first.runId, true);
     const second = runOf();
+
     await registry.forRun(second).open(origin);
 
     expect(driver.sessions).toHaveLength(1);
@@ -221,6 +233,7 @@ describe('BrowserRegistry', () => {
     await registry.forRun(first).open(origin);
     await registry.endRun(first.runId, false);
     const second = runOf();
+
     await registry.forRun(second).open(origin);
 
     expect(driver.sessions[0]?.deletes).toBe(1);
@@ -255,6 +268,7 @@ describe('BrowserRegistry', () => {
     await registry.forRun(first).open(origin);
     await registry.endRun(first.runId, true);
     const second = runOf('c2');
+
     await registry.forRun(second).open(origin);
 
     expect(driver.sessions[0]?.deletes).toBe(1);
@@ -264,6 +278,7 @@ describe('BrowserRegistry', () => {
   it('[when]:two users each open a page, [then]:each keeps their own browser', async () => {
     const registry = registryFor();
     await registry.forRun(runOf('c1', 'u1')).open(origin);
+
     await registry.forRun(runOf('c2', 'u2')).open(origin);
 
     expect(driver.sessions).toHaveLength(2);
@@ -281,13 +296,22 @@ describe('BrowserRegistry', () => {
     expect(driver.sessions[0]?.deletes).toBe(1);
   });
 
-  it('[when]:the browser is lost, [then]:one new browser replaces it and the lost action raises BrowserRestartedError', async () => {
+  it('[when]:the browser is lost, [then]:the lost action raises BrowserRestartedError', async () => {
     const registry = registryFor();
     const page = registry.forRun(runOf());
     await page.open(origin);
     driver.sessions[0]!.lost = true;
 
     await expect(page.read(1)).rejects.toBeInstanceOf(BrowserRestartedError);
+  });
+
+  it('[when]:the next page opens after a lost browser, [then]:one new browser replaces it and reads', async () => {
+    const registry = registryFor();
+    const page = registry.forRun(runOf());
+    await page.open(origin);
+    driver.sessions[0]!.lost = true;
+    await page.read(1).catch((error: unknown) => error);
+
     await page.open(origin);
 
     expect(driver.sessions).toHaveLength(2);
@@ -299,7 +323,7 @@ describe('BrowserRegistry', () => {
     const page = registry.forRun(runOf());
     await page.open(origin);
     driver.sessions[0]!.lost = true;
-    await expect(page.read(1)).rejects.toBeInstanceOf(BrowserRestartedError);
+    await page.read(1).catch((error: unknown) => error);
     driver.sessions[1]!.lost = true;
 
     const failure = await page.read(1).catch((error: unknown) => error);
@@ -318,8 +342,8 @@ describe('BrowserRegistry', () => {
     await expect(firstPage.read(1)).rejects.toBeInstanceOf(BrowserRestartedError);
     await registry.endRun(first.runId, true);
 
-    const second = registry.forRun(runOf());
     driver.sessions[1]!.lost = true;
+    const second = registry.forRun(runOf());
     await expect(second.open(origin)).rejects.toBeInstanceOf(BrowserRestartedError);
     expect(driver.sessions).toHaveLength(3);
   });
@@ -348,7 +372,9 @@ describe('BrowserRegistry', () => {
     driver.failCreate = new BrowserUnavailableError('browser_limit');
     const registry = registryFor();
 
-    await expect(registry.forRun(runOf()).open(origin)).rejects.toMatchObject({ code: 'browser_limit' });
+    const opening = registry.forRun(runOf()).open(origin);
+
+    await expect(opening).rejects.toMatchObject({ code: 'browser_limit' });
   });
 
   it('[when]:the run was aborted, [then]:a page action throws RunCancelledError without creating a browser', async () => {
@@ -402,6 +428,7 @@ describe('BrowserRegistry', () => {
     const run = runOf();
     const page = registry.forRun(run);
     await page.open(origin);
+
     await page.open(origin);
 
     expect(driver.sessions[0]?.replaysStarted).toBe(1);
@@ -412,6 +439,7 @@ describe('BrowserRegistry', () => {
     const registry = registryFor('production');
     const run = runOf();
     await registry.forRun(run).open(origin);
+
     await registry.resumeReplay(run.runId);
 
     expect(driver.sessions[0]?.replaysStarted).toBe(0);
@@ -424,6 +452,7 @@ describe('BrowserRegistry', () => {
     const page = registry.forRun(run);
     await page.open(origin);
     await registry.pauseReplay(run.runId);
+
     await page.open(origin);
 
     expect(driver.sessions[0]?.replaysStopped).toEqual(['replay-session-1-1']);
@@ -435,6 +464,7 @@ describe('BrowserRegistry', () => {
     const run = runOf();
     await registry.forRun(run).open(origin);
     await registry.pauseReplay(run.runId);
+
     await registry.resumeReplay(run.runId);
 
     expect(registry.summary(run.runId)?.replayIds).toEqual(['replay-session-1-1', 'replay-session-1-2']);
@@ -444,6 +474,7 @@ describe('BrowserRegistry', () => {
     const registry = registryFor();
     const run = runOf();
     await registry.forRun(run).open(origin);
+
     await registry.endRun(run.runId, false);
 
     expect(driver.sessions[0]?.replaysStopped).toEqual(['replay-session-1-1']);
@@ -455,15 +486,16 @@ describe('BrowserRegistry', () => {
   });
 
   it('[when]:a replay cannot start, [then]:the page still opens and a warning is logged', async () => {
-    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const registry = registryFor();
-    const page = registry.forRun(runOf());
     const originalCreate = driver.create.bind(driver);
     vi.spyOn(driver, 'create').mockImplementation(async (userId) => {
       const session = (await originalCreate(userId)) as FakeSession;
       session.failReplay = true;
       return session;
     });
+
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const page = registry.forRun(runOf());
 
     const view = await page.open(origin);
 
@@ -532,6 +564,7 @@ describe('BrowserRegistry', () => {
 
     await registry.deleteForUser('u1');
     driver.calls.length = 0;
+
     await registry.forRun(runOf()).open(origin);
 
     expect(driver.calls).toEqual(['create:u1']);

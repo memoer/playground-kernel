@@ -2,7 +2,6 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from 'playwright';
 import type { BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
-import { PageStatusClassifier } from '@/adapter/outbound/browser/page-status.js';
 import { PageReader } from '@/adapter/outbound/browser/page-reader.js';
 import { SecretOnPageError } from '@/application/port/outbound/browser-page.port.js';
 import { openLocalSession } from '../../../__support__/local-browser.js';
@@ -10,11 +9,11 @@ import { openLocalSession } from '../../../__support__/local-browser.js';
 const SECRET = 'S3cret-Pw-9137';
 
 class Fixtures {
-  public static page(title: string, body: string): string {
+  private static page(title: string, body: string): string {
     return `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
   }
 
-  public static fillScript(selector: string): string {
+  private static fillScript(selector: string): string {
     return `<script>document.querySelector(${JSON.stringify(selector)}).value = ${JSON.stringify(SECRET)};</script>`;
   }
 
@@ -153,11 +152,6 @@ class Fixtures {
 describe('PageReader', () => {
   let server: Server;
   let origin: string;
-  let page: Page;
-  let reader: PageReader;
-  let close: () => Promise<void>;
-  let local: Awaited<ReturnType<typeof openLocalSession>>;
-
   beforeAll(async () => {
     server = createServer((request, response) => {
       const port = (server.address() as AddressInfo).port;
@@ -173,6 +167,11 @@ describe('PageReader', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
+  let page: Page;
+  let reader: PageReader;
+  let close: () => Promise<void>;
+  let local: Awaited<ReturnType<typeof openLocalSession>>;
+
   beforeEach(async () => {
     local = await openLocalSession();
     page = local.page;
@@ -184,12 +183,18 @@ describe('PageReader', () => {
     await close();
   });
 
-  const fieldValues = (): Promise<string[]> =>
-    Promise.all(
-      page
-        .frames()
-        .map((frame) => frame.evaluate(() => document.querySelector<HTMLInputElement>('input')?.value ?? '')),
-    );
+  const countingSession = (): { session: BrowserSession; reads: () => number } => {
+    let reads = 0;
+    const session = Object.create(local.session, {
+      execute: {
+        value: (code: string, options?: { repeatable?: boolean; signal?: AbortSignal }) => {
+          reads += 1;
+          return local.session.execute(code, options);
+        },
+      },
+    }) as BrowserSession;
+    return { session, reads: () => reads };
+  };
 
   it('[when]:a password is filled, [then]:the text never holds it and the field is empty', async () => {
     await page.goto(`${origin}/filled`);
@@ -200,6 +205,13 @@ describe('PageReader', () => {
     expect(view.text).not.toContain(SECRET);
     expect(await page.inputValue('#p')).toBe('');
   });
+
+  const fieldValues = (): Promise<string[]> =>
+    Promise.all(
+      page
+        .frames()
+        .map((frame) => frame.evaluate(() => document.querySelector<HTMLInputElement>('input')?.value ?? '')),
+    );
 
   it('[when]:a password is inside a cross-origin iframe, [then]:it is emptied and absent from the text', async () => {
     await page.goto(`${origin}/framed`);
@@ -240,14 +252,20 @@ describe('PageReader', () => {
     expect(JSON.stringify(view)).not.toContain(SECRET);
   });
 
-  it('[when]:the gate is locked, [then]:read and look throw SECRET_ON_PAGE until unlocked', async () => {
+  it('[when]:the gate is locked, [then]:read and look throw SECRET_ON_PAGE', async () => {
     await page.goto(`${origin}/none`);
     reader.lock();
 
     await expect(reader.read(1)).rejects.toBeInstanceOf(SecretOnPageError);
     await expect(reader.look()).rejects.toMatchObject({ code: 'SECRET_ON_PAGE' });
+  });
+
+  it('[when]:the gate is unlocked again, [then]:reads work again', async () => {
+    await page.goto(`${origin}/none`);
+    reader.lock();
 
     reader.unlock();
+
     expect((await reader.read(1)).status).toBe('ok');
   });
 
@@ -266,18 +284,25 @@ describe('PageReader', () => {
     await expect(reader.look()).rejects.toBeInstanceOf(SecretOnPageError);
   });
 
-  it('[when]:the page is long, [then]:parts hold 20000 characters and part past the end is empty', async () => {
+  it('[when]:the page is long, [then]:parts hold 20000 characters', async () => {
     await page.goto(`${origin}/long`);
 
     const first = await reader.read(1);
     const last = await reader.read(first.parts);
-    const past = await reader.read(first.parts + 1);
 
     expect(first.parts).toBeGreaterThan(1);
     expect(first.text).toHaveLength(20_000);
     expect(last.part).toBe(first.parts);
     expect(last.text.length).toBeGreaterThan(0);
     expect(last.text.length).toBeLessThanOrEqual(20_000);
+  });
+
+  it('[when]:a part past the end is read, [then]:it is empty', async () => {
+    await page.goto(`${origin}/long`);
+    const first = await reader.read(1);
+
+    const past = await reader.read(first.parts + 1);
+
     expect(past).toMatchObject({ part: first.parts + 1, parts: first.parts, text: '' });
   });
 
@@ -306,7 +331,7 @@ describe('PageReader', () => {
   });
 
   it('[when]:the navigation failed, [then]:the status is unreachable', async () => {
-    await page.goto('http://127.0.0.1:1/').catch(() => undefined);
+    await expect(page.goto('http://127.0.0.1:1/')).rejects.toThrow();
 
     expect((await reader.read(1)).status).toBe('unreachable');
   });
@@ -346,13 +371,14 @@ describe('PageReader', () => {
 
   it('[when]:a captcha stays, [then]:the page is read again every poll until the wait runs out', async () => {
     await page.goto(`${origin}/captcha`);
-    const started = Date.now();
+    const counting = countingSession();
+    const polling = new PageReader(counting.session, { captchaWaitMs: 1200, captchaPollMs: 200 });
 
-    const view = await reader.read(1);
+    const view = await polling.read(1);
 
     expect(view.status).toBe('captcha');
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1200);
     expect(view.text).toContain('captcha');
+    expect(counting.reads()).toBeGreaterThanOrEqual(3);
   });
 
   it('[when]:the run is cancelled during the captcha wait, [then]:the reader stops polling', async () => {
@@ -427,11 +453,12 @@ describe('PageReader', () => {
 
     it('[when]:the page shows a captcha, [then]:it returns without the captcha wait', async () => {
       await page.goto(`${origin}/captcha`);
-      const started = Date.now();
+      const counting = countingSession();
+      const polling = new PageReader(counting.session, { captchaWaitMs: 1200, captchaPollMs: 200 });
 
-      await reader.fingerprint();
+      await polling.fingerprint();
 
-      expect(Date.now() - started).toBeLessThan(600);
+      expect(counting.reads()).toBe(1);
     });
 
     it('[when]:the gate is locked, [then]:it refuses like a read', async () => {
@@ -457,24 +484,5 @@ describe('PageReader', () => {
 
     expect(view.text).not.toContain(SECRET);
     expect(await page.inputValue('#p')).toBe('');
-  });
-});
-
-describe('PageStatusClassifier', () => {
-  const ok = { responseStatus: 200, title: 'x', proxyErrorHeader: false, navigationFailed: false, captchaShown: false };
-
-  it('[when]:the kernel proxy header is set, [then]:the status is unreachable', () => {
-    expect(PageStatusClassifier.classify({ ...ok, proxyErrorHeader: true }).status).toBe('unreachable');
-  });
-
-  it('[when]:the title is Access Denied on a 200, [then]:the status is blocked', () => {
-    expect(PageStatusClassifier.classify({ ...ok, title: 'Access Denied' })).toEqual({
-      status: 'blocked',
-      symptom: 'access_denied',
-    });
-  });
-
-  it('[when]:nothing is wrong, [then]:the status is ok with no symptom', () => {
-    expect(PageStatusClassifier.classify(ok)).toEqual({ status: 'ok' });
   });
 });

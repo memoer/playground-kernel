@@ -11,7 +11,7 @@ import { openLocalSession } from '../../../__support__/local-browser.js';
 const SECRET = `p"a'ss\\w 비밀 번호&=%+9`;
 
 class Site {
-  public static form(extra: {
+  private static form(extra: {
     action?: string;
     method?: string;
     submit?: string;
@@ -27,7 +27,7 @@ class Site {
       </form>${extra.scripts ?? ''}</body></html>`;
   }
 
-  public static escape(text: string): string {
+  private static escape(text: string): string {
     return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
   }
 
@@ -104,10 +104,15 @@ class FakeVault implements LoginVault {
     await this.beforeFill?.();
     if (this.throwOnFill) {
       throw new Error(`vault broke while typing ${SECRET}`);
-    }
-    if (this.page.url() !== target.pageUrl) {
+    } else if (this.page.url() !== target.pageUrl) {
       return 'failed';
+    } else {
+      await this.typeIntoFrames(target);
+      return this.outcome;
     }
+  }
+
+  private async typeIntoFrames(target: VaultFillTarget): Promise<void> {
     for (const frame of this.page.frames()) {
       for (const [selector, value] of [
         [target.usernameSelector, 'user-1'],
@@ -122,7 +127,6 @@ class FakeVault implements LoginVault {
         }
       }
     }
-    return this.outcome;
   }
 
   public openItem(): never {
@@ -157,6 +161,55 @@ describe('LoginFormFiller', () => {
 
   const run = { runId: 'run-1', userId: 'user-1' } as RunContext;
 
+  beforeEach(async () => {
+    const local = await openLocalSession();
+    page = local.page;
+    close = local.close;
+    session = local.session;
+    deleted = 0;
+    logged = [];
+    const record = (...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    };
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(record);
+    vi.spyOn(Logger.prototype, 'verbose').mockImplementation(record);
+    await page.route('https://**/*', async (route) => {
+      const url = new URL(route.request().url());
+      const posted = route.request().postData();
+      if (url.hostname === 'other.example.net') {
+        await route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<input type="password" id="p" aria-label="비밀번호"><input type="text" id="u" aria-label="아이디">',
+        });
+        return;
+      }
+      await route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: Site.pageFor(url.pathname, posted),
+      });
+    });
+    reader = new PageReader(session);
+    vault = new FakeVault(page, reader);
+    const active: ActiveBrowser = {
+      session,
+      gate: reader,
+      delete: async () => {
+        deleted += 1;
+        await close();
+      },
+    };
+    const browsers: ActiveBrowsers = { activeFor: (runId) => (runId === 'run-1' ? active : null) };
+    filler = new LoginFormFiller(browsers, vault, { submitWaitMs: 1_500 });
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await close();
+  });
+
   const refOf = async (role: string, name: string): Promise<string> => {
     const snapshot = await page.ariaSnapshot({ mode: 'ai' });
     const line = snapshot.split('\n').find((row) => row.includes(`${role} "${name}"`));
@@ -184,19 +237,16 @@ describe('LoginFormFiller', () => {
   };
 
   const leftover = async (): Promise<string> => {
-    const parts: string[] = [page.url()];
-    for (const frame of page.frames()) {
-      parts.push(
-        await frame.evaluate(() => document.documentElement.innerHTML + document.body?.innerText).catch(() => ''),
-      );
-      const values = await frame
-        .evaluate(() =>
+    const perFrame = await Promise.all(
+      page.frames().map(async (frame) => {
+        const html = await frame.evaluate(() => document.documentElement.innerHTML + document.body?.innerText);
+        const values = await frame.evaluate(() =>
           Array.from(document.querySelectorAll('input, textarea')).map((field) => (field as HTMLInputElement).value),
-        )
-        .catch(() => []);
-      parts.push(...values);
-    }
-    return parts.join('\n');
+        );
+        return [html, ...values];
+      }),
+    );
+    return [page.url(), ...perFrame.flat()].join('\n');
   };
 
   const expectNothingKept = async (result: LoginFormResult): Promise<void> => {
@@ -205,65 +255,29 @@ describe('LoginFormFiller', () => {
     expect(logged.join('\n')).not.toContain(SECRET);
   };
 
-  beforeEach(async () => {
-    const local = await openLocalSession();
-    page = local.page;
-    close = local.close;
-    session = local.session;
-    deleted = 0;
-    logged = [];
-    for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) {
-      vi.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => {
-        logged.push(args.map(String).join(' '));
-      });
-    }
-    await page.route('https://**/*', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.hostname === 'other.example.net') {
-        await route.fulfill({
-          contentType: 'text/html; charset=utf-8',
-          body: '<input type="password" id="p" aria-label="비밀번호"><input type="text" id="u" aria-label="아이디">',
-        });
-        return;
-      }
-      await route.fulfill({
-        contentType: 'text/html; charset=utf-8',
-        body: Site.pageFor(url.pathname, route.request().postData()),
-      });
-    });
-    reader = new PageReader(session);
-    vault = new FakeVault(page, reader);
-    const active: ActiveBrowser = {
-      session,
-      gate: reader,
-      delete: async () => {
-        deleted += 1;
-        await close();
-      },
-    };
-    const browsers: ActiveBrowsers = { activeFor: (runId) => (runId === 'run-1' ? active : null) };
-    filler = new LoginFormFiller(browsers, vault, { submitWaitMs: 1_500 });
-  });
-
-  afterEach(async () => {
-    vi.restoreAllMocks();
-    await close().catch(() => undefined);
-  });
-
   it('[when]:the password is right, [then]:the form is gone, nothing is left and the gate is open', async () => {
     await open('/login');
+
     const result = await submit();
 
     expect(result).toBe('form_gone');
-    expect(vault.lockedDuringFill).toBe(true);
     await expectNothingKept(result);
     await expect(reader.fingerprint()).resolves.toBeTypeOf('string');
     expect(deleted).toBe(0);
   });
 
+  it('[when]:the vault fills the password, [then]:the gate is locked while it types', async () => {
+    await open('/login');
+
+    await submit();
+
+    expect(vault.lockedDuringFill).toBe(true);
+  });
+
   it('[when]:the password is wrong, [then]:the form is still shown, empty, and the gate is open', async () => {
     await open('/login');
     vault.typed = `${SECRET}-typo`;
+
     const result = await submit();
 
     expect(result).toBe('form_still_shown');
@@ -273,6 +287,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the field is in a frame of another host, [then]:wrong_host before the vault is asked', async () => {
     await open('/framed');
+
     const result = await submit({ submitRef: null });
 
     expect(result).toBe('wrong_host');
@@ -282,6 +297,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the login host is not the page host, [then]:wrong_host before the vault is asked', async () => {
     await open('/login');
+
     const result = await submit({ loginHost: 'evil.example.org' });
 
     expect(result).toBe('wrong_host');
@@ -290,6 +306,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the page is on an IP address, [then]:wrong_host before the vault is asked', async () => {
     await page.goto('https://127.0.0.1/login');
+
     const result = await submit({ loginHost: '127.0.0.1' });
 
     expect(result).toBe('wrong_host');
@@ -298,6 +315,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:a text field is offered as the password, [then]:password_field_not_found before the vault is asked', async () => {
     await open('/text-field');
+
     const result = await filler.fillAndSubmit(run, {
       loginHost: 'login.example.com',
       usernameRef: null,
@@ -314,6 +332,7 @@ describe('LoginFormFiller', () => {
     vault.beforeFill = async () => {
       await page.goto('https://login.example.com/elsewhere');
     };
+
     const result = await submit();
 
     expect(result).toBe('unknown');
@@ -324,6 +343,7 @@ describe('LoginFormFiller', () => {
   it('[when]:the vault reports a failed fill, [then]:unknown with the fields emptied and the gate open', async () => {
     await open('/login');
     vault.outcome = 'failed';
+
     const result = await submit();
 
     expect(result).toBe('unknown');
@@ -334,6 +354,7 @@ describe('LoginFormFiller', () => {
   it('[when]:the vault reports an unknown fill, [then]:unknown with the fields emptied and the gate open', async () => {
     await open('/login');
     vault.outcome = 'unknown';
+
     const result = await submit();
 
     expect(result).toBe('unknown');
@@ -343,6 +364,7 @@ describe('LoginFormFiller', () => {
   it('[when]:the vault throws while typing, [then]:unknown and nothing is left', async () => {
     await open('/login');
     vault.throwOnFill = true;
+
     const result = await submit();
 
     expect(result).toBe('unknown');
@@ -351,6 +373,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the password is echoed in the URL, [then]:secret_echoed and the page is blank', async () => {
     await open('/echo-url');
+
     const result = await submit();
 
     expect(result).toBe('secret_echoed');
@@ -361,6 +384,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the password is echoed in the text, [then]:secret_echoed and the page is blank', async () => {
     await open('/echo-text');
+
     const result = await submit();
 
     expect(result).toBe('secret_echoed');
@@ -370,6 +394,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the practice page printed the password before the submit, [then]:the echo check is skipped and nothing is left', async () => {
     await open('/printed');
+
     const result = await submit();
 
     expect(result).toBe('form_gone');
@@ -378,6 +403,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the login has no submit button, [then]:Enter submits it', async () => {
     await open('/enter-only');
+
     const result = await submit({ submitRef: null });
 
     expect(result).toBe('form_gone');
@@ -386,6 +412,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the field cannot be emptied, [then]:the browser is deleted', async () => {
     await open('/stuck');
+
     const result = await submit();
 
     expect(result).toBe('form_still_shown');
@@ -394,6 +421,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:the page turns the field into text on submit, [then]:nothing is left on the page', async () => {
     await open('/changes-type');
+
     const result = await submit();
 
     expect(['form_gone', 'form_still_shown']).toContain(result);
@@ -429,6 +457,7 @@ describe('LoginFormFiller', () => {
 
   it('[when]:no browser is active for the run, [then]:unknown without asking the vault', async () => {
     await open('/login');
+
     const result = await filler.fillAndSubmit(
       { ...run, runId: 'other' },
       {
