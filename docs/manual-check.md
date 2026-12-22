@@ -32,8 +32,7 @@ docker compose -f docker/local/compose.yaml up -d database
 
 1. https://dashboard.onkernel.com 에 들어가 쓸 프로젝트를 골라요.
 2. API 키를 새로 만들어요. 이름은 `browser-agent-staging`, 유효기간은 90일이에요.
-3. 권한은 `projects/<프로젝트 id>/*` 에 아래 17개 동작을 허용해요.
-   `browsers:create`, `browsers:use`, `browsers:write`, `browsers:delete`, `profiles:create`, `profiles:read`, `profiles:use`, `profiles:write`, `profiles:delete`, `vaults:create`, `vaults:read`, `vaults:use`, `vaults:write`, `vaults:delete`, `tasks:create`, `tasks:read`, `tasks:write`
+3. 권한은 전체 권한(Full access)으로 두고, 프로젝트를 위에서 고른 프로젝트 하나로 제한해요. 제한 모드(Restricted)는 쓰지 마세요. 제한 모드에는 Browsers, Profiles, Vaults, Proxies 권한만 있고, 서버가 쓰는 작업(Tasks)과 리포트 권한은 없어서 호출이 막혀요.
 4. 만들어진 키는 한 번만 보여요. 화면을 닫기 전에 아래 1-3의 입력창에 붙여 넣으세요.
 5. 프로젝트 id는 터미널에서 `kernel projects list -o json` 으로 볼 수 있어요.
 

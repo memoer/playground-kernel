@@ -164,8 +164,8 @@ class SetupKernel {
     return new SetupFailure(
       [
         'Kernel 로그인(OAuth)으로는 API 키를 만들 수 없습니다 (api_keys:create 권한 없음). Kernel 대시보드에서 키를 직접 만들어야 합니다.',
-        `키 이름 ${keyName}, 프로젝트 ${projectId}, 유효기간 ${SetupKernel.KEY_DAYS}일, 권한은 아래 동작을 projects/${projectId}/* 에 허용합니다.`,
-        SetupKernel.ACTIONS.join(', '),
+        `키 이름 ${keyName}, 프로젝트 ${projectId}, 유효기간 ${SetupKernel.KEY_DAYS}일, 권한은 전체 권한(Full access)으로 두고 프로젝트를 ${projectId} 하나로 제한합니다.`,
+        '대시보드의 제한 모드(Restricted)에는 Browsers, Profiles, Vaults, Proxies 권한만 있고 Tasks(작업)와 리포트 권한이 없어서, 제한 모드 키로는 서버가 하는 호출이 일부 막힙니다.',
         `만든 키 값을 설정 파일의 KERNEL_API_KEY= 에 넣고 APP_ENV, KERNEL_PROJECT_ID=${projectId}, DATABASE_URL 도 함께 적으세요. 키 값은 만들 때 한 번만 보입니다.`,
       ].join('\n'),
     );

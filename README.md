@@ -26,7 +26,7 @@ docker compose -f docker/local/compose.yaml up -d database
 `pnpm setup:kernel staging` cannot make the key: Kernel refuses `api_keys:create` to a command line signed in with `kernel login` (`Insufficient_scope`). Make it in the dashboard and store it without showing it.
 
 1. Open https://dashboard.onkernel.com, choose the project, and create an API key named `browser-agent-staging`, valid for 90 days.
-2. Allow these actions on `projects/<project id>/*`: `browsers:create`, `browsers:use`, `browsers:write`, `browsers:delete`, `profiles:create`, `profiles:read`, `profiles:use`, `profiles:write`, `profiles:delete`, `vaults:create`, `vaults:read`, `vaults:use`, `vaults:write`, `vaults:delete`, `tasks:create`, `tasks:read`, `tasks:write`.
+2. Give it full access, limited to the project (not the organization). Do not use the restricted mode: its permissions cover only Browsers, Profiles, Vaults and Proxies, and the server also needs tasks and reports, which the restricted mode cannot grant.
 3. The project id is in `kernel projects list -o json`.
 4. In your own terminal (zsh), from the project folder, type the key at a hidden prompt and write the settings file. The key is never printed and never enters your shell history.
 

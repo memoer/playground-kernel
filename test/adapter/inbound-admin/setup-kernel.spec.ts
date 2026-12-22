@@ -150,7 +150,10 @@ if (key === 'projects list') {
     const text = lines.join('\n');
     expect(text).toContain('api_keys:create');
     expect(text).toContain('proj-default');
-    expect(text).toContain('browsers:create');
+    expect(text).toContain('전체 권한');
+    expect(text).toContain('Tasks');
+    expect(text).not.toContain('browsers:create');
+    expect(text).not.toContain('tasks:create');
     expect(text).toContain('KERNEL_API_KEY');
     expect(text).not.toContain('KernelCliError');
     await expect(readFile(settingsFile('.env.staging'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
