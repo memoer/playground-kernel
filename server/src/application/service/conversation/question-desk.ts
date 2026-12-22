@@ -12,7 +12,8 @@ import {
   type UserAnswer,
   type UserQuestions,
 } from '@/application/service/agent/collaborators.js';
-import { RunCancelledError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { EventLog } from './event-log.js';
 import { ErrorText } from '@/lib/error-text.js';
 

@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ClaudeSessions } from '@/adapter/outbound/claude/claude-sessions.js';
 import type { ModelSession, ModelSetup } from '@/application/port/outbound/model-session.port.js';
-import { RunCancelledError, RunFailedError } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
 import type { Settings } from '@/settings.js';
 
 interface Scripted {

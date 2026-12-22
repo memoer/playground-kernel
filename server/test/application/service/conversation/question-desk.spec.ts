@@ -14,7 +14,8 @@ import {
   QuestionDesk,
   QuestionNotFoundError,
 } from '@/application/service/conversation/question-desk.js';
-import { RunCancelledError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 import { unusedTexts } from '../../../__support__/agent-texts.js';
 

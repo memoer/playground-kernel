@@ -52,7 +52,8 @@ import { QuestionExpiredError, type NewQuestion } from '@/application/service/ag
 import { EventLog } from '@/application/service/conversation/event-log.js';
 import { ImageStore } from '@/application/service/conversation/image-store.js';
 import { QuestionDesk } from '@/application/service/conversation/question-desk.js';
-import { RunCancelledError, type RunContext, type RunOutcome } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import type { RunContext, RunOutcome } from '@/application/service/run/run-context.js';
 import { RunRegistry } from '@/application/service/run/run-registry.js';
 import { RunReporter } from '@/application/service/run/run-reporter.js';
 import { AccessKey } from '@/lib/access-key.js';

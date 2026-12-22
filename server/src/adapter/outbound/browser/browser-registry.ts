@@ -22,7 +22,9 @@ import {
   type ScreenPoint,
   type TemporaryLink,
 } from '@/application/port/outbound/browser-page.port.js';
-import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { SETTINGS, type Settings } from '@/settings.js';
 import { ErrorText } from '@/lib/error-text.js';
 

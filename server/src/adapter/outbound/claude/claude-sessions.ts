@@ -7,7 +7,8 @@ import type {
   ModelSetup,
   ToolContent,
 } from '@/application/port/outbound/model-session.port.js';
-import { RunCancelledError, RunFailedError } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
 import type { Settings } from '@/settings.js';
 
 type Message = Anthropic.Messages.MessageParam;

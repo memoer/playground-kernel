@@ -12,7 +12,9 @@ import {
   type UserQuestions,
 } from '@/application/service/agent/collaborators.js';
 import type { ToolOutcome, ToolRunner, ToolRunners } from '@/application/service/agent/tool-runner.js';
-import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
+import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
+import { RunFailedError } from '@/application/service/run/run-failed-error.js';
+import type { RunContext } from '@/application/service/run/run-context.js';
 import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 
 let texts: RunContext['texts'];
