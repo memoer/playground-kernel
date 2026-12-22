@@ -28,13 +28,13 @@ export class HttpErrorFilter implements ExceptionFilter {
     if (exception instanceof ApiException) {
       return { code: exception.code, message: exception.message };
     }
-    const status = exception.getStatus();
-    if (status === HttpStatus.BAD_REQUEST) {
-      return { code: 'INVALID_REQUEST', message: '요청 내용이 올바르지 않습니다.' };
+    switch (exception.getStatus()) {
+      case HttpStatus.BAD_REQUEST:
+        return { code: 'INVALID_REQUEST', message: '요청 내용이 올바르지 않습니다.' };
+      case HttpStatus.NOT_FOUND:
+        return { code: 'NOT_FOUND', message: '찾을 수 없습니다.' };
+      default:
+        return { code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' };
     }
-    if (status === HttpStatus.NOT_FOUND) {
-      return { code: 'NOT_FOUND', message: '찾을 수 없습니다.' };
-    }
-    return { code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요.' };
   }
 }

@@ -42,8 +42,6 @@ export class PageReader implements SecretGate {
 
   public async read(part: number): Promise<PageView> {
     this.refuseWhileLocked();
-    const partSize = 20_000;
-    const maxLinks = 500;
     const raw = await this.readUntilCaptchaGoes();
 
     if (raw.unverified) {
@@ -56,8 +54,10 @@ export class PageReader implements SecretGate {
       navigationFailed: raw.url.startsWith('chrome-error:'),
       captchaShown: raw.captchaShown,
     });
+    const partSize = 20_000;
     const parts = Math.max(1, Math.ceil(raw.text.length / partSize));
     const start = (Math.max(part, 1) - 1) * partSize;
+    const maxLinks = 500;
     return {
       ...status,
       url: raw.url,
@@ -163,14 +163,13 @@ export class PageReader implements SecretGate {
     const asksForAction = (src) => {
       if (/recaptcha\\/(api2|enterprise)\\/anchor/i.test(src)) {
         return !/[?&#]size=invisible/i.test(src);
-      }
-      if (/recaptcha\\/(api2|enterprise)\\/bframe/i.test(src)) {
+      } else if (/recaptcha\\/(api2|enterprise)\\/bframe/i.test(src)) {
         return true;
-      }
-      if (/hcaptcha\\.com/i.test(src)) {
+      } else if (/hcaptcha\\.com/i.test(src)) {
         return /frame=(checkbox|challenge)/i.test(src) && !/size=invisible/i.test(src);
+      } else {
+        return /challenges\\.cloudflare\\.com/i.test(src);
       }
-      return /challenges\\.cloudflare\\.com/i.test(src);
     };
     const widget = Array.from(document.querySelectorAll('iframe')).some((frame) => asksForAction(frame.src) && isShown(frame));
     const token = Array.from(
@@ -196,11 +195,11 @@ export class PageReader implements SecretGate {
         })
         .catch(() => 0);
       const links = await page
-        .evaluate(() =>
-          Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map((anchor) => anchor.href))).filter((href) =>
-            /^https?:/i.test(href),
-          ),
-        )
+        .evaluate(() => {
+          const anchors = Array.from(document.querySelectorAll('a[href]'));
+          const hrefs = new Set(anchors.map((anchor) => anchor.href));
+          return Array.from(hrefs).filter((href) => /^https?:/i.test(href));
+        })
         .catch(() => []);
       return { unverified: false, url, title, text, links, responseStatus, captchaShown: captcha };
     `;

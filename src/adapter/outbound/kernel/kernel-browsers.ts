@@ -9,15 +9,12 @@ import {
 import type { ScreenPoint, TemporaryLink } from '@/application/port/outbound/browser-page.port.js';
 import { SETTINGS, type Settings } from '@/settings.js';
 import { KERNEL_CLIENT } from './kernel-client.js';
+import { KernelUserResources } from './kernel-user-resources.js';
 
 const SEND_ONCE = { maxRetries: 0 };
 
 function sendOnce(signal?: AbortSignal): { maxRetries: number; signal: AbortSignal | undefined } {
   return { ...SEND_ONCE, signal };
-}
-
-function isNotFound(error: unknown): boolean {
-  return error instanceof Kernel.NotFoundError;
 }
 
 function unavailable(error: unknown): BrowserUnavailableError {
@@ -32,7 +29,7 @@ async function ignoreNotFound(call: Promise<unknown>): Promise<void> {
   try {
     await call;
   } catch (error) {
-    if (!isNotFound(error)) {
+    if (!KernelUserResources.isNotFound(error)) {
       throw unavailable(error);
     }
   }
@@ -138,7 +135,7 @@ class KernelSession implements BrowserSession {
     if (!(error instanceof Kernel.APIError)) {
       throw error;
     }
-    return { ok: false, code: isNotFound(error) ? 'browser_gone' : 'connection_lost' };
+    return { ok: false, code: KernelUserResources.isNotFound(error) ? 'browser_gone' : 'connection_lost' };
   }
 
   private static async asResult(call: () => Promise<unknown>): Promise<CodeResult> {
@@ -158,7 +155,7 @@ export class KernelBrowsers implements BrowserDriver {
   ) {}
 
   public async create(userId: string, signal?: AbortSignal): Promise<BrowserSession> {
-    const name = KernelBrowsers.nameOf(userId);
+    const name = KernelUserResources.nameOf(userId);
     try {
       const vault = await this.client.vaults.upsert({ name }, { signal });
       await this.ensureProfile(name, signal);
@@ -176,11 +173,12 @@ export class KernelBrowsers implements BrowserDriver {
   }
 
   public deleteForUser(userId: string, signal?: AbortSignal): Promise<void> {
-    return ignoreNotFound(this.client.browsers.deleteByID(KernelBrowsers.nameOf(userId), { signal }));
+    const name = KernelUserResources.nameOf(userId);
+    return ignoreNotFound(this.client.browsers.deleteByID(name, { signal }));
   }
 
   public async deleteAll(signal?: AbortSignal): Promise<void> {
-    const tags = { app: 'browser-agent', env: this.settings.appEnv };
+    const tags = this.tags();
     const ids: string[] = [];
     try {
       for await (const browser of this.client.browsers.list({ status: 'active', tags }, { signal })) {
@@ -203,11 +201,12 @@ export class KernelBrowsers implements BrowserDriver {
   }
 
   public deleteProfile(userId: string): Promise<void> {
-    return ignoreNotFound(this.client.profiles.delete(KernelBrowsers.nameOf(userId)));
+    const name = KernelUserResources.nameOf(userId);
+    return ignoreNotFound(this.client.profiles.delete(name));
   }
 
-  private static nameOf(userId: string): string {
-    return `user-${userId}`;
+  private tags(): { app: string; env: string } {
+    return { app: 'browser-agent', env: this.settings.appEnv };
   }
 
   private async ensureProfile(name: string, signal?: AbortSignal): Promise<void> {
@@ -221,14 +220,14 @@ export class KernelBrowsers implements BrowserDriver {
   }
 
   private async replaceBrowser(name: string, vaultId: string, signal?: AbortSignal): Promise<BrowserSession> {
-    const browserTimeoutSeconds = 1200;
     try {
       await this.client.browsers.deleteByID(name, { signal });
     } catch (error) {
-      if (!isNotFound(error)) {
+      if (!KernelUserResources.isNotFound(error)) {
         throw error;
       }
     }
+    const browserTimeoutSeconds = 1200;
     const browser = await this.client.browsers.create(
       {
         name,
@@ -241,7 +240,7 @@ export class KernelBrowsers implements BrowserDriver {
         viewport: { width: 1280, height: 800 },
         start_url: 'about:blank',
         timeout_seconds: browserTimeoutSeconds,
-        tags: { app: 'browser-agent', env: this.settings.appEnv },
+        tags: this.tags(),
       },
       sendOnce(signal),
     );

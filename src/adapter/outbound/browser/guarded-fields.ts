@@ -16,11 +16,12 @@ export const IS_GUARDED = String.raw`(field) => {
       field.getAttribute('placeholder'),
       field.getAttribute('title'),
     ].join(' ');
+    const fieldName = String(field.getAttribute('name') || '');
     return (
       field.type === 'password' ||
       field.hasAttribute('data-agent-secret') ||
       String(field.getAttribute('autocomplete') || '').split(/\s+/).some((token) => token === 'current-password' || token === 'new-password') ||
-      secretWord.test(String(field.getAttribute('name') || '')) ||
+      secretWord.test(fieldName) ||
       secretWord.test(String(field.id || '')) ||
       /passw|비밀번호/i.test(names)
     );

@@ -14,16 +14,14 @@ export class PageStatusClassifier {
 
     if (signs.proxyErrorHeader || signs.navigationFailed || title === 'proxy error') {
       return { status: 'unreachable' };
-    }
-    if (signs.responseStatus === 429) {
+    } else if (signs.responseStatus === 429) {
       return { status: 'blocked', symptom: 'rate_limited' };
-    }
-    if (signs.responseStatus === 403 || title === 'access denied') {
+    } else if (signs.responseStatus === 403 || title === 'access denied') {
       return { status: 'blocked', symptom: 'access_denied' };
-    }
-    if (signs.captchaShown) {
+    } else if (signs.captchaShown) {
       return { status: 'captcha', symptom: 'captcha' };
+    } else {
+      return { status: 'ok' };
     }
-    return { status: 'ok' };
   }
 }

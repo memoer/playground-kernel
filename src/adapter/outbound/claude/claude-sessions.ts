@@ -105,26 +105,25 @@ class ClaudeSession implements ModelSession {
     const call = response.content.find((block) => block.type === 'tool_use');
     if (call && response.stop_reason === 'tool_use') {
       return { kind: 'tool_call', toolUseId: call.id, name: call.name, input: call.input };
-    }
-    if (response.stop_reason === 'end_turn' || response.stop_reason === 'stop_sequence') {
+    } else if (response.stop_reason === 'end_turn' || response.stop_reason === 'stop_sequence') {
       const text = response.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
       return { kind: 'answer', text };
+    } else {
+      return { kind: 'cut_off' };
     }
-    return { kind: 'cut_off' };
   }
 
   private static translate(error: unknown, signal: AbortSignal): unknown {
     if (signal.aborted || error instanceof Anthropic.APIUserAbortError) {
       return new RunCancelledError('cancelled', { cause: error });
-    }
-    if (error instanceof Anthropic.APIConnectionError) {
+    } else if (error instanceof Anthropic.APIConnectionError) {
       return new RunFailedError('model_unavailable', { cause: error });
-    }
-    if (error instanceof Anthropic.APIError && typeof error.status === 'number') {
+    } else if (error instanceof Anthropic.APIError && typeof error.status === 'number') {
       const unavailable = error.status === 429 || error.status >= 500;
       return new RunFailedError(unavailable ? 'model_unavailable' : 'model_rejected', { cause: error });
+    } else {
+      return error;
     }
-    return error;
   }
 }
 

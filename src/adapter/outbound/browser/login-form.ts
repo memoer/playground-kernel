@@ -61,8 +61,7 @@ export class LoginFormFiller implements LoginForm {
     const prepared = parsed.data;
     if (prepared.kind !== 'ready') {
       return prepared.kind;
-    }
-    if (
+    } else if (
       LoginHost.fromUrl(prepared.url) !== target.loginHost ||
       LoginHost.fromUrl(prepared.frameUrl) !== target.loginHost
     ) {
@@ -242,8 +241,7 @@ export class LoginFormFiller implements LoginForm {
         if (page.url() !== urlBefore) {
           await page.waitForLoadState('domcontentloaded', { timeout: 3000 }).catch(() => undefined);
           break;
-        }
-        if (!(await passwordShown())) {
+        } else if (!(await passwordShown())) {
           break;
         }
       }

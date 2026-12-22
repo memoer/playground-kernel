@@ -109,13 +109,12 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     const textOf = (node, depth) => {
       if (node.nodeType === 3) {
         return node.textContent;
-      }
-      if (node.nodeType !== 1 || depth > 12 || hidden(node)) {
+      } else if (node.nodeType !== 1 || depth > 12 || hidden(node)) {
         return '';
-      }
-      if (node.tagName === 'IMG') {
+      } else if (node.tagName === 'IMG') {
         return node.getAttribute('alt') || '';
       }
+
       let text = '';
       for (const child of node.childNodes) {
         const inline = child.nodeType !== 1 || getComputedStyle(child).display.startsWith('inline');
@@ -126,7 +125,8 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     const named = (ids) =>
       ids.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((node) => textOf(node, 0)).join(' ');
 
-    let name = clean(named(el.getAttribute('aria-labelledby') || ''));
+    const labelledBy = el.getAttribute('aria-labelledby') || '';
+    let name = clean(named(labelledBy));
     name = name || clean(el.getAttribute('aria-label'));
     if (!name && el.labels && el.labels.length > 0) {
       name = clean(Array.from(el.labels).map((label) => textOf(label, 0)).join(' '));
@@ -313,11 +313,11 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     );
     if (result.ok) {
       return RemoteValue.parse(navigationSchema, result.value);
-    }
-    if (result.code === 'page_timeout') {
+    } else if (result.code === 'page_timeout') {
       return { failed: true, responseStatus: 0, proxyErrorHeader: false };
+    } else {
+      throw new PageReadError(result.code);
     }
-    throw new PageReadError(result.code);
   }
 
   private async evaluate<T>(schema: z.ZodType<T>, code: string): Promise<T> {

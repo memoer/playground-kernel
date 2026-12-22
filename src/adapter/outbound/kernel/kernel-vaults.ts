@@ -7,13 +7,14 @@ import {
   type VaultItemState,
 } from '@/application/port/outbound/login-vault.port.js';
 import { KERNEL_CLIENT } from './kernel-client.js';
+import { KernelUserResources } from './kernel-user-resources.js';
 
 @Injectable()
 export class KernelVaults implements LoginVault {
   public constructor(@Inject(KERNEL_CLIENT) private readonly client: Kernel) {}
 
   public async openItem(userId: string, loginHost: string, siteName: string): Promise<VaultItemState> {
-    const name = KernelVaults.vaultName(userId);
+    const name = KernelUserResources.nameOf(userId);
     const key = KernelVaults.itemKey(loginHost);
     try {
       await this.client.vaults.upsert({ name });
@@ -53,7 +54,7 @@ export class KernelVaults implements LoginVault {
   public async reopenForm(userId: string, loginHost: string): Promise<VaultItemState> {
     try {
       const item = await this.client.vaults.items.performOperation(KernelVaults.itemKey(loginHost), {
-        id_or_name: KernelVaults.vaultName(userId),
+        id_or_name: KernelUserResources.nameOf(userId),
         type: 'collect',
       });
       return KernelVaults.toState(item as Kernel.Vaults.VaultItem);
@@ -69,7 +70,7 @@ export class KernelVaults implements LoginVault {
     signal: AbortSignal,
   ): Promise<VaultItemState> {
     const waitSeconds = 60;
-    const name = KernelVaults.vaultName(userId);
+    const name = KernelUserResources.nameOf(userId);
     const key = KernelVaults.itemKey(loginHost);
     let latest: VaultItemState | null = null;
     for (;;) {
@@ -103,7 +104,7 @@ export class KernelVaults implements LoginVault {
       const result = await this.client.vaults.items.performOperation(
         KernelVaults.itemKey(loginHost),
         {
-          id_or_name: KernelVaults.vaultName(userId),
+          id_or_name: KernelUserResources.nameOf(userId),
           type: 'fill',
           browser_id: target.sessionId,
           page_url: target.pageUrl,
@@ -128,11 +129,11 @@ export class KernelVaults implements LoginVault {
     try {
       await this.client.vaults.items.delete(
         KernelVaults.itemKey(loginHost),
-        { id_or_name: KernelVaults.vaultName(userId) },
+        { id_or_name: KernelUserResources.nameOf(userId) },
         { signal },
       );
     } catch (error) {
-      if (!KernelVaults.isNotFound(error)) {
+      if (!KernelUserResources.isNotFound(error)) {
         throw KernelVaults.unavailable(error);
       }
     }
@@ -141,10 +142,10 @@ export class KernelVaults implements LoginVault {
   public async listItemHosts(userId: string, signal?: AbortSignal): Promise<string[]> {
     const prefix = 'login.';
     try {
-      const items = await this.client.vaults.items.list(KernelVaults.vaultName(userId), { signal });
+      const items = await this.client.vaults.items.list(KernelUserResources.nameOf(userId), { signal });
       return items.filter((item) => item.key.startsWith(prefix)).map((item) => item.key.slice(prefix.length));
     } catch (error) {
-      if (KernelVaults.isNotFound(error)) {
+      if (KernelUserResources.isNotFound(error)) {
         return [];
       }
       throw KernelVaults.unavailable(error);
@@ -153,30 +154,22 @@ export class KernelVaults implements LoginVault {
 
   public async deleteVault(userId: string): Promise<void> {
     try {
-      await this.client.vaults.delete(KernelVaults.vaultName(userId));
+      await this.client.vaults.delete(KernelUserResources.nameOf(userId));
     } catch (error) {
-      if (!KernelVaults.isNotFound(error)) {
+      if (!KernelUserResources.isNotFound(error)) {
         throw KernelVaults.unavailable(error);
       }
     }
   }
 
-  private static vaultName(userId: string): string {
-    return `user-${userId}`;
-  }
-
-  private static isNotFound(error: unknown): boolean {
-    return error instanceof Kernel.NotFoundError;
-  }
-
   private static unavailable(error: unknown): VaultUnavailableError {
     if (error instanceof VaultUnavailableError) {
       return error;
-    }
-    if (!(error instanceof Kernel.APIError)) {
+    } else if (!(error instanceof Kernel.APIError)) {
       throw error;
+    } else {
+      return new VaultUnavailableError('kernel_unavailable', { cause: error });
     }
-    return new VaultUnavailableError('kernel_unavailable', { cause: error });
   }
 
   private static toState(item: Kernel.Vaults.VaultItem): VaultItemState {

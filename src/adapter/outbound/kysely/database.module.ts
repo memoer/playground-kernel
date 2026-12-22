@@ -24,16 +24,14 @@ export interface DatabaseModuleOptions {
 @Module({})
 export class DatabaseModule {
   public static createDatabase(connectionString: string): Kysely<Database> {
-    return new Kysely<Database>({
-      dialect: new PostgresDialect({
-        pool: new pg.Pool({
-          connectionString,
-          max: 10,
-          connectionTimeoutMillis: 5_000,
-          statement_timeout: 10_000,
-        }),
-      }),
+    const pool = new pg.Pool({
+      connectionString,
+      max: 10,
+      connectionTimeoutMillis: 5_000,
+      statement_timeout: 10_000,
     });
+    const dialect = new PostgresDialect({ pool });
+    return new Kysely<Database>({ dialect });
   }
 
   public static forRoot(options: DatabaseModuleOptions): DynamicModule {

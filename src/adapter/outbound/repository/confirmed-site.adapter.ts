@@ -6,34 +6,30 @@ import type { Database } from '../kysely/schema.js';
 
 @Injectable()
 export class ConfirmedSiteAdapter implements ConfirmedSitePort {
+  private static readonly COLUMNS = ['user_id', 'host', 'name', 'name_key', 'url'] as const;
+
   public constructor(@Inject(DATABASE) private readonly db: Kysely<Database>) {}
 
   public async findByUserIdAndNameKey(userId: string, nameKey: string): Promise<ConfirmedSite[]> {
     const rows = await this.db
       .selectFrom('confirmed_sites')
-      .select(['user_id', 'host', 'name', 'name_key', 'url'])
+      .select(ConfirmedSiteAdapter.COLUMNS)
       .where('user_id', '=', userId)
       .where('name_key', '=', nameKey)
       .orderBy('created_at')
       .orderBy('host')
       .execute();
-    return rows.map((row) => ({
-      userId: row.user_id,
-      host: row.host,
-      name: row.name,
-      nameKey: row.name_key,
-      url: row.url,
-    }));
+    return rows.map((row) => ConfirmedSiteAdapter.toSite(row));
   }
 
   public async findByUserIdAndHost(userId: string, host: string): Promise<ConfirmedSite | null> {
     const row = await this.db
       .selectFrom('confirmed_sites')
-      .select(['user_id', 'host', 'name', 'name_key', 'url'])
+      .select(ConfirmedSiteAdapter.COLUMNS)
       .where('user_id', '=', userId)
       .where('host', '=', host)
       .executeTakeFirst();
-    return row ? { userId: row.user_id, host: row.host, name: row.name, nameKey: row.name_key, url: row.url } : null;
+    return row ? ConfirmedSiteAdapter.toSite(row) : null;
   }
 
   public async existsByUserIdAndHost(userId: string, host: string): Promise<boolean> {
@@ -58,5 +54,15 @@ export class ConfirmedSiteAdapter implements ConfirmedSitePort {
       })
       .onConflict((conflict) => conflict.columns(['user_id', 'host']).doNothing())
       .execute();
+  }
+
+  private static toSite(row: {
+    user_id: string;
+    host: string;
+    name: string;
+    name_key: string;
+    url: string;
+  }): ConfirmedSite {
+    return { userId: row.user_id, host: row.host, name: row.name, nameKey: row.name_key, url: row.url };
   }
 }

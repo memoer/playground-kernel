@@ -75,17 +75,16 @@ export class SetupKernel {
 
   private async setup(environment: (typeof SetupKernel.ENVIRONMENTS)[number]): Promise<void> {
     const projectId = await this.findOrCreateProject(environment);
-    const keyName = `browser-agent-${environment}`;
     const path = join(this.deps.cwd, `.env.${environment}`);
     const existing = await this.readSettings(path);
     const holdsKey = this.valueOf(existing, 'KERNEL_API_KEY') !== undefined;
+    const keyName = `browser-agent-${environment}`;
     const keyId = await this.findKeyId(keyName, projectId);
 
     if (keyId !== undefined && holdsKey) {
       this.deps.print(`이미 준비되어 있습니다: 키 ${keyName} 과 설정 파일 .env.${environment}`);
       return;
-    }
-    if (keyId !== undefined) {
+    } else if (keyId !== undefined) {
       throw new SetupFailure(
         [
           `Kernel에 키 ${keyName} 이 이미 있지만 .env.${environment} 에는 키가 없습니다. 키 값은 만들 때 한 번만 보이므로 다시 읽을 수 없습니다.`,
@@ -163,16 +162,16 @@ export class SetupKernel {
         throw new SetupFailure('kernel 명령을 찾을 수 없습니다. Kernel CLI를 설치한 뒤 다시 실행하세요.', {
           cause: error,
         });
-      }
-      if (error instanceof KernelCliError) {
+      } else if (error instanceof KernelCliError) {
         throw new SetupFailure(
           `Kernel에 로그인되어 있지 않은 것 같습니다. 'kernel login' 을 실행한 뒤 다시 시도하세요. (${error.detail})`,
           { cause: error },
         );
+      } else {
+        throw new SetupFailure(`Kernel 프로젝트 목록 응답을 읽을 수 없습니다: ${SetupKernel.describe(error)}`, {
+          cause: error,
+        });
       }
-      throw new SetupFailure(`Kernel 프로젝트 목록 응답을 읽을 수 없습니다: ${SetupKernel.describe(error)}`, {
-        cause: error,
-      });
     }
   }
 
@@ -198,7 +197,6 @@ export class SetupKernel {
   }
 
   private async createKey(name: string, projectId: string): Promise<string> {
-    const createdKeySchema = z.object({ key: z.string().min(1) });
     const actions = [
       'browsers:create',
       'browsers:use',
@@ -235,6 +233,7 @@ export class SetupKernel {
       '-o',
       'json',
     ]);
+    const createdKeySchema = z.object({ key: z.string().min(1) });
     try {
       return createdKeySchema.parse(JSON.parse(out)).key;
     } catch (error) {
@@ -268,9 +267,9 @@ export class SetupKernel {
     existing: string[] | undefined,
     values: Record<string, string>,
   ): Promise<void> {
-    const localDatabaseUrl = 'postgres://browser_agent:browser_agent@127.0.0.1:5432/browser_agent';
     const lines = (existing ?? []).filter((line, index, all) => !(line === '' && index === all.length - 1));
     const all = { ...values };
+    const localDatabaseUrl = 'postgres://browser_agent:browser_agent@127.0.0.1:5432/browser_agent';
     if (this.valueOf(existing, 'DATABASE_URL') === undefined) {
       all.DATABASE_URL = localDatabaseUrl;
     }

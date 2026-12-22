@@ -132,16 +132,17 @@ export class AgentTexts {
     const withAnyOf = (node: unknown): unknown => {
       if (Array.isArray(node)) {
         return node.map(withAnyOf);
-      }
-      if (node && typeof node === 'object') {
+      } else if (node && typeof node === 'object') {
         const { type, ...rest } = node as Record<string, unknown>;
         const converted = Object.fromEntries(Object.entries(rest).map(([key, child]) => [key, withAnyOf(child)]));
         if (Array.isArray(type)) {
           return { ...converted, anyOf: type.map((single) => ({ type: single })) };
+        } else {
+          return type === undefined ? converted : { type, ...converted };
         }
-        return type === undefined ? converted : { type, ...converted };
+      } else {
+        return node;
       }
-      return node;
     };
 
     return (Object.keys(TOOL_INPUTS) as ToolName[]).map((name) => {

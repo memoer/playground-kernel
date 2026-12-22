@@ -257,12 +257,13 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
   }
 
   public async deleteAll(caller?: AbortSignal): Promise<void> {
-    const deleteAllMs = 10_000;
     for (const entry of this.entries.values()) {
       entry.deleted = true;
     }
     this.entries.clear();
     this.undeleted.clear();
+
+    const deleteAllMs = 10_000;
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), deleteAllMs);
     try {
@@ -343,22 +344,28 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       try {
         result = await call(entry);
       } catch (error) {
-        if (entry.deleted || state.run.signal.aborted) {
+        if (this.isCancelled(state, entry)) {
           throw new RunCancelledError('The run was cancelled during a browser call', { cause: error });
         }
-        if (entry.session.lost) {
-          await this.replaceLost(state, entry);
-        }
+        await this.replaceIfLost(state, entry);
         throw BrowserRegistry.asRunFailure(error);
       }
-      if (entry.deleted || state.run.signal.aborted) {
+      if (this.isCancelled(state, entry)) {
         throw new RunCancelledError();
       }
-      if (entry.session.lost) {
-        await this.replaceLost(state, entry);
-      }
+      await this.replaceIfLost(state, entry);
       return result;
     };
+  }
+
+  private isCancelled(state: RunState, entry: Entry): boolean {
+    return entry.deleted || state.run.signal.aborted;
+  }
+
+  private async replaceIfLost(state: RunState, entry: Entry): Promise<void> {
+    if (entry.session.lost) {
+      await this.replaceLost(state, entry);
+    }
   }
 
   private async replaceLost(state: RunState, lost: Entry): Promise<never> {
