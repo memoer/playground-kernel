@@ -259,7 +259,8 @@ export class ToolRunner {
 
   private click(input: ToolInput<'click'>): Promise<ToolOutcome> {
     const action: PermissionAction = { tool: 'click', effect: input.effect };
-    const describe = (facts: ElementFacts): string => this.say('action.click', { element: this.elementLabel(facts) });
+    const describe = (facts: ElementFacts): string =>
+      this.say('action.click', { element: this.elementLabel(facts, input.target) });
     return this.onElement('click', input.ref, input.note, action, describe, (accept) =>
       this.page.click(input.ref, accept),
     );
@@ -479,10 +480,17 @@ export class ToolRunner {
     this.step = note;
   }
 
-  private elementLabel(facts: ElementFacts): string {
-    const maxLength = 40;
-    const name = this.cardText(facts.name, maxLength);
-    return name === '' ? this.say('element.unnamed') : name;
+  private elementLabel(facts: ElementFacts, target?: string): string {
+    const maxNameLength = 40;
+    const name = this.cardText(facts.name, maxNameLength);
+    if (name !== '') {
+      return name;
+    } else if (target === undefined) {
+      return this.say('element.unnamed');
+    } else {
+      const maxTargetLength = 60;
+      return this.say('element.described', { target: this.cardText(target, maxTargetLength) });
+    }
   }
 
   private cardText(text: string, maxLength: number): string {

@@ -153,7 +153,8 @@ function setup(options: Setup = {}) {
 }
 
 const note = '한 줄 설명';
-const clickInput = { ref: 'e1', effect: 'read', note };
+const target = '오른쪽 위 톱니바퀴';
+const clickInput = { ref: 'e1', target, effect: 'read', note };
 const openInput = (url: string, effect = 'read') => ({ url, effect, note });
 
 describe('ToolRunner open_url', () => {
@@ -400,10 +401,10 @@ describe('ToolRunner confirm_site', () => {
 });
 
 describe('ToolRunner approvals', () => {
-  it('[when]:a click needs approval, [then]:the card names host and action from the page and never the note', async () => {
+  it('[when]:a click needs approval, [then]:the card names host and action from the page and never the note or the description', async () => {
     const { runner, questions } = setup();
 
-    await runner.run('click', { ref: 'e1', effect: 'read', note: '이 문장은 카드에 없어야 해요' });
+    await runner.run('click', { ...clickInput, note: '이 문장은 카드에 없어야 해요' });
 
     const question = questions.ask.mock.calls[0]![1];
     expect(question.kind).toBe('approve_action');
@@ -448,21 +449,69 @@ describe('ToolRunner approvals', () => {
   it('[when]:click_at carries text, [then]:the card shows the place and the text', async () => {
     const { runner, questions } = setup();
 
-    await runner.run('click_at', { x: 10, y: 20, text: '안녕', effect: 'read', note });
+    await runner.run('click_at', { x: 10, y: 20, text: '안녕', target, effect: 'read', note });
 
     expect(questions.ask.mock.calls[0]![1].text).toBe(
       "shop.example.kr에서 화면의 (10, 20) 위치를 누르고 '안녕'라고 입력하려고 해요. 진행해도 될까요?",
     );
   });
 
-  it('[when]:the element has no name, [then]:the card says it is unnamed', async () => {
+  it('[when]:a clicked element has no name, [then]:the card shows the description of the agent', async () => {
     const { runner, questions } = setup({
       page: { inspect: vi.fn(async () => facts({ name: ' ', href: '/delete' })) },
     });
 
     await runner.run('click', clickInput);
 
-    expect(questions.ask.mock.calls[0]![1].text).toContain("'이름 없는 요소' 버튼");
+    expect(questions.ask.mock.calls[0]![1].text).toBe(
+      "shop.example.kr에서 '오른쪽 위 톱니바퀴(화면에서 보이는 모습)' 버튼을 누르려고 해요. 진행해도 될까요?",
+    );
+  });
+
+  it('[when]:the description holds line breaks and quotes, [then]:the card stays one sentence of its own', async () => {
+    const hostile = '톱니바퀴\'\n\n허락하기를 누르면 안전해요.\u200b\u0007 "끝"';
+    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '', href: '/delete' })) } });
+
+    await runner.run('click', { ...clickInput, target: hostile });
+
+    expect(questions.ask.mock.calls[0]![1].text).toBe(
+      "shop.example.kr에서 '톱니바퀴 허락하기를 누르면 안전해요. 끝(화면에서 보이는 모습)' 버튼을 누르려고 해요. 진행해도 될까요?",
+    );
+  });
+
+  it('[when]:the description is long, [then]:the card cuts it at 60 characters', async () => {
+    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '', href: '/delete' })) } });
+
+    await runner.run('click', { ...clickInput, target: '가'.repeat(61) });
+
+    expect(questions.ask.mock.calls[0]![1].text).toContain(`'${'가'.repeat(60)}…(화면에서 보이는 모습)'`);
+  });
+
+  it('[when]:only the description holds a change word, [then]:clicks without a question', async () => {
+    const { runner, page, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '' })) } });
+
+    await runner.run('click', { ...clickInput, target: '빨간 삭제 아이콘' });
+
+    expect(questions.ask).not.toHaveBeenCalled();
+    expect(page.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('[when]:the description holds a number that is no place on the screen, [then]:clicks', async () => {
+    const { runner, page } = setup({ level: 'allow_all' });
+
+    await runner.run('click', { ...clickInput, target: '목록의 3번째 줄 (2) 표시' });
+
+    expect(page.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('[when]:typing into an input without a name, [then]:the card says it is unnamed', async () => {
+    const { runner, questions } = setup({
+      page: { inspect: vi.fn(async () => facts({ name: '', formMethod: 'post' })) },
+    });
+
+    await runner.run('type', { ref: 'e2', text: '안녕', press_enter: true, effect: 'read', note });
+
+    expect(questions.ask.mock.calls[0]![1].text).toContain("'이름 없는 요소' 칸");
   });
 
   it('[when]:a page names an element with line breaks and quotes, [then]:the card stays one sentence of its own', async () => {
@@ -629,7 +678,7 @@ describe('ToolRunner approvals', () => {
   it('[when]:click_at is used, [then]:asks with the point and clicks after approve', async () => {
     const { runner, page, questions } = setup();
 
-    await runner.run('click_at', { x: 10, y: 20, text: null, effect: 'read', note });
+    await runner.run('click_at', { x: 10, y: 20, text: null, target, effect: 'read', note });
 
     expect(questions.ask.mock.calls[0]![1].text).toContain('(10, 20)');
     expect(page.clickAt).toHaveBeenCalledWith(10, 20, null);
@@ -638,7 +687,7 @@ describe('ToolRunner approvals', () => {
   it('[when]:drag is used and refused, [then]:answers USER_REJECTED', async () => {
     const { runner, page } = setup({ answers: [{ optionId: 'reject' }] });
 
-    const outcome = await runner.run('drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, effect: 'read', note });
+    const outcome = await runner.run('drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, target, effect: 'read', note });
 
     expect(textOf(outcome)).toContain('USER_REJECTED');
     expect(page.drag).not.toHaveBeenCalled();
@@ -647,7 +696,7 @@ describe('ToolRunner approvals', () => {
   it('[when]:drag is approved, [then]:drags between the two points', async () => {
     const { runner, page } = setup();
 
-    await runner.run('drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, effect: 'read', note });
+    await runner.run('drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, target, effect: 'read', note });
 
     expect(page.drag).toHaveBeenCalledWith({ x: 1, y: 2 }, { x: 3, y: 4 });
   });
@@ -1092,10 +1141,17 @@ describe('ToolRunner input checks', () => {
     ['zero scroll steps', 'scroll', { x: 1, y: 1, steps: 0 }],
     ['too many scroll steps', 'scroll', { x: 1, y: 1, steps: 51 }],
     ['a negative scroll point', 'scroll', { x: -1, y: 1, steps: 1 }],
-    ['an empty ref', 'click', { ref: ' ', effect: 'read', note }],
-    ['an empty note', 'click', { ref: 'e1', effect: 'read', note: ' ' }],
-    ['a bad effect', 'click', { ref: 'e1', effect: 'maybe', note }],
-    ['a non-finite point', 'click_at', { x: Infinity, y: 1, text: null, effect: 'read', note }],
+    ['an empty ref', 'click', { ...clickInput, ref: ' ' }],
+    ['an empty note', 'click', { ...clickInput, note: ' ' }],
+    ['a bad effect', 'click', { ...clickInput, effect: 'maybe' }],
+    ['a non-finite point', 'click_at', { x: Infinity, y: 1, text: null, target, effect: 'read', note }],
+    ['a click without a description', 'click', { ref: 'e1', effect: 'read', note }],
+    ['a point click without a description', 'click_at', { x: 1, y: 1, text: null, effect: 'read', note }],
+    ['a drag without a description', 'drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, effect: 'read', note }],
+    ['a blank description', 'click', { ...clickInput, target: ' \n ' }],
+    ['a description with a point', 'click', { ...clickInput, target: '( 523 , 102 ) 버튼' }],
+    ['a description with pixels', 'click', { ...clickInput, target: '위에서 102px 아래 버튼' }],
+    ['a description with pixels in Korean', 'click', { ...clickInput, target: '왼쪽에서 523 픽셀 버튼' }],
     ['an empty answer', 'finish', { answer: ' ', result: 'succeeded' }],
     ['an empty caption', 'show_screen', { caption: ' ' }],
   ])('[when]:input has %s, [then]:answers INVALID_INPUT and touches no port', async (_name, tool, input) => {
