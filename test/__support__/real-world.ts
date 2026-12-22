@@ -171,6 +171,18 @@ export class RealWorld {
     throw new Error(`the run did not end in time; events: ${JSON.stringify(all.map((e) => e.type))}`);
   }
 
+  public async reportedTaskId(runId: string): Promise<string> {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      const run = await this.db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
+      if (run.reported_at !== null && run.kernel_task_id !== null) {
+        return run.kernel_task_id;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    throw new Error(`the run ${runId} was not reported to Kernel in time`);
+  }
+
   public async everythingStored(): Promise<string> {
     const tables = [
       'users',

@@ -91,10 +91,9 @@ describe('a real login on the practice site', () => {
     expect(savedLogins).not.toContain(practicePassword);
     expect(world.logger.lines.join('\n')).not.toContain(practicePassword);
 
-    const runRow = await world.db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
-    expect(runRow.kernel_task_id).not.toBeNull();
+    const taskId = await world.reportedTaskId(runId);
     const reports: string[] = [];
-    for await (const report of world.kernel.reports.list({ task_id: runRow.kernel_task_id as string })) {
+    for await (const report of world.kernel.reports.list({ task_id: taskId })) {
       reports.push(report.type);
     }
     expect(reports.filter((type) => type === 'task.result')).toHaveLength(1);
