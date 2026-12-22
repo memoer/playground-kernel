@@ -1,5 +1,7 @@
 # AGENTS.md
 
+A NestJS server and a chat page where a Korean-speaking user asks an AI agent to work on websites in a Kernel cloud browser, logged in as that user.
+
 ## NestJS
 
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.
@@ -21,10 +23,6 @@ Nest has first-party packages for these, so check them before adding another lib
 
 Validation works with Zod, Valibot, ArkType or any other Standard Schema library, with no classes or decorator metadata: `StandardSchemaValidationPipe` with `@Body({ schema })` or `@Param('id', { schema })` (https://docs.nestjs.com/application/validation.md). `class-validator` still works, through `ValidationPipe`.
 
-`NodeAdapter` from `@nestjs/platform-node` is the fastest HTTP adapter, ahead of Fastify (https://docs.nestjs.com/http/performance.md).
-
-A route handler can return a web `Response`, a `ReadableStream` or an async generator, and Nest streams it as it's produced (https://docs.nestjs.com/http/streaming-responses.md).
-
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
 This project follows a layered layout, `adapter → application → domain`, with `lib` usable from anywhere. The linter refuses an import against that direction.
@@ -36,8 +34,10 @@ This project follows a layered layout, `adapter → application → domain`, wit
 | `src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
 | `src/domain` | types and value objects without packages |
 | `src/lib` | utilities without business meaning |
+| `public` | the chat page the server serves: `index.html`, `app.js`, `style.css` |
 | `resources/script` | `prepare` (points git at `.githooks`, run by `pnpm install`), `check` (the one check of the project: format, lint, type check and build at the same time, then the tests; `pnpm check`), `start` (migrates, then runs the server; the Docker image starts through it), and the programs a person runs by hand, `migrate`, `create-user` and `setup-kernel`; they are built with `src` into `dist/resources/script/` and may import from `src` with `@/` |
 | `resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
+| `docker` | `production/Dockerfile` (the image, one container only) and `local/compose.yaml` (PostgreSQL and the server on this machine) |
 | `.githooks` | `pre-commit` runs `resources/script/check` |
 | `.github/workflows` | `integration.yml` runs the check on pull requests and on `main` |
 | `.vscode` | editor settings, recommended extensions, and debug launches for the server and the current spec |
@@ -45,12 +45,3 @@ This project follows a layered layout, `adapter → application → domain`, wit
 Only `src/adapter/outbound/kernel` imports `@onkernel/sdk`, only `src/adapter/outbound/claude` imports `@anthropic-ai/sdk`. Tests mirror `src` under `test/` as `*.spec.ts`, end-to-end tests are `test/e2e/*.e2e-spec.ts`; Vitest runs them (`pnpm test`, `pnpm test:e2e`). Imports across folders use the alias `@/`.
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
-
-## Production data: NestJS Observe
-
-This app's production telemetry - traces, errors, logs and metrics - goes to [NestJS Observe](https://observe.nestjs.com). Until `ObserveModule` is registered in `src/app.module.ts`, nothing is sent: `npx @nestjs/observe link` sets it up in one step - it installs `@nestjs/observe`, wires it into the app, and writes the key pair (`OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET`) to `.env`.
-
-When a task depends on how the app behaves in production - an error users hit, a slow endpoint, a failing job, whether a release made things worse - work from that data, not from the code alone:
-
-- The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
-- Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.

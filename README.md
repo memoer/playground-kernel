@@ -132,7 +132,8 @@ Words and sites have no versions: to go back, write the earlier value again.
 | `src/adapter/outbound` | PostgreSQL (Kysely), Kernel, Claude and browser code behind ports |
 | `src/application` | Use cases (`handler`), their interfaces (`port`) and shared logic (`service`) |
 | `src/domain` | Types and value objects without packages |
-| `src/lib` | Utilities without business meaning, and the settings |
+| `src/lib` | Utilities without business meaning |
+| `src/settings.ts` | The environment settings, read and checked at start |
 | `public` | The chat page: `index.html`, `app.js`, `style.css` |
 | `resources/script` | `prepare` (points git at `.githooks`), `check`, `start` (migrates, then runs the server), and the programs a person runs by hand: `migrate`, `create-user`, `setup-kernel` |
 | `resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
