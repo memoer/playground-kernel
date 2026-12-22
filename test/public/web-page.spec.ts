@@ -22,11 +22,11 @@ type Recorded = { method: string; path: string; query: URLSearchParams; body: Re
 
 class FakeApi {
   public readonly key = 'good-key';
-  public readonly requests: Recorded[] = [];
-  public events: ApiEvent[] = [];
+  private readonly requests: Recorded[] = [];
+  private events: ApiEvent[] = [];
   public activeRunId: string | null = null;
-  public openQuestion: Question | null = null;
-  public permissionLevel = 'ask_before_changes';
+  private openQuestion: Question | null = null;
+  private permissionLevel = 'ask_before_changes';
   public answerDelayMs = 0;
   public linkUrl = '';
   public otherEvents: ApiEvent[] = [];
@@ -40,7 +40,7 @@ class FakeApi {
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 
-  public get frameOrigin(): string {
+  private get frameOrigin(): string {
     return `http://127.0.0.1:${(this.frameServer.address() as AddressInfo).port}`;
   }
 
@@ -132,18 +132,27 @@ class FakeApi {
       await this.serveStatic(path, res);
       return;
     }
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) {
-      chunks.push(chunk as Buffer);
-    }
-    const raw = Buffer.concat(chunks).toString();
-    const body: RequestBody = raw ? JSON.parse(raw) : {};
+    const body = await FakeApi.readBody(req);
     const auth = req.headers.authorization;
     this.requests.push({ method, path, query: url.searchParams, body, auth });
     if (auth !== `Bearer ${this.key}`) {
       this.json(res, 401, { code: 'INVALID_ACCESS_KEY', message: 'bad key' });
       return;
     }
+    await this.route(method, url, body, res);
+  }
+
+  private static async readBody(req: IncomingMessage): Promise<RequestBody> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      chunks.push(chunk as Buffer);
+    }
+    const raw = Buffer.concat(chunks).toString();
+    return raw ? JSON.parse(raw) : {};
+  }
+
+  private async route(method: string, url: URL, body: RequestBody, res: ServerResponse): Promise<void> {
+    const path = url.pathname;
     if (method === 'GET' && path === '/me') {
       this.json(res, 200, { displayName: '테스터', permissionLevel: this.permissionLevel });
     } else if (method === 'PUT' && path === '/me/permission') {
@@ -185,7 +194,8 @@ class FakeApi {
       res.setHeader('cache-control', 'no-store');
       res.end(png1x1);
     } else if (method === 'GET' && /\/questions\/[^/]+\/link$/.test(path)) {
-      this.json(res, 200, { url: this.linkUrl, expiresAt: new Date(Date.now() + 600_000).toISOString() });
+      const expiresAt = new Date(Date.now() + 600_000).toISOString();
+      this.json(res, 200, { url: this.linkUrl, expiresAt });
     } else if (method === 'POST' && /\/questions\/[^/]+\/answer$/.test(path)) {
       await new Promise((resolve) => setTimeout(resolve, this.answerDelayMs));
       this.answer(res, body);
@@ -407,13 +417,18 @@ describe('web page', () => {
   it('[when]:no run is active, [then]:stops asking for events', async () => {
     api.push('user_message', { text: 'hi' });
     api.push('run_started', { runId: 'run-1' });
-    api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+    api.activeRunId = 'run-1';
+    await page.clock.install();
     await openSignedIn();
+    api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+    api.activeRunId = null;
+    await page.clock.runFor(1000);
     await pw(page.locator('.bubble.agent')).toHaveText('끝');
-    await page.waitForTimeout(300);
+    await page.clock.runFor(300);
     const settled = api.calls('GET', /\/events$/).length;
 
-    await page.waitForTimeout(2300);
+    await page.clock.runFor(2300);
+    await page.evaluate(() => fetch('/me'));
 
     expect(api.calls('GET', /\/events$/).length).toBe(settled);
   });
@@ -523,13 +538,28 @@ describe('web page', () => {
       },
     ];
 
-    for (const c of cases) {
-      it(`[when]:a ${c.kind} question is answered, [then]:sends the chosen option${c.text ? ' with the text' : ''}`, async () => {
+    it.each(cases.filter((c) => c.text === undefined))(
+      '[when]:a $kind question is answered, [then]:sends the chosen option',
+      async (c) => {
         api.ask(makeQuestion(c.kind, c.options, c.extra));
         await openSignedIn();
-        if (c.text) {
-          await page.getByLabel('직접 입력').fill(c.text);
-        }
+
+        await page.getByRole('button', { name: new RegExp(c.press) }).click();
+
+        await pw(page.locator('.card.closed')).toContainText(c.press);
+        const sent = api.calls('POST', /\/answer$/)[0]!;
+        expect(sent.path).toBe('/conversations/conv-1/questions/q-1/answer');
+        expect(sent.body.optionId).toBe(c.expectId);
+        expect(sent.body.text).toBeUndefined();
+      },
+    );
+
+    it.each(cases.filter((c) => c.text !== undefined))(
+      '[when]:a $kind question is answered, [then]:sends the chosen option with the text',
+      async (c) => {
+        api.ask(makeQuestion(c.kind, c.options, c.extra));
+        await openSignedIn();
+        await page.getByLabel('직접 입력').fill(c.text!);
 
         await page.getByRole('button', { name: new RegExp(c.press) }).click();
 
@@ -538,70 +568,111 @@ describe('web page', () => {
         expect(sent.path).toBe('/conversations/conv-1/questions/q-1/answer');
         expect(sent.body.optionId).toBe(c.expectId);
         expect(sent.body.text).toBe(c.text);
+      },
+    );
+
+    describe('with a link', () => {
+      const fillLogin = (): void => {
+        api.ask(
+          makeQuestion(
+            'fill_login',
+            [
+              { id: 'submitted', label: '입력했어요' },
+              { id: 'another_way', label: '다른 방법으로 할게요' },
+              { id: 'cancel', label: '그만할래요' },
+            ],
+            { hasLink: true },
+          ),
+        );
+      };
+
+      const useLiveView = (): void => {
+        api.ask(
+          makeQuestion(
+            'use_live_view',
+            [
+              { id: 'done', label: '다 했어요' },
+              { id: 'cancel', label: '그만할래요' },
+            ],
+            { hasLink: true },
+          ),
+        );
+      };
+
+      it('[when]:a fill_login question is shown, [then]:no link is fetched yet', async () => {
+        fillLogin();
+
+        await openSignedIn();
+        await page.getByRole('button', { name: /입력했어요/ }).waitFor();
+
+        expect(api.calls('GET', /\/link$/)).toHaveLength(0);
       });
-    }
 
-    it('[when]:a fill_login question is shown, [then]:fetches the link only on the button and opens a new tab', async () => {
-      api.ask(
-        makeQuestion(
-          'fill_login',
-          [
-            { id: 'submitted', label: '입력했어요' },
-            { id: 'another_way', label: '다른 방법으로 할게요' },
-            { id: 'cancel', label: '그만할래요' },
-          ],
-          { hasLink: true },
-        ),
-      );
-      await openSignedIn();
-      await page.getByRole('button', { name: /입력했어요/ }).waitFor();
-      expect(api.calls('GET', /\/link$/)).toHaveLength(0);
+      it('[when]:the login window button is pressed, [then]:fetches the link once and opens a new tab without an opener', async () => {
+        fillLogin();
+        await openSignedIn();
+        await page.getByRole('button', { name: /입력했어요/ }).waitFor();
 
-      const [popup] = await Promise.all([
-        context.waitForEvent('page'),
-        page.getByRole('button', { name: '로그인 창 열기' }).click(),
-      ]);
-      await popup.waitForURL(`${api.linkUrl}`);
-      await page.getByRole('button', { name: /입력했어요/ }).click();
+        const [popup] = await Promise.all([
+          context.waitForEvent('page'),
+          page.getByRole('button', { name: '로그인 창 열기' }).click(),
+        ]);
+        await popup.waitForURL(`${api.linkUrl}`);
 
-      expect(api.calls('GET', /\/link$/)).toHaveLength(1);
-      expect(await popup.evaluate(() => window.opener)).toBeNull();
-      expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('submitted');
-    });
+        expect(api.calls('GET', /\/link$/)).toHaveLength(1);
+        expect(await popup.evaluate(() => window.opener)).toBeNull();
+      });
 
-    it('[when]:a use_live_view question is shown, [then]:loads the frame on the button and finishes with the done button', async () => {
-      api.ask(
-        makeQuestion(
-          'use_live_view',
-          [
-            { id: 'done', label: '다 했어요' },
-            { id: 'cancel', label: '그만할래요' },
-          ],
-          {
-            hasLink: true,
-          },
-        ),
-      );
-      await openSignedIn();
-      expect(api.calls('GET', /\/link$/)).toHaveLength(0);
-      expect(await page.locator('iframe').count()).toBe(0);
+      it('[when]:the submitted button is pressed, [then]:the submitted option is sent', async () => {
+        fillLogin();
+        await openSignedIn();
 
-      await page.getByRole('button', { name: '화면 열기' }).click();
+        await page.getByRole('button', { name: /입력했어요/ }).click();
 
-      const frame = page.locator('iframe');
-      await pw(frame).toHaveAttribute('allow', 'autoplay; clipboard-read; clipboard-write');
-      await pw(frame).toHaveAttribute('src', api.linkUrl);
-      await page.frameLocator('iframe').locator('#kernel-input').fill('typed');
-      expect((await frame.boundingBox())!.height).toBeGreaterThan(400);
-      await page.getByRole('button', { name: '다 했어요' }).click();
-      await pw(page.locator('.card.closed')).toContainText('다 했어요');
-      expect(await page.locator('iframe').count()).toBe(0);
-      expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('done');
+        await pw(page.locator('.card.closed')).toContainText('입력했어요');
+        expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('submitted');
+      });
+
+      it('[when]:a use_live_view question is shown, [then]:no frame is loaded and no link is fetched', async () => {
+        useLiveView();
+
+        await openSignedIn();
+        await page.getByRole('button', { name: '화면 열기' }).waitFor();
+
+        expect(api.calls('GET', /\/link$/)).toHaveLength(0);
+        expect(await page.locator('iframe').count()).toBe(0);
+      });
+
+      it('[when]:the open screen button is pressed, [then]:loads the frame and it takes input', async () => {
+        useLiveView();
+        await openSignedIn();
+
+        await page.getByRole('button', { name: '화면 열기' }).click();
+
+        const frame = page.locator('iframe');
+        await pw(frame).toHaveAttribute('allow', 'autoplay; clipboard-read; clipboard-write');
+        await pw(frame).toHaveAttribute('src', api.linkUrl);
+        await page.frameLocator('iframe').locator('#kernel-input').fill('typed');
+        expect((await frame.boundingBox())!.height).toBeGreaterThan(400);
+      });
+
+      it('[when]:the done button is pressed, [then]:the frame is removed and the done option is sent', async () => {
+        useLiveView();
+        await openSignedIn();
+        await page.getByRole('button', { name: '화면 열기' }).click();
+        await pw(page.locator('iframe')).toHaveAttribute('src', api.linkUrl);
+
+        await page.getByRole('button', { name: '다 했어요' }).click();
+
+        await pw(page.locator('.card.closed')).toContainText('다 했어요');
+        expect(await page.locator('iframe').count()).toBe(0);
+        expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('done');
+      });
     });
   });
 
   describe('settings', () => {
-    it('[when]:allow_all is chosen, [then]:warns first and saves only after the confirmation', async () => {
+    it('[when]:allow_all is chosen, [then]:warns and sends nothing yet', async () => {
       await openSignedIn();
       await page.getByText('설정').click();
 
@@ -611,7 +682,15 @@ describe('web page', () => {
         page.getByText('결제와 삭제도 묻지 않고 진행합니다. 속임수가 있는 페이지를 만나면 위험할 수 있어요.'),
       ).toBeVisible();
       expect(api.calls('PUT', /permission/)).toHaveLength(0);
+    });
+
+    it('[when]:allow_all is confirmed, [then]:saves the level once', async () => {
+      await openSignedIn();
+      await page.getByText('설정').click();
+      await page.getByLabel('권한').selectOption('allow_all');
+
       await page.getByRole('button', { name: '그래도 진행' }).click();
+
       await expect.poll(() => api.calls('PUT', /permission/).length).toBe(1);
       expect(api.calls('PUT', /permission/)[0]!.body).toEqual({ level: 'allow_all' });
     });
@@ -626,13 +705,29 @@ describe('web page', () => {
       expect(await page.getByText('속임수가 있는 페이지').count()).toBe(0);
     });
 
-    it('[when]:the delete button is pressed, [then]:says site sessions stay valid and deletes after the confirmation', async () => {
+    it('[when]:the settings are open, [then]:says site sessions stay valid', async () => {
+      await openSignedIn();
+
+      await page.getByText('설정').click();
+
+      await pw(page.getByText('각 사이트에 로그인된 세션은 그대로 유효해요')).toBeVisible();
+    });
+
+    it('[when]:the delete button is pressed, [then]:nothing is deleted before the confirmation', async () => {
       await openSignedIn();
       await page.getByText('설정').click();
-      await pw(page.getByText('각 사이트에 로그인된 세션은 그대로 유효해요')).toBeVisible();
 
       await page.getByRole('button', { name: '저장된 로그인 삭제' }).click();
+
+      await pw(page.getByRole('button', { name: '삭제하기' })).toBeVisible();
       expect(api.calls('DELETE', /logins/)).toHaveLength(0);
+    });
+
+    it('[when]:the deletion is confirmed, [then]:the saved logins are deleted once', async () => {
+      await openSignedIn();
+      await page.getByText('설정').click();
+      await page.getByRole('button', { name: '저장된 로그인 삭제' }).click();
+
       await page.getByRole('button', { name: '삭제하기' }).click();
 
       await expect.poll(() => api.calls('DELETE', /logins/).length).toBe(1);
