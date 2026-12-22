@@ -8,7 +8,7 @@ out="$(mktemp -d)" || exit 1
 names=(format lint typecheck build)
 commands=(
   "pnpm exec prettier --check ."
-  "pnpm exec oxlint --type-aware src test"
+  "pnpm exec oxlint --type-aware src resources/script test"
   "pnpm exec tsc -p tsconfig.json --noEmit --incremental false"
   "pnpm exec nest build"
 )

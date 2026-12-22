@@ -1,5 +1,5 @@
-import { createDatabase } from './database.module.js';
-import { migrateToLatest } from './migrations.js';
+import { createDatabase } from '@/adapter/outbound/kysely/database.module.js';
+import { migrateToLatest } from '@/adapter/outbound/kysely/migrations.js';
 
 async function main(): Promise<void> {
   const connectionString = process.env['DATABASE_URL'];

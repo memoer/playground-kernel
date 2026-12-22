@@ -32,12 +32,11 @@ This project follows a layered layout, `adapter → application → domain`, wit
 | Folder | Holds |
 |---|---|
 | `src/adapter/inbound-service` | one controller class per endpoint |
-| `src/adapter/inbound-admin` | programs a person runs |
 | `src/adapter/outbound` | database, Kernel, Claude and browser code behind a port |
 | `src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
 | `src/domain` | types and value objects without packages |
 | `src/lib` | utilities without business meaning |
-| `resources/script` | `prepare` (points git at `.githooks`, run by `pnpm install`), `check` (the one check of the project: format, lint, type check and build at the same time, then the tests; `pnpm check`), `start` (migrates, then runs the server; the Docker image starts through it) |
+| `resources/script` | `prepare` (points git at `.githooks`, run by `pnpm install`), `check` (the one check of the project: format, lint, type check and build at the same time, then the tests; `pnpm check`), `start` (migrates, then runs the server; the Docker image starts through it), and the programs a person runs by hand, `migrate`, `create-user` and `setup-kernel`; they are built with `src` into `dist/resources/script/` and may import from `src` with `@/` |
 | `resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
 | `.githooks` | `pre-commit` runs `resources/script/check` |
 | `.github/workflows` | `integration.yml` runs the check on pull requests and on `main` |

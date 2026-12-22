@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runSetup } from '@/adapter/inbound-admin/setup-kernel.js';
+import { runSetup } from '../../../resources/script/setup-kernel.js';
 
 interface FakeState {
   signedIn: boolean;

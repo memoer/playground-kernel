@@ -122,7 +122,7 @@
       }
     },
     {
-      "files": ["src/adapter/inbound-service/**/*.ts", "src/adapter/inbound-admin/**/*.ts"],
+      "files": ["src/adapter/inbound-service/**/*.ts", "resources/script/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",

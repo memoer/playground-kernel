@@ -1,11 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import type { Kysely } from 'kysely';
-import { CreateUserHandler } from '@/application/handler/create-user.handler.js';
-import { EmptyDisplayNameError } from '@/application/port/inbound/create-user.port.js';
+import { createDatabase } from '@/adapter/outbound/kysely/database.module.js';
+import type { Database } from '@/adapter/outbound/kysely/schema.js';
+import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
+import { AccessKey } from '@/lib/access-key.js';
 import { readSettings } from '@/settings.js';
-import { createDatabase } from '../outbound/kysely/database.module.js';
-import type { Database } from '../outbound/kysely/schema.js';
-import { UserAdapter } from '../outbound/repository/user.adapter.js';
 
 interface CreateUserDeps {
   readonly appEnv: 'staging' | 'production';
@@ -20,19 +19,16 @@ export async function runCreateUser(argv: string[], deps: CreateUserDeps): Promi
     deps.printError(usage);
     return 1;
   }
-  const handler = new CreateUserHandler(new UserAdapter(deps.db), { appEnv: deps.appEnv });
-  try {
-    const created = await handler.execute({ displayName: argv[0] as string });
-    deps.print(`created user ${created.userId} (${created.displayName})`);
-    deps.print(`access key, shown only now: ${created.accessKey}`);
-    return 0;
-  } catch (error) {
-    if (error instanceof EmptyDisplayNameError) {
-      deps.printError(`display name must not be empty. ${usage}`);
-      return 1;
-    }
-    throw error;
+  const displayName = (argv[0] as string).trim();
+  if (displayName === '') {
+    deps.printError(`display name must not be empty. ${usage}`);
+    return 1;
   }
+  const accessKey = AccessKey.generate(deps.appEnv);
+  const user = await new UserAdapter(deps.db).insertDisplayNameAndAccessKeyHash(displayName, AccessKey.hash(accessKey));
+  deps.print(`created user ${user.id} (${user.displayName})`);
+  deps.print(`access key, shown only now: ${accessKey}`);
+  return 0;
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

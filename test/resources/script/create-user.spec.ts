@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely';
-import { runCreateUser } from '@/adapter/inbound-admin/create-user.js';
+import { runCreateUser } from '../../../resources/script/create-user.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AccessKey } from '@/lib/access-key.js';
 import { startTestDatabase } from '../../__support__/test-database.js';

@@ -77,7 +77,7 @@ Read from the environment, `.env.<APP_ENV>` for the package scripts.
 
 | Command | Does |
 |---|---|
-| `pnpm build` | Builds `dist/` |
+| `pnpm build` | Builds `dist/` (`dist/src` is the server, `dist/resources/script` the hand-run programs) |
 | `pnpm check` | Format, lint, type check and build at once, then the tests; the git hook and CI run this |
 | `pnpm test`, `pnpm lint`, `pnpm typecheck` | The parts of the check |
 | `pnpm start:dev` | Server in watch mode (needs the same environment variables in your shell) |
@@ -129,13 +129,12 @@ Words and sites have no versions: to go back, write the earlier value again.
 | Folder | Holds |
 |---|---|
 | `src/adapter/inbound-service` | One controller class per HTTP endpoint |
-| `src/adapter/inbound-admin` | Programs a person runs: `create-user`, `setup-kernel` |
 | `src/adapter/outbound` | PostgreSQL (Kysely), Kernel, Claude and browser code behind ports |
 | `src/application` | Use cases (`handler`), their interfaces (`port`) and shared logic (`service`) |
 | `src/domain` | Types and value objects without packages |
 | `src/lib` | Utilities without business meaning, and the settings |
 | `public` | The chat page: `index.html`, `app.js`, `style.css` |
-| `resources/script` | `prepare` (points git at `.githooks`), `check`, `start` (migrates, then runs the server) |
+| `resources/script` | `prepare` (points git at `.githooks`), `check`, `start` (migrates, then runs the server), and the programs a person runs by hand: `migrate`, `create-user`, `setup-kernel` |
 | `resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
 | `docker` | The image (`production/Dockerfile`) and the local database and server (`local/compose.yaml`) |
 | `test` | Specs mirroring `src`; `test/e2e` holds the end-to-end specs |

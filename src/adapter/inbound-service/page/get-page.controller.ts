@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Controller, Get, Header, NotFoundException, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { projectPath } from '@/lib/project-path.js';
 import { Public } from '../shared/public.decorator.js';
 
 @Controller()
@@ -29,7 +30,7 @@ export class GetPageController {
   }
 
   private read(file: string): Promise<string> {
-    const publicFolder = join(import.meta.dirname, '../../../../public');
+    const publicFolder = projectPath('public');
     return readFile(join(publicFolder, file), 'utf8');
   }
 }
