@@ -6,7 +6,7 @@ import { ProjectPath } from '@/lib/project-path.js';
 
 export class SqlFileMigrationProvider implements MigrationProvider {
   public getMigrations(): Promise<Record<string, Migration>> {
-    const names = ['0001-create-tables', '0002-well-known-sites', '0003-agent-texts'];
+    const names = ['0001-create-tables', '0002-well-known-sites', '0003-agent-texts', '0004-small-talk-texts'];
     const directory = ProjectPath.resolve('resources', 'sql');
     const migrations = names.map((name) => [
       name,

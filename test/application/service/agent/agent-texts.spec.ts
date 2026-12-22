@@ -124,6 +124,36 @@ describe('AgentTextBook', () => {
       expect(texts.tools().map((tool) => tool.name)).toEqual(toolNames);
     });
 
+    it('[when]:the seeded database is loaded, [then]:the prompt keeps its old rules and ends with the small-talk rule', async () => {
+      const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
+
+      expect(texts.system).toContain('사이트 고르기');
+      expect(texts.system).toContain('끝내기');
+      expect(texts.system).toContain('인사나 고맙다는 말');
+      expect(texts.system).toContain('ask_user 로 무엇을 원하는지 묻지 않습니다');
+      expect(texts.system.indexOf('인사나 고맙다는 말')).toBeGreaterThan(texts.system.indexOf('끝내기'));
+    });
+
+    it('[when]:the seeded database is loaded, [then]:ask_user is not for greetings and finish also answers small talk', async () => {
+      const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
+      const description = (name: string): string | undefined =>
+        texts.tools().find((tool) => tool.name === name)?.description;
+
+      expect(description('ask_user')).toContain('인사에 답하거나 무엇을 원하는지 묻는 데 쓰지 않는다');
+      expect(description('finish')).toContain('웹에서 할 일이 없는 메시지에 답할 때도');
+    });
+
+    it.each(['prompt.system', 'tool.ask_user', 'tool.finish'])(
+      '[when]:the seeded database is loaded, [then]:%s has its newest version at 2',
+      async (key) => {
+        const { rows } = await sql<{
+          version: number;
+        }>`SELECT max(version) AS version FROM agent_texts WHERE key = ${key}`.execute(db);
+
+        expect(rows[0]?.version).toBe(2);
+      },
+    );
+
     it.each(toolNames)(
       '[when]:the %s tool is loaded, [then]:its description is longer than 20 characters',
       async (name) => {

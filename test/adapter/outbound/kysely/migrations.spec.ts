@@ -76,6 +76,7 @@ describe('database migrations', () => {
       '0001-create-tables',
       '0002-well-known-sites',
       '0003-agent-texts',
+      '0004-small-talk-texts',
     ]);
   });
 
