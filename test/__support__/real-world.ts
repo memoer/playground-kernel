@@ -1,0 +1,237 @@
+import { type INestApplication, type LoggerService } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import Kernel from '@onkernel/sdk';
+import { sql, type Kysely } from 'kysely';
+import { ClaudeSessions } from '@/adapter/outbound/claude/claude-sessions.js';
+import { createKernelClient } from '@/adapter/outbound/kernel/kernel-client.js';
+import type { Database } from '@/adapter/outbound/kysely/schema.js';
+import { AppModule } from '@/app.module.js';
+import {
+  MODEL_SESSIONS,
+  type ModelInput,
+  type ModelSessions,
+  type ModelSetup,
+} from '@/application/port/outbound/model-session.port.js';
+import { AccessKey } from '@/lib/access-key.js';
+import { readSettings, type Settings } from '@/lib/settings.js';
+import { startTestDatabase } from './test-database.js';
+
+export interface Question {
+  id: string;
+  kind: string;
+  text: string;
+  options: { id: string; label: string }[];
+}
+
+export interface ApiEvent {
+  seq: number;
+  type: string;
+  payload: Record<string, unknown>;
+}
+
+export type Answer = { optionId: string; text?: string } | null;
+
+class RecordingLogger implements LoggerService {
+  public readonly lines: string[] = [];
+
+  public log(message: unknown, ...rest: unknown[]): void {
+    this.lines.push(`LOG ${String(message)} ${rest.map(String).join(' ')}`);
+  }
+
+  public error(message: unknown, ...rest: unknown[]): void {
+    this.lines.push(`ERROR ${String(message)} ${rest.map(String).join(' ')}`);
+  }
+
+  public warn(message: unknown, ...rest: unknown[]): void {
+    this.lines.push(`WARN ${String(message)} ${rest.map(String).join(' ')}`);
+  }
+}
+
+export class RealWorld {
+  public readonly sentToModel: string[] = [];
+  public readonly toolCalls: string[] = [];
+  public readonly logger = new RecordingLogger();
+
+  private readonly stoppers: (() => Promise<void>)[] = [];
+  private app: INestApplication | null = null;
+  private baseUrl = '';
+  private accessKey = '';
+
+  public db!: Kysely<Database>;
+  public kernel!: Kernel;
+  public settings!: Settings;
+  public userId = '';
+
+  public async start(): Promise<void> {
+    const database = await startTestDatabase();
+    this.stoppers.push(database.stop);
+    this.db = database.db;
+    process.env.DATABASE_URL = database.url;
+    this.settings = readSettings(process.env);
+    this.kernel = createKernelClient(this.settings);
+    this.accessKey = AccessKey.generate(this.settings.appEnv);
+    const user = await this.db
+      .insertInto('users')
+      .values({ display_name: '테스트 사용자', access_key_hash: AccessKey.hash(this.accessKey), revoked_at: null })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    this.userId = user.id;
+    const real = new ClaudeSessions(this.settings);
+    const recording: ModelSessions = {
+      open: (setup: ModelSetup) => {
+        this.sentToModel.push(JSON.stringify(setup));
+        const session = real.open(setup);
+        return {
+          next: async (input: ModelInput, signal: AbortSignal) => {
+            this.sentToModel.push(JSON.stringify(input));
+            const reply = await session.next(input, signal);
+            if (reply.turn.kind === 'tool_call') {
+              this.toolCalls.push(reply.turn.name);
+            }
+            return reply;
+          },
+        };
+      },
+    };
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(MODEL_SESSIONS)
+      .useValue(recording)
+      .compile();
+    this.app = moduleRef.createNestApplication({ logger: this.logger });
+    this.app.enableShutdownHooks();
+    await this.app.listen(0, '127.0.0.1');
+    this.baseUrl = await this.app.getUrl();
+  }
+
+  public async call<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${this.accessKey}`, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    return { status: response.status, body: (text ? JSON.parse(text) : null) as T };
+  }
+
+  public async newConversation(): Promise<string> {
+    const created = await this.call<{ conversationId: string }>('POST', '/conversations', {});
+    return created.body.conversationId;
+  }
+
+  public async send(conversationId: string, text: string): Promise<string> {
+    const sent = await this.call<{ runId: string }>('POST', `/conversations/${conversationId}/messages`, {
+      clientMessageId: crypto.randomUUID(),
+      text,
+    });
+    if (sent.status !== 202) {
+      throw new Error(`message refused: ${sent.status} ${JSON.stringify(sent.body)}`);
+    }
+    return sent.body.runId;
+  }
+
+  public async drive(
+    conversationId: string,
+    runId: string,
+    decide: (question: Question, events: ApiEvent[]) => Promise<Answer>,
+    limitMs = 600_000,
+  ): Promise<ApiEvent[]> {
+    const all: ApiEvent[] = [];
+    const handled = new Set<string>();
+    const deadline = Date.now() + limitMs;
+    let after = 0;
+    while (Date.now() < deadline) {
+      const page = await this.call<{ events: ApiEvent[] }>(
+        'GET',
+        `/conversations/${conversationId}/events?after=${after}`,
+      );
+      for (const event of page.body.events) {
+        after = event.seq;
+        all.push(event);
+        if (event.type === 'run_ended' && event.payload.runId === runId) {
+          return all;
+        }
+        const question = event.type === 'question_asked' ? (event.payload.question as Question) : null;
+        if (question && !handled.has(question.id)) {
+          handled.add(question.id);
+          const answer = await decide(question, all);
+          if (answer) {
+            const posted = await this.call(
+              'POST',
+              `/conversations/${conversationId}/questions/${question.id}/answer`,
+              answer,
+            );
+            if (posted.status !== 200) {
+              throw new Error(`answer refused: ${posted.status} ${JSON.stringify(posted.body)}`);
+            }
+          }
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    throw new Error(`the run did not end in time; events: ${JSON.stringify(all.map((e) => e.type))}`);
+  }
+
+  public async everythingStored(): Promise<string> {
+    const tables = [
+      'users',
+      'conversations',
+      'runs',
+      'run_observations',
+      'conversation_events',
+      'questions',
+      'confirmed_sites',
+      'saved_logins',
+    ];
+    const dumps: string[] = [];
+    for (const table of tables) {
+      const result = await sql<{ row: unknown }>`select to_jsonb(t) as row from ${sql.table(table)} t`.execute(this.db);
+      dumps.push(JSON.stringify(result.rows));
+    }
+    return dumps.join('\n');
+  }
+
+  public async leftOver(): Promise<{ browsers: string[]; vaults: string[]; profiles: string[] }> {
+    const name = `user-${this.userId}`;
+    const browsers: string[] = [];
+    for await (const browser of this.kernel.browsers.list({ status: 'active' })) {
+      if (browser.name === name) {
+        browsers.push(browser.session_id);
+      }
+    }
+    const vaults: string[] = [];
+    for await (const vault of this.kernel.vaults.list()) {
+      if (vault.name === name) {
+        vaults.push(vault.id);
+      }
+    }
+    const profiles: string[] = [];
+    for await (const profile of this.kernel.profiles.list()) {
+      if (profile.name === name) {
+        profiles.push(profile.id);
+      }
+    }
+    return { browsers, vaults, profiles };
+  }
+
+  public async cleanUp(): Promise<void> {
+    const name = `user-${this.userId}`;
+    const tolerate = async (call: Promise<unknown>): Promise<void> => {
+      try {
+        await call;
+      } catch (error) {
+        if (!(error instanceof Kernel.NotFoundError)) {
+          process.stderr.write(`cleanup call failed: ${error instanceof Error ? error.message : 'unknown'}\n`);
+        }
+      }
+    };
+    await this.app?.close().catch(() => undefined);
+    if (this.userId) {
+      await tolerate(this.kernel.browsers.deleteByID(name));
+      await tolerate(this.kernel.vaults.delete(name));
+      await tolerate(this.kernel.profiles.delete(name));
+    }
+    for (const stop of this.stoppers) {
+      await stop().catch(() => undefined);
+    }
+  }
+}

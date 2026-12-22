@@ -20,7 +20,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "test:e2e": "node --env-file=.env.staging node_modules/vitest/vitest.mjs run --config ./vitest.config.e2e.ts --no-file-parallelism",
     "start:staging": "node --env-file=.env.staging dist/main.js",
     "migrate:staging": "node --env-file=.env.staging dist/adapter/outbound/kysely/migrate.js",
     "create-user:staging": "node --env-file=.env.staging dist/adapter/inbound-admin/create-user.js",

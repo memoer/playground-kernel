@@ -31,6 +31,12 @@
   },
   "overrides": [
     {
+      "files": ["test/e2e/**/*.ts", "test/__support__/real-world.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
       "files": ["src/domain/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
