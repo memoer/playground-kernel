@@ -8,6 +8,7 @@ const full = {
   PORT: '4000',
   HOST: '0.0.0.0',
   ANTHROPIC_API_KEY: 'sk-ant-secret',
+  CORS_ORIGINS: 'https://chat.example.com, http://localhost:9000',
 };
 
 function failureOf(env: Record<string, string | undefined>): string {
@@ -29,6 +30,7 @@ describe('SettingsModule.read', () => {
       port: 4000,
       host: '0.0.0.0',
       anthropicApiKey: 'sk-ant-secret',
+      corsOrigins: ['https://chat.example.com', 'http://localhost:9000'],
     });
   });
 
@@ -39,14 +41,27 @@ describe('SettingsModule.read', () => {
   });
 
   it('[when]:optional settings are absent, [then]:applies the defaults and no Anthropic key', () => {
-    const { PORT: _p, HOST: _h, ANTHROPIC_API_KEY: _a, ...minimal } = full;
+    const { PORT: _p, HOST: _h, ANTHROPIC_API_KEY: _a, CORS_ORIGINS: _c, ...minimal } = full;
 
     const settings = SettingsModule.read(minimal);
 
     expect(settings.port).toBe(3000);
     expect(settings.host).toBe('127.0.0.1');
     expect(settings.anthropicApiKey).toBeUndefined();
+    expect(settings.corsOrigins).toEqual([
+      'http://127.0.0.1:5173',
+      'http://localhost:5173',
+      'http://127.0.0.1:8080',
+      'http://localhost:8080',
+    ]);
   });
+
+  it.each(['*', 'localhost:5173', 'http://localhost:5173/path', 'https://a.example,ftp://b'])(
+    '[when]:CORS_ORIGINS is "%s", [then]:fails naming CORS_ORIGINS',
+    (origins) => {
+      expect(failureOf({ ...full, CORS_ORIGINS: origins })).toContain('CORS_ORIGINS');
+    },
+  );
 
   it.each(['APP_ENV', 'DATABASE_URL', 'KERNEL_API_KEY', 'KERNEL_PROJECT_ID'])(
     '[when]:%s is missing, [then]:fails naming it',

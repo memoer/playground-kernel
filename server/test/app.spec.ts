@@ -195,6 +195,7 @@ describe('the whole server', () => {
       port: 0,
       host: '127.0.0.1',
       anthropicApiKey: undefined,
+      corsOrigins: ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8080', 'http://localhost:8080'],
     };
   }, 90_000);
 
@@ -463,30 +464,67 @@ describe('the whole server', () => {
     expect(found).toEqual(['raw', 'json', 'urlComponent', 'urlForm', 'base64']);
   }, 90_000);
 
-  it('[when]:the page and the health check are asked for without a key, [then]:they open and carry the security headers', async () => {
+  it('[when]:the health check is asked for without a key, [then]:it opens and carries the API security headers', async () => {
     await start();
 
     const health = await request(app!.getHttpServer()).get('/health');
-    const page = await request(app!.getHttpServer()).get('/');
-    const script = await request(app!.getHttpServer()).get('/app.js');
 
     expect(health.status).toBe(200);
     expect(health.body).toEqual({ status: 'ok' });
-    expect(page.status).toBe(200);
-    expect(page.text).toContain('<title>브라우저 에이전트</title>');
-    expect(script.status).toBe(200);
-    expect(script.headers['content-type']).toContain('javascript');
-    const policy = String(page.headers['content-security-policy']);
-    expect(policy).toContain("script-src 'self'");
-    expect(policy).toContain("style-src 'self'");
-    expect(policy).toContain("img-src 'self' blob:");
-    expect(policy).toContain("connect-src 'self'");
-    expect(policy).toContain("frame-ancestors 'none'");
-    expect(policy).toContain('frame-src https://*.onkernel.com https://*.kernel.sh');
-    expect(policy).toContain('https://*.onkernel.com:8443 https://*.kernel.sh:8443');
-    expect(page.headers['referrer-policy']).toBe('strict-origin');
-    expect(page.headers['x-content-type-options']).toBe('nosniff');
-    expect(page.headers['x-powered-by']).toBeUndefined();
+    expect(health.headers['content-security-policy']).toBe("default-src 'none';frame-ancestors 'none'");
+    expect(health.headers['referrer-policy']).toBe('no-referrer');
+    expect(health.headers['x-content-type-options']).toBe('nosniff');
+    expect(health.headers['x-powered-by']).toBeUndefined();
+  }, 60_000);
+
+  it.each(['/', '/app.js', '/style.css'])(
+    '[when]:%s is asked for, [then]:it is 404 because the server holds no page',
+    async (path) => {
+      await start();
+
+      const response = await request(app!.getHttpServer()).get(path);
+
+      expect(response.status).toBe(404);
+    },
+    60_000,
+  );
+
+  it('[when]:a preflight comes from an allowed origin without a key, [then]:it gets the CORS headers and no 401', async () => {
+    await start();
+
+    const response = await request(app!.getHttpServer())
+      .options('/conversations')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type');
+
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(response.headers['access-control-allow-methods']).toBe('GET,POST,PUT,DELETE');
+    expect(response.headers['access-control-allow-headers']).toBe('Authorization,Content-Type');
+    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+  }, 60_000);
+
+  it('[when]:a request comes from an allowed origin, [then]:the answer names that origin', async () => {
+    await start();
+
+    const response = await api('get', '/me').set('Origin', 'http://127.0.0.1:8080');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe('http://127.0.0.1:8080');
+  }, 60_000);
+
+  it('[when]:requests come from an unknown origin, [then]:neither the preflight nor the call gets CORS headers', async () => {
+    await start();
+
+    const preflight = await request(app!.getHttpServer())
+      .options('/conversations')
+      .set('Origin', 'https://evil.example')
+      .set('Access-Control-Request-Method', 'POST');
+    const call = await api('get', '/me').set('Origin', 'https://evil.example');
+
+    expect(preflight.headers['access-control-allow-origin']).toBeUndefined();
+    expect(call.headers['access-control-allow-origin']).toBeUndefined();
   }, 60_000);
 
   it.each([

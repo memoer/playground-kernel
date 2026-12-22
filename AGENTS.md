@@ -1,6 +1,6 @@
 # AGENTS.md
 
-A NestJS server and a chat page where a Korean-speaking user asks an AI agent to work on websites in a Kernel cloud browser, logged in as that user.
+A NestJS API server (the chat page is a separate app) where a Korean-speaking user asks an AI agent to work on websites in a Kernel cloud browser, logged in as that user.
 
 ## NestJS
 
@@ -34,7 +34,6 @@ This repository is a pnpm workspace (`server`, `front`). The folders below are i
 | `server/src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
 | `server/src/domain` | types and value objects without packages |
 | `server/src/lib` | utilities without business meaning |
-| `server/public` | the chat page the server serves: `index.html`, `app.js`, `style.css` |
 | `server/resources/script` | `check` (the check of the server package: format, lint, type check and build at the same time, then the tests), `start` (migrates, then runs the server; the Docker image starts through it), and the programs a person runs by hand, `migrate`, `create-user` and `setup-kernel`; they are built with `src` into `dist/resources/script/` and may import from `src` with `@/` |
 | `server/resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
 | `server` | the NestJS package `playground-kernel-server`; the folders above are inside it |

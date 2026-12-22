@@ -1,6 +1,7 @@
-import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { Inject, Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import cors from 'cors';
 import helmet from 'helmet';
 import { AnswerQuestionController } from '@/adapter/inbound-service/conversations/answer-question.controller.js';
 import { CancelRunController } from '@/adapter/inbound-service/conversations/cancel-run.controller.js';
@@ -15,12 +16,11 @@ import { GetHealthController } from '@/adapter/inbound-service/health/get-health
 import { DeleteMyLoginsController } from '@/adapter/inbound-service/me/delete-my-logins.controller.js';
 import { GetMeController } from '@/adapter/inbound-service/me/get-me.controller.js';
 import { UpdateMyPermissionController } from '@/adapter/inbound-service/me/update-my-permission.controller.js';
-import { GetAssetController } from '@/adapter/inbound-service/page/get-asset.controller.js';
-import { GetPageController } from '@/adapter/inbound-service/page/get-page.controller.js';
 import { AccessKeyGuard } from '@/adapter/inbound-service/shared/access-key.guard.js';
 import { HttpErrorFilter } from '@/adapter/inbound-service/shared/http-error.filter.js';
 import { RequestLimits } from '@/adapter/inbound-service/shared/request-limits.js';
 import { UserThrottlerGuard } from '@/adapter/inbound-service/shared/user-throttler.guard.js';
+import { SETTINGS, type Settings } from '@/settings.js';
 
 @Module({
   imports: [RequestLimits.module()],
@@ -38,8 +38,6 @@ import { UserThrottlerGuard } from '@/adapter/inbound-service/shared/user-thrott
     GetQuestionLinkController,
     AnswerQuestionController,
     CancelRunController,
-    GetPageController,
-    GetAssetController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AccessKeyGuard },
@@ -49,33 +47,26 @@ import { UserThrottlerGuard } from '@/adapter/inbound-service/shared/user-thrott
   ],
 })
 export class AdapterInboundServiceModule implements NestModule {
+  public constructor(@Inject(SETTINGS) private readonly settings: Settings) {}
+
   public configure(consumer: MiddlewareConsumer): void {
-    const kernelFrames = [
-      'https://*.onkernel.com',
-      'https://*.kernel.sh',
-      'https://*.onkernel.com:8443',
-      'https://*.kernel.sh:8443',
-    ];
+    const allowOrigins = cors({
+      origin: [...this.settings.corsOrigins],
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      allowedHeaders: ['Authorization', 'Content-Type'],
+      credentials: false,
+      optionsSuccessStatus: 204,
+    });
     const securityHeaders = helmet({
       contentSecurityPolicy: {
         useDefaults: false,
-        directives: {
-          defaultSrc: ["'none'"],
-          scriptSrc: ["'self'"],
-          styleSrc: ["'self'"],
-          imgSrc: ["'self'", 'blob:'],
-          connectSrc: ["'self'"],
-          frameSrc: kernelFrames,
-          frameAncestors: ["'none'"],
-          baseUri: ["'none'"],
-          formAction: ["'self'"],
-          objectSrc: ["'none'"],
-        },
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
       },
-      referrerPolicy: { policy: 'strict-origin' },
+      referrerPolicy: { policy: 'no-referrer' },
       frameguard: { action: 'deny' },
       crossOriginOpenerPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
     });
-    consumer.apply(securityHeaders).forRoutes('{*path}');
+    consumer.apply(allowOrigins, securityHeaders).forRoutes('{*path}');
   }
 }

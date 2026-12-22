@@ -3,7 +3,7 @@
 #   dependencies-all : every dependency, installed once
 #   builder          : nest build
 #   dependencies-prod: production dependencies only
-#   runner           : dist, public, resources and production dependencies
+#   runner           : dist, resources and production dependencies
 #
 # Build from the repository root: docker build -f server/docker/production/Dockerfile .
 
@@ -40,7 +40,6 @@ COPY --from=dependencies-prod --chown=node:node /app/node_modules /app/node_modu
 COPY --from=dependencies-prod --chown=node:node /app/server/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/server/dist ./dist
 COPY --chown=node:node server/package.json ./
-COPY --chown=node:node server/public ./public
 COPY --chown=node:node server/resources ./resources
 USER node
 EXPOSE 3000
