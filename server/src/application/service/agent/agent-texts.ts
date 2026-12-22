@@ -14,7 +14,6 @@ import { TOOL_INPUTS, type ToolName } from './tools.js';
 
 export interface AgentWords {
   readonly change: readonly string[];
-  readonly read: readonly string[];
   readonly readEnding: readonly string[];
   readonly owner: readonly string[];
 }
@@ -87,7 +86,6 @@ export class AgentTexts {
     this.system = this.contentOf('prompt.system');
     this.words = Object.freeze({
       change: Object.freeze([...words.change]),
-      read: Object.freeze([...words.read]),
       readEnding: Object.freeze([...words.readEnding]),
       owner: Object.freeze([...words.owner]),
     });
@@ -176,21 +174,15 @@ export class AgentTextBook {
     if (problems.length > 0) {
       throw new AgentTextsError(`agent texts are not usable: ${problems.join('; ')}`);
     }
-    return new AgentTexts(contents, {
-      change: words.change,
-      read: words.read,
-      readEnding: words.read_ending,
-      owner: words.owner,
-    });
+    return new AgentTexts(contents, words);
   }
 
-  private groupWords(data: AgentTextData): Record<AgentWordKind, string[]> {
+  private groupWords(data: AgentTextData): AgentWords {
     const wordsOf = (kind: AgentWordKind): string[] =>
       data.words.filter((row) => row.kind === kind).map((row) => row.word);
     return {
       change: wordsOf('change'),
-      read: wordsOf('read'),
-      read_ending: wordsOf('read_ending'),
+      readEnding: wordsOf('read_ending'),
       owner: wordsOf('owner'),
     };
   }
@@ -214,8 +206,8 @@ export class AgentTextBook {
     return [...missing, ...placeholderProblems];
   }
 
-  private wordProblems(words: Record<AgentWordKind, string[]>): string[] {
-    const mustFill: AgentWordKind[] = ['change', 'read', 'owner'];
+  private wordProblems(words: AgentWords): string[] {
+    const mustFill = ['change', 'owner'] as const;
     return mustFill.filter((kind) => words[kind].length === 0).map((kind) => `word list ${kind} is empty`);
   }
 }

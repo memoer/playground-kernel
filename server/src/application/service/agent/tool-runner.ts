@@ -335,7 +335,7 @@ export class ToolRunner {
     }
 
     await this.saveStep(note);
-    const acceptAll = this.context.permissionLevel === 'allow_all';
+    const acceptAll = this.context.permissionLevel !== 'ask_every_time';
     let result = await perform(acceptAll ? 'any' : undefined);
     if (!acceptAll && result.dialog !== undefined && ['confirm', 'prompt'].includes(result.dialog.type)) {
       if (!(await this.approveDialog(host, result.dialog.message))) {

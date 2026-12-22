@@ -28,7 +28,6 @@ export interface PermissionDecision {
 
 interface WordPatterns {
   change: RegExp;
-  read: RegExp;
   readEnding: RegExp;
 }
 
@@ -95,7 +94,7 @@ export class PermissionPolicy {
     context: PermissionContext,
   ): PermissionDecision {
     if (!facts) {
-      return { ask: true, rule: 'other_button' };
+      return { ask: true, rule: 'unseen_target' };
     }
 
     const name = this.normalize(facts.name);
@@ -111,38 +110,13 @@ export class PermissionPolicy {
       return { ask: true, rule: 'change_word' };
     }
 
-    const inForm = facts.formMethod !== null;
-    const submits = clicking ? facts.inputType === 'submit' : action.pressEnter && inForm;
-    if (submits) {
+    if (clicking) {
+      return { ask: false, rule: 'no_change_word' };
+    } else if (action.pressEnter && facts.formMethod !== null) {
       return { ask: !(facts.formMethod === 'get' || facts.isSearch), rule: 'form_submit' };
-    } else if (!clicking) {
-      return action.pressEnter
-        ? { ask: !facts.isSearch, rule: 'typing' }
-        : { ask: !context.hostApproved, rule: 'typing' };
-    } else if (facts.role === 'switch') {
-      return { ask: true, rule: 'navigation' };
-    } else if (this.isNavigation(facts, isLink)) {
-      return { ask: false, rule: 'navigation' };
     } else {
-      const harmless = patterns.read.test(name) || this.isMarksOnly(name);
-      return { ask: !harmless, rule: 'other_button' };
+      return { ask: action.pressEnter ? !facts.isSearch : !context.hostApproved, rule: 'typing' };
     }
-  }
-
-  private isNavigation(facts: ElementFacts, isLink: boolean): boolean {
-    if (isLink && facts.href !== null && /^https?:/i.test(facts.href.trim())) {
-      return true;
-    }
-    return (
-      ['tab', 'radio', 'checkbox', 'combobox', 'listbox'].includes(facts.role ?? '') ||
-      ['select', 'summary'].includes(facts.tag) ||
-      ['radio', 'checkbox'].includes(facts.inputType ?? '')
-    );
-  }
-
-  private isMarksOnly(name: string): boolean {
-    const marksOnlyPattern = /^[\d\s.,:;/\-~()[\]<>«»‹›…|]+$/;
-    return name !== '' && marksOnlyPattern.test(name);
   }
 
   private endsWithReadWord(name: string, patterns: WordPatterns): boolean {
@@ -200,7 +174,6 @@ export class PermissionPolicy {
     }
     const patterns = {
       change: new RegExp(this.alternatives(words.change, '')),
-      read: new RegExp(this.alternatives(words.read, '')),
       readEnding: new RegExp(this.alternatives(words.readEnding, '$')),
     };
     this.patternsByWords.set(words, patterns);
