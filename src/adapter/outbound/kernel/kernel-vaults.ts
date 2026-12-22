@@ -1,5 +1,6 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import Kernel from '@onkernel/sdk';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   VaultUnavailableError,
   type LoginVault,
@@ -11,7 +12,10 @@ import { KernelUserResources } from './kernel-user-resources.js';
 
 @Injectable()
 export class KernelVaults implements LoginVault {
-  public constructor(@Inject(KERNEL_CLIENT) private readonly client: Kernel) {}
+  public constructor(
+    @Inject(KERNEL_CLIENT) private readonly client: Kernel,
+    @Optional() private readonly options: { pollPauseMs?: number } = {},
+  ) {}
 
   public async openItem(userId: string, loginHost: string, siteName: string): Promise<VaultItemState> {
     const name = KernelUserResources.nameOf(userId);
@@ -45,7 +49,7 @@ export class KernelVaults implements LoginVault {
       return KernelVaults.toState(item);
     } catch (error) {
       if (error instanceof Kernel.ConflictError) {
-        return this.read(name, key, 0);
+        return this.read(name, key, undefined);
       }
       throw KernelVaults.unavailable(error);
     }
@@ -69,24 +73,27 @@ export class KernelVaults implements LoginVault {
     afterVersion: number | null,
     signal: AbortSignal,
   ): Promise<VaultItemState> {
-    const waitSeconds = 60;
     const name = KernelUserResources.nameOf(userId);
     const key = KernelVaults.itemKey(loginHost);
+    const waitSeconds = afterVersion === null ? 60 : undefined;
     let latest: VaultItemState | null = null;
     for (;;) {
       if (signal.aborted) {
-        return latest ?? this.read(name, key, 0);
+        return latest ?? this.read(name, key, undefined);
       }
       try {
         latest = await this.read(name, key, waitSeconds, signal);
       } catch (error) {
         if (signal.aborted) {
-          return latest ?? this.read(name, key, 0);
+          return latest ?? this.read(name, key, undefined);
         }
         throw error;
       }
       if (latest.ready && (afterVersion === null || latest.version > afterVersion)) {
         return latest;
+      }
+      if (afterVersion !== null) {
+        await pause(this.options.pollPauseMs ?? 2_000, undefined, { signal }).catch(() => undefined);
       }
     }
   }
@@ -189,12 +196,17 @@ export class KernelVaults implements LoginVault {
     return `login.${loginHost}`;
   }
 
-  private async read(name: string, key: string, wait: number, signal?: AbortSignal): Promise<VaultItemState> {
+  private async read(
+    name: string,
+    key: string,
+    wait: number | undefined,
+    signal?: AbortSignal,
+  ): Promise<VaultItemState> {
     try {
       const item = await this.client.vaults.items.retrieve(
         key,
         { id_or_name: name, wait },
-        signal ? { signal, timeout: (wait + 20) * 1000 } : {},
+        signal ? { signal, timeout: ((wait ?? 0) + 20) * 1000 } : {},
       );
       return KernelVaults.toState(item);
     } catch (error) {

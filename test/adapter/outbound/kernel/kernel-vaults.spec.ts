@@ -62,7 +62,7 @@ describe('KernelVaults', () => {
       KERNEL_API_KEY: 'key-1',
       KERNEL_PROJECT_ID: 'project-1',
     });
-    vaults = new KernelVaults(KernelClientFactory.create(settings, stub.baseURL));
+    vaults = new KernelVaults(KernelClientFactory.create(settings, stub.baseURL), { pollPauseMs: 100 });
     stub.on('POST', VAULTS, { status: 200, body: { id: 'vault-1', name: 'user-u1' } });
   });
 
@@ -162,6 +162,45 @@ describe('KernelVaults', () => {
 
       expect(state.version).toBe(2);
       expect(stub.called('GET', ITEM)).toHaveLength(3);
+    });
+
+    it('[when]:a ready item waits for a higher version, [then]:polls without wait and pauses between reads', async () => {
+      stub.on('GET', ITEM, ready(1));
+      const controller = new AbortController();
+      const waiting = vaults.waitUntilReady('u1', 'example.com', 1, controller.signal);
+      setTimeout(() => controller.abort(), 450);
+
+      const state = await waiting;
+
+      const requests = stub.called('GET', ITEM);
+      expect(state.version).toBe(1);
+      expect(requests.length).toBeGreaterThanOrEqual(3);
+      expect(requests.length).toBeLessThanOrEqual(6);
+      expect(requests.map((request) => request.query)).toEqual(requests.map(() => ''));
+    });
+
+    it('[when]:the signal aborts during the pause, [then]:returns at once without another read', async () => {
+      const slow = new KernelVaults(
+        KernelClientFactory.create(
+          SettingsModule.read({
+            APP_ENV: 'staging',
+            DATABASE_URL: 'postgres://unused',
+            KERNEL_API_KEY: 'key-1',
+            KERNEL_PROJECT_ID: 'project-1',
+          }),
+          stub.baseURL,
+        ),
+        { pollPauseMs: 60_000 },
+      );
+      stub.on('GET', ITEM, ready(1));
+      const controller = new AbortController();
+      const waiting = slow.waitUntilReady('u1', 'example.com', 1, controller.signal);
+      setTimeout(() => controller.abort(), 100);
+
+      const state = await waiting;
+
+      expect(state.version).toBe(1);
+      expect(stub.called('GET', ITEM)).toHaveLength(1);
     });
 
     it('[when]:the signal aborts during the wait, [then]:returns the not ready state and stops reading', async () => {
