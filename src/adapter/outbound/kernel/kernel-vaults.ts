@@ -124,11 +124,13 @@ export class KernelVaults implements LoginVault {
     }
   }
 
-  public async deleteItem(userId: string, loginHost: string): Promise<void> {
+  public async deleteItem(userId: string, loginHost: string, signal?: AbortSignal): Promise<void> {
     try {
-      await this.client.vaults.items.delete(KernelVaults.itemKey(loginHost), {
-        id_or_name: KernelVaults.vaultName(userId),
-      });
+      await this.client.vaults.items.delete(
+        KernelVaults.itemKey(loginHost),
+        { id_or_name: KernelVaults.vaultName(userId) },
+        { signal },
+      );
     } catch (error) {
       if (!KernelVaults.isNotFound(error)) {
         throw KernelVaults.unavailable(error);
@@ -136,10 +138,10 @@ export class KernelVaults implements LoginVault {
     }
   }
 
-  public async listItemHosts(userId: string): Promise<string[]> {
+  public async listItemHosts(userId: string, signal?: AbortSignal): Promise<string[]> {
     const prefix = 'login.';
     try {
-      const items = await this.client.vaults.items.list(KernelVaults.vaultName(userId));
+      const items = await this.client.vaults.items.list(KernelVaults.vaultName(userId), { signal });
       return items.filter((item) => item.key.startsWith(prefix)).map((item) => item.key.slice(prefix.length));
     } catch (error) {
       if (KernelVaults.isNotFound(error)) {

@@ -50,7 +50,7 @@ describe('AppLifecycle', () => {
     vi.restoreAllMocks();
   });
 
-  it('[when]:the boot sweep runs past its limit, [then]:the sweep is told to stop and the boot goes on', async () => {
+  it('[when]:the boot sweep runs past its limit, [then]:the sweep is told to stop, its failure is logged and the boot goes on', async () => {
     vi.useFakeTimers();
     sweep = (signal) => {
       signals.sweep = signal;
@@ -64,25 +64,18 @@ describe('AppLifecycle', () => {
     await booting;
 
     expect(signals.sweep?.aborted).toBe(true);
-    expect(warned()).toContain('did not finish in 15000 ms');
     expect(warned()).toContain('stopped');
   });
 
-  it('[when]:the browser cleanup fails after its limit passed, [then]:the late failure is logged', async () => {
+  it('[when]:a boot step stops by itself when told to, [then]:the limit is logged and the boot goes on', async () => {
     vi.useFakeTimers();
-    let failLate!: (error: Error) => void;
-    deleteAll = () =>
-      new Promise<void>((_resolve, reject) => {
-        failLate = reject;
-      });
+    deleteAll = (signal) => new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve()));
 
     const booting = lifecycle.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(15_000);
     await booting;
-    failLate(new Error('late failure'));
-    await vi.advanceTimersByTimeAsync(0);
 
-    expect(warned()).toContain('late failure');
+    expect(warned()).toContain('did not finish in 15000 ms');
   });
 
   it('[when]:the app shuts down while unreported runs are retried, [then]:the retry is told to stop and shutdown waits for it', async () => {

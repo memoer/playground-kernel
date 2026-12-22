@@ -953,6 +953,16 @@ describe('LoginGuide', () => {
       expect([...vault.items.keys()]).toEqual(['kept.example']);
     });
 
+    it('[when]:the sweep is stopped before it starts, [then]:no vault item is removed', async () => {
+      const run = await seedRun();
+      await seedRow(run, 'kept.example', 'kept');
+      vault.items.set('orphan.example', { ready: true, version: 2 });
+
+      await guide.sweepAtBoot(AbortSignal.abort());
+
+      expect(vault.items.has('orphan.example')).toBe(true);
+    });
+
     it('[when]:the item is already gone at Kernel, [then]:the row still goes', async () => {
       const run = await seedRun();
       await seedRow(run, 'a.example', 'trial');

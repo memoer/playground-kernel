@@ -38,10 +38,13 @@ export class AppLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   public async onModuleDestroy(): Promise<void> {
-    const runsEndMs = 3_000;
     this.shutdown.abort();
     await this.retrying;
-    await this.tolerated('ending the live runs', () => this.registry.abortAll(), runsEndMs);
+    try {
+      await this.registry.abortAll();
+    } catch (error) {
+      this.logger.warn(`ending the live runs failed: ${AppLifecycle.describe(error)}`);
+    }
     await this.pages.deleteAll();
   }
 
@@ -52,18 +55,9 @@ export class AppLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
   ): Promise<void> {
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), limitMs);
-    const timedOut = new Promise<'timeout'>((resolve) => {
-      deadline.signal.addEventListener('abort', () => resolve('timeout'), { once: true });
-    });
     try {
-      const attempt = action(AbortSignal.any([deadline.signal, this.shutdown.signal]));
-      attempt.catch((error: unknown) => {
-        if (deadline.signal.aborted) {
-          this.logger.warn(`${step} failed after its time ran out: ${AppLifecycle.describe(error)}`);
-        }
-      });
-      const outcome = await Promise.race([attempt, timedOut]);
-      if (outcome === 'timeout') {
+      await action(AbortSignal.any([deadline.signal, this.shutdown.signal]));
+      if (deadline.signal.aborted) {
         this.logger.warn(`${step} did not finish in ${limitMs} ms; going on`);
       }
     } catch (error) {

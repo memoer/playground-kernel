@@ -241,6 +241,16 @@ describe('KernelVaults', () => {
       expect(stub.called('DELETE', ITEM)).toHaveLength(1);
     });
 
+    it('[when]:the caller stops while Kernel hangs, [then]:the call ends with the abort', async () => {
+      stub.on('DELETE', ITEM, 'hang');
+      const stop = new AbortController();
+
+      const deleting = vaults.deleteItem('u1', 'example.com', stop.signal);
+      stop.abort();
+
+      await expect(deleting).rejects.toBeDefined();
+    });
+
     it('[when]:Kernel fails, [then]:throws kernel_unavailable', async () => {
       stub.on('DELETE', ITEM, { status: 500, body: {} });
 

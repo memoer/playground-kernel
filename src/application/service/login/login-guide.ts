@@ -39,7 +39,6 @@ interface Attempt {
   request: LoginRequest;
   host: string;
   site: string;
-  state: RunState;
 }
 
 @Injectable()
@@ -118,16 +117,16 @@ export class LoginGuide implements LoginDesk {
   }
 
   public async sweepAtBoot(signal?: AbortSignal): Promise<void> {
-    await this.removeAll(await this.logins.findAllByStatuses(LoginGuide.LEFTOVERS));
+    await this.removeAll(await this.logins.findAllByStatuses(LoginGuide.LEFTOVERS), signal);
     for (const userId of await this.logins.findAllUserIds()) {
       if (signal?.aborted) {
         return;
       }
       try {
-        const hosts = await this.vault.listItemHosts(userId);
+        const hosts = await this.vault.listItemHosts(userId, signal);
         const withRow = new Set((await this.logins.findAllByUserId(userId)).map((row) => row.loginHost));
         for (const host of hosts.filter((candidate) => !withRow.has(candidate))) {
-          await this.vault.deleteItem(userId, host);
+          await this.vault.deleteItem(userId, host, signal);
         }
       } catch (error) {
         this.logger.warn(`vault items of user ${userId} could not be checked: ${this.describe(error)}`);
@@ -141,8 +140,7 @@ export class LoginGuide implements LoginDesk {
       return 'login_page_not_secure';
     }
     await this.removeLeftoversOfOtherRuns(run);
-    const state = this.stateOf(run.runId);
-    const attempt: Attempt = { run, request, host, site: await this.siteName(run, host, state), state };
+    const attempt: Attempt = { run, request, host, site: await this.siteName(run, host) };
     if (!(await this.directory.isApproved(run.userId, host))) {
       const answer = await this.questions.ask(run, {
         kind: 'confirm_site',
@@ -157,21 +155,26 @@ export class LoginGuide implements LoginDesk {
       }
       await this.directory.remember(run.userId, { name: attempt.site, url: `https://${host}/` });
     }
-    if ((state.tries.get(host) ?? 0) >= LoginGuide.MAX_TRIES) {
+    if ((this.stateOf(run.runId).tries.get(host) ?? 0) >= LoginGuide.MAX_TRIES) {
       return 'login_tries_used_up';
     }
     const row = await this.logins.findByUserIdAndLoginHost(run.userId, host);
-    if (row?.status === 'kept' && request.passwordRef !== null) {
-      await this.pause(run);
-      return this.afterSubmit(attempt, row, await this.submit(attempt));
+    const { passwordRef } = request;
+    if (passwordRef === null) {
+      const way = await this.chooseWay(attempt);
+      return way === 'password' ? 'password_field_not_found' : way;
     }
-    if (request.methods.length > 0 || request.passwordRef === null) {
+    if (row?.status === 'kept') {
+      await this.pause(run);
+      return this.afterSubmit(attempt, row, await this.submit(attempt, passwordRef));
+    }
+    if (request.methods.length > 0) {
       const way = await this.chooseWay(attempt);
       if (way !== 'password') {
         return way;
       }
     }
-    return this.collect(attempt, row);
+    return this.collect(attempt, row, passwordRef);
   }
 
   private async chooseWay(attempt: Attempt): Promise<'password' | LoginStatus> {
@@ -201,7 +204,7 @@ export class LoginGuide implements LoginDesk {
     return this.liveViewLogin(attempt, method);
   }
 
-  private async collect(attempt: Attempt, previous: SavedLogin | null): Promise<LoginStatus> {
+  private async collect(attempt: Attempt, previous: SavedLogin | null, passwordRef: string): Promise<LoginStatus> {
     const { run, host } = attempt;
     const reopening = previous !== null && previous.itemId !== null && previous.status !== 'collecting';
     let row: SavedLogin;
@@ -244,7 +247,7 @@ export class LoginGuide implements LoginDesk {
       return answer === 'another_way' ? this.liveViewLogin(attempt, attempt.site) : 'user_cancelled';
     }
     await this.logins.updateStatusById(row.id, 'trial');
-    return this.afterSubmit(attempt, { ...row, status: 'trial' }, await this.submit(attempt));
+    return this.afterSubmit(attempt, { ...row, status: 'trial' }, await this.submit(attempt, passwordRef));
   }
 
   private async askFillLogin(attempt: Attempt, item: VaultItemState, reopening: boolean): Promise<string> {
@@ -291,13 +294,14 @@ export class LoginGuide implements LoginDesk {
     }
   }
 
-  private async submit(attempt: Attempt): Promise<LoginFormResult> {
-    const { run, request, host, state } = attempt;
+  private async submit(attempt: Attempt, passwordRef: string): Promise<LoginFormResult> {
+    const { run, request, host } = attempt;
+    const state = this.stateOf(run.runId);
     state.tries.set(host, (state.tries.get(host) ?? 0) + 1);
     return this.form.fillAndSubmit(run, {
       loginHost: host,
       usernameRef: request.usernameRef,
-      passwordRef: request.passwordRef!,
+      passwordRef,
       submitRef: request.submitRef,
     });
   }
@@ -307,7 +311,7 @@ export class LoginGuide implements LoginDesk {
       if (row.status === 'kept') {
         await this.logins.updateStatusById(row.id, 'needs_update');
       }
-      if ((attempt.state.tries.get(attempt.host) ?? 0) >= LoginGuide.MAX_TRIES) {
+      if ((this.stateOf(attempt.run.runId).tries.get(attempt.host) ?? 0) >= LoginGuide.MAX_TRIES) {
         await this.discard(row);
         return 'login_tries_used_up';
       }
@@ -328,7 +332,7 @@ export class LoginGuide implements LoginDesk {
 
   private async askToKeep(run: RunContext, row: SavedLogin): Promise<void> {
     await this.events.notice(run, run.texts.say('notice.login_remembered'));
-    const site = await this.siteName(run, row.loginHost, this.stateOf(run.runId));
+    const site = await this.siteName(run, row.loginHost);
     const answer = await this.questions.ask(run, {
       kind: 'save_login',
       text: run.texts.say('question.save_login', { site }),
@@ -380,16 +384,19 @@ export class LoginGuide implements LoginDesk {
     }
   }
 
-  private async removeRow(row: SavedLogin): Promise<void> {
-    await this.vault.deleteItem(row.userId, row.loginHost);
+  private async removeRow(row: SavedLogin, signal?: AbortSignal): Promise<void> {
+    await this.vault.deleteItem(row.userId, row.loginHost, signal);
     await this.logins.deleteById(row.id);
   }
 
-  private async removeAll(rows: SavedLogin[]): Promise<unknown[]> {
+  private async removeAll(rows: SavedLogin[], signal?: AbortSignal): Promise<unknown[]> {
     const failures: unknown[] = [];
     for (const row of rows) {
+      if (signal?.aborted) {
+        break;
+      }
       try {
-        await this.removeRow(row);
+        await this.removeRow(row, signal);
       } catch (error) {
         failures.push(error);
         this.logger.warn(`saved login ${row.id} could not be removed: ${this.describe(error)}`);
@@ -403,7 +410,8 @@ export class LoginGuide implements LoginDesk {
     await this.removeAll(rows.filter((row) => row.runId !== run.runId));
   }
 
-  private async siteName(run: RunContext, host: string, state: RunState): Promise<string> {
+  private async siteName(run: RunContext, host: string): Promise<string> {
+    const state = this.stateOf(run.runId);
     const known = state.names.get(host);
     if (known !== undefined) {
       return known;

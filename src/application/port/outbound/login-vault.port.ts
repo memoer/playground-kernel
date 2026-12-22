@@ -35,7 +35,7 @@ export interface LoginVault {
     signal: AbortSignal,
   ): Promise<VaultItemState>;
   fill(userId: string, loginHost: string, target: VaultFillTarget): Promise<'completed' | 'failed' | 'unknown'>;
-  deleteItem(userId: string, loginHost: string): Promise<void>;
-  listItemHosts(userId: string): Promise<string[]>;
+  deleteItem(userId: string, loginHost: string, signal?: AbortSignal): Promise<void>;
+  listItemHosts(userId: string, signal?: AbortSignal): Promise<string[]>;
   deleteVault(userId: string): Promise<void>;
 }
