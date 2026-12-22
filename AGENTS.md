@@ -1,6 +1,6 @@
 # AGENTS.md
 
-A NestJS server and a chat page where a Korean-speaking user asks an AI agent to work on websites in a Kernel cloud browser, logged in as that user.
+A NestJS API server (the chat page is a separate app) where a Korean-speaking user asks an AI agent to work on websites in a Kernel cloud browser, logged in as that user.
 
 ## NestJS
 
@@ -34,7 +34,6 @@ This project follows a layered layout, `adapter → application → domain`, wit
 | `src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
 | `src/domain` | types and value objects without packages |
 | `src/lib` | utilities without business meaning |
-| `public` | the chat page the server serves: `index.html`, `app.js`, `style.css` |
 | `resources/script` | `prepare` (points git at `.githooks`, run by `pnpm install`), `check` (the one check of the project: format, lint, type check and build at the same time, then the tests; `pnpm check`), `start` (migrates, then runs the server; the Docker image starts through it), and the programs a person runs by hand, `migrate`, `create-user` and `setup-kernel`; they are built with `src` into `dist/resources/script/` and may import from `src` with `@/` |
 | `resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
 | `docker` | `production/Dockerfile` (the image, one container only) and `local/compose.yaml` (PostgreSQL and the server on this machine) |

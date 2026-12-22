@@ -156,6 +156,7 @@ describe('ClaudeSessions', () => {
     port: 3000,
     host: '127.0.0.1',
     anthropicApiKey,
+    corsOrigins: [],
   });
 
   const open = (setup: ModelSetup = SETUP): ModelSession => new ClaudeSessions(settings('test-key')).open(setup);

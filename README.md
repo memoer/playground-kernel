@@ -1,6 +1,6 @@
 # Browser Agent
 
-A chat page where a Korean-speaking user asks an AI agent to do work on websites. The agent opens a cloud browser at [Kernel](https://www.kernel.sh), logs in as that user, reads and clicks, and answers in Korean. It asks before it changes anything, according to the permission level the user chose.
+An API server behind a chat page (a separate app) where a Korean-speaking user asks an AI agent to do work on websites. The agent opens a cloud browser at [Kernel](https://www.kernel.sh), logs in as that user, reads and clicks, and answers in Korean. It asks before it changes anything, according to the permission level the user chose.
 
 - NestJS 12 on Node 26, PostgreSQL 17, Kysely, zod.
 - Claude runs the agent. Kernel runs the browsers, the vaults that keep logins, and the replays.
@@ -72,6 +72,7 @@ Read from the environment, `.env.<APP_ENV>` for the package scripts.
 | `PORT` | no | `3000` | Listening port. |
 | `HOST` | no | `127.0.0.1` | Listening address; Docker sets `0.0.0.0` and publishes only on 127.0.0.1. |
 | `ANTHROPIC_API_KEY` | no | | Needed where no signed-in Claude account exists, such as Docker. |
+| `CORS_ORIGINS` | no | `http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080` | Comma-separated exact origins of the chat page that may call the API. |
 
 ## Commands
 
@@ -134,7 +135,6 @@ Words and sites have no versions: to go back, write the earlier value again.
 | `src/domain` | Types and value objects without packages |
 | `src/lib` | Utilities without business meaning |
 | `src/settings.ts` | The environment settings, read and checked at start |
-| `public` | The chat page: `index.html`, `app.js`, `style.css` |
 | `resources/script` | `prepare` (points git at `.githooks`), `check`, `start` (migrates, then runs the server), and the programs a person runs by hand: `migrate`, `create-user`, `setup-kernel` |
 | `resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
 | `docker` | The image (`production/Dockerfile`) and the local database and server (`local/compose.yaml`) |
