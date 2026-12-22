@@ -57,10 +57,10 @@ export class RealWorld {
   private app: INestApplication | null = null;
   private baseUrl = '';
   private accessKey = '';
+  private settings!: Settings;
 
   public db!: Kysely<Database>;
   public kernel!: Kernel;
-  public settings!: Settings;
   public userId = '';
 
   public async start(): Promise<void> {
@@ -71,14 +71,29 @@ export class RealWorld {
     this.settings = SettingsModule.read(process.env);
     this.kernel = KernelClientFactory.create(this.settings);
     this.accessKey = CreateUser.generateAccessKey(this.settings.appEnv);
+    this.userId = await this.seedUser();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(MODEL_SESSIONS)
+      .useValue(this.recordingSessions())
+      .compile();
+    this.app = moduleRef.createNestApplication({ logger: this.logger });
+    this.app.enableShutdownHooks();
+    await this.app.listen(0, '127.0.0.1');
+    this.baseUrl = await this.app.getUrl();
+  }
+
+  private async seedUser(): Promise<string> {
     const user = await this.db
       .insertInto('users')
       .values({ display_name: '테스트 사용자', access_key_hash: AccessKey.hash(this.accessKey), revoked_at: null })
       .returning('id')
       .executeTakeFirstOrThrow();
-    this.userId = user.id;
+    return user.id;
+  }
+
+  private recordingSessions(): ModelSessions {
     const real = new ClaudeSessions(this.settings);
-    const recording: ModelSessions = {
+    return {
       open: (setup: ModelSetup) => {
         this.sentToModel.push(JSON.stringify(setup));
         const session = real.open(setup);
@@ -94,17 +109,9 @@ export class RealWorld {
         };
       },
     };
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(MODEL_SESSIONS)
-      .useValue(recording)
-      .compile();
-    this.app = moduleRef.createNestApplication({ logger: this.logger });
-    this.app.enableShutdownHooks();
-    await this.app.listen(0, '127.0.0.1');
-    this.baseUrl = await this.app.getUrl();
   }
 
-  public async call<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
+  private async call<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers: { authorization: `Bearer ${this.accessKey}`, 'content-type': 'application/json' },
@@ -154,22 +161,24 @@ export class RealWorld {
         const question = event.type === 'question_asked' ? (event.payload.question as Question) : null;
         if (question && !handled.has(question.id)) {
           handled.add(question.id);
-          const answer = await decide(question, all);
-          if (answer) {
-            const posted = await this.call(
-              'POST',
-              `/conversations/${conversationId}/questions/${question.id}/answer`,
-              answer,
-            );
-            if (posted.status !== 200) {
-              throw new Error(`answer refused: ${posted.status} ${JSON.stringify(posted.body)}`);
-            }
-          }
+          await this.postAnswer(conversationId, question, await decide(question, all));
         }
       }
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    throw new Error(`the run did not end in time; events: ${JSON.stringify(all.map((e) => e.type))}`);
+    const types = JSON.stringify(all.map((e) => e.type));
+    throw new Error(`the run did not end in time; events: ${types}`);
+  }
+
+  private async postAnswer(conversationId: string, question: Question, answer: Answer): Promise<void> {
+    if (answer === null) {
+      return;
+    }
+
+    const posted = await this.call('POST', `/conversations/${conversationId}/questions/${question.id}/answer`, answer);
+    if (posted.status !== 200) {
+      throw new Error(`answer refused: ${posted.status} ${JSON.stringify(posted.body)}`);
+    }
   }
 
   public async reportedTaskId(runId: string): Promise<string> {
@@ -205,46 +214,48 @@ export class RealWorld {
 
   public async leftOver(): Promise<{ browsers: string[]; vaults: string[]; profiles: string[] }> {
     const name = `user-${this.userId}`;
-    const browsers: string[] = [];
-    for await (const browser of this.kernel.browsers.list({ status: 'active' })) {
-      if (browser.name === name) {
-        browsers.push(browser.session_id);
-      }
-    }
-    const vaults: string[] = [];
-    for await (const vault of this.kernel.vaults.list()) {
-      if (vault.name === name) {
-        vaults.push(vault.id);
-      }
-    }
-    const profiles: string[] = [];
-    for await (const profile of this.kernel.profiles.list()) {
-      if (profile.name === name) {
-        profiles.push(profile.id);
-      }
-    }
+    const [browsers, vaults, profiles] = await Promise.all([
+      RealWorld.idsNamed(name, this.kernel.browsers.list({ status: 'active' }), (browser) => browser.session_id),
+      RealWorld.idsNamed(name, this.kernel.vaults.list(), (vault) => vault.id),
+      RealWorld.idsNamed(name, this.kernel.profiles.list(), (profile) => profile.id),
+    ]);
     return { browsers, vaults, profiles };
   }
 
   public async cleanUp(): Promise<void> {
-    const name = `user-${this.userId}`;
-    const tolerate = async (call: Promise<unknown>): Promise<void> => {
-      try {
-        await call;
-      } catch (error) {
-        if (!(error instanceof Kernel.NotFoundError)) {
-          process.stderr.write(`cleanup call failed: ${error instanceof Error ? error.message : 'unknown'}\n`);
-        }
-      }
-    };
-    await this.app?.close().catch(() => undefined);
+    await this.tolerate(this.app?.close());
     if (this.userId) {
-      await tolerate(this.kernel.browsers.deleteByID(name));
-      await tolerate(this.kernel.vaults.delete(name));
-      await tolerate(this.kernel.profiles.delete(name));
+      const name = `user-${this.userId}`;
+      await this.tolerate(this.kernel.browsers.deleteByID(name));
+      await this.tolerate(this.kernel.vaults.delete(name));
+      await this.tolerate(this.kernel.profiles.delete(name));
     }
     for (const stop of this.stoppers) {
-      await stop().catch(() => undefined);
+      await this.tolerate(stop());
     }
+  }
+
+  private async tolerate(call: Promise<unknown> | undefined): Promise<void> {
+    try {
+      await call;
+    } catch (error) {
+      if (!(error instanceof Kernel.NotFoundError)) {
+        process.stderr.write(`cleanup call failed: ${error instanceof Error ? error.message : 'unknown'}\n`);
+      }
+    }
+  }
+
+  private static async idsNamed<T extends { name?: string | null }>(
+    name: string,
+    items: AsyncIterable<T>,
+    idOf: (item: T) => string,
+  ): Promise<string[]> {
+    const ids: string[] = [];
+    for await (const item of items) {
+      if (item.name === name) {
+        ids.push(idOf(item));
+      }
+    }
+    return ids;
   }
 }
