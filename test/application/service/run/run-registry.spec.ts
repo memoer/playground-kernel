@@ -56,6 +56,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
   let reporterSignal: AbortSignal | undefined;
   let reportStarted: ReturnType<typeof deferred<void>>;
   let cancelWaitMs: number | undefined;
+  let reportAbortedAtStart: boolean | undefined;
   let reported: { runId: string; sessionId: string | null }[];
   let browserEnds: { runId: string; keep: boolean }[];
   let userId: string;
@@ -94,6 +95,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
     reporterSignal = undefined;
     reportStarted = deferred();
     cancelWaitMs = undefined;
+    reportAbortedAtStart = undefined;
     reported = [];
     browserEnds = [];
     script = () => Promise.resolve(completed());
@@ -143,6 +145,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
     const reporter = {
       report: async (runId: string, sessionId: string | null, signal?: AbortSignal) => {
         reporterSignal = signal;
+        reportAbortedAtStart = signal?.aborted;
         order.push('reporter');
         snapshots.reporter = await currentOrder(runId);
         reported.push({ runId, sessionId });
@@ -170,7 +173,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       login,
       reporter,
       new KoreaDate(() => new Date('2026-12-22T01:00:00.000Z')),
-      { cancelWaitMs },
+      { cancelWaitMs, reportWaitMs: 100 },
     );
   });
 
@@ -806,6 +809,22 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       expect(ended?.payload).toMatchObject({ status: 'interrupted', failureCode: 'server_restarted' });
       const stored = await db.selectFrom('runs').select(['status', 'failure_code']).execute();
       expect(stored).toEqual([{ status: 'interrupted', failure_code: 'server_restarted' }]);
+    });
+
+    it('[when]:a run ends while abortAll waits for the runs, [then]:its report starts with a live signal', async () => {
+      script = (run) =>
+        new Promise((resolve) => {
+          run.signal.addEventListener('abort', () =>
+            resolve({ status: 'cancelled', answer: '멈췄어요', result: 'failed' }),
+          );
+        });
+      await begin();
+      await until(() => expect(seen).toHaveLength(1));
+
+      await registry.abortAll();
+
+      expect(reportAbortedAtStart).toBe(false);
+      expect(reporterSignal?.aborted).toBe(true);
     });
 
     it('[when]:the server starts with runs left running, [then]:they become interrupted', async () => {

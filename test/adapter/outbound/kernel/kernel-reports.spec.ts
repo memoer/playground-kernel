@@ -189,4 +189,47 @@ describe('KernelReports', () => {
       expect(await reports.countBrowserEvents('sess-1', startedAt)).toEqual({});
     });
   });
+  describe('the shutdown signal', () => {
+    it.each([
+      [
+        'createTask',
+        'POST',
+        TASKS,
+        (signal: AbortSignal) => reports.createTask({ runId: 'r1', host: 'h', sessionId: null, startedAt }, signal),
+      ],
+      [
+        'reportResult',
+        'POST',
+        REPORTS,
+        (signal: AbortSignal) =>
+          reports.reportResult({ runId: 'r1', taskId: 't', result: 'failed', evidence: 'e' }, signal),
+      ],
+      [
+        'reportObservation',
+        'POST',
+        REPORTS,
+        (signal: AbortSignal) =>
+          reports.reportObservation(
+            { runId: 'r1', taskId: 't', n: 1, symptom: 'other', host: 'h', occurredAt: startedAt },
+            signal,
+          ),
+      ],
+      [
+        'countBrowserEvents',
+        'GET',
+        '/browsers/sess-1/telemetry/events',
+        (signal: AbortSignal) => reports.countBrowserEvents('sess-1', startedAt, signal),
+      ],
+    ] as const)(
+      '[when]:the signal aborts during %s, [then]:the call rejects at once',
+      async (_name, method, path, call) => {
+        stub.on(method, path, 'hang');
+        const controller = new AbortController();
+        const calling = call(controller.signal);
+        setTimeout(() => controller.abort(), 50);
+
+        await expect(calling).rejects.toThrow();
+      },
+    );
+  });
 });

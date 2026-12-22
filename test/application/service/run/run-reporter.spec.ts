@@ -17,10 +17,12 @@ class FakeReports implements TaskReports {
   public readonly results: TaskResult[] = [];
   public readonly observations: TaskObservation[] = [];
   public readonly counted: { sessionId: string; since: Date }[] = [];
+  public readonly signals: Record<string, AbortSignal | undefined> = {};
   public failResult: Error | null = null;
   public failStart: Error | null = null;
 
-  public createTask(start: TaskStart): Promise<string> {
+  public createTask(start: TaskStart, signal?: AbortSignal): Promise<string> {
+    this.signals.createTask = signal;
     if (this.failStart) {
       return Promise.reject(this.failStart);
     }
@@ -28,7 +30,8 @@ class FakeReports implements TaskReports {
     return Promise.resolve(`task-${this.starts.length}`);
   }
 
-  public reportResult(result: TaskResult): Promise<void> {
+  public reportResult(result: TaskResult, signal?: AbortSignal): Promise<void> {
+    this.signals.reportResult = signal;
     if (this.failResult) {
       return Promise.reject(this.failResult);
     }
@@ -36,12 +39,14 @@ class FakeReports implements TaskReports {
     return Promise.resolve();
   }
 
-  public reportObservation(observation: TaskObservation): Promise<void> {
+  public reportObservation(observation: TaskObservation, signal?: AbortSignal): Promise<void> {
+    this.signals.reportObservation = signal;
     this.observations.push(observation);
     return Promise.resolve();
   }
 
-  public countBrowserEvents(sessionId: string, since: Date): Promise<Record<string, number>> {
+  public countBrowserEvents(sessionId: string, since: Date, signal?: AbortSignal): Promise<Record<string, number>> {
+    this.signals.countBrowserEvents = signal;
     this.counted.push({ sessionId, since });
     return Promise.resolve({ 'net.error': 2 });
   }
@@ -226,6 +231,24 @@ describe('RunReporter', () => {
       { runId: id, taskId: 'task-1', n: 1, symptom: 'captcha', host: 'shop.example.com', occurredAt: at },
       { runId: id, taskId: 'task-1', n: 2, symptom: 'access_denied', host: 'shop.example.com', occurredAt: at },
     ]);
+  });
+
+  it('[when]:a failed run with observations is reported with a signal, [then]:every Kernel call gets that signal', async () => {
+    const id = await endedRun({ status: 'failed', result: 'failed', failureCode: 'time_limit' });
+    await db
+      .insertInto('run_observations')
+      .values({ run_id: id, n: 1, symptom: 'captcha', host: 'shop.example.com', occurred_at: new Date() })
+      .execute();
+    const signal = new AbortController().signal;
+
+    await reporter.report(id, 'session-1', signal);
+
+    expect(reports.signals).toEqual({
+      createTask: signal,
+      reportObservation: signal,
+      reportResult: signal,
+      countBrowserEvents: signal,
+    });
   });
 
   it('[when]:the result report fails after the task was made, [then]:the next report keeps the same task', async () => {

@@ -21,24 +21,27 @@ export class RunReporter {
       return;
     }
     try {
-      const taskId = await this.taskFor(run, run.siteHost, sessionId);
+      const taskId = await this.taskFor(run, run.siteHost, sessionId, signal);
       for (const observation of await this.runs.findObservationsByRunId(run.id)) {
         signal?.throwIfAborted();
-        await this.reports.reportObservation({ runId: run.id, taskId, ...observation });
+        await this.reports.reportObservation({ runId: run.id, taskId, ...observation }, signal);
       }
-      await this.reports.reportResult({
-        runId: run.id,
-        taskId,
-        result: RunReporter.resultOf(run),
-        evidence: RunReporter.evidenceOf(run),
-      });
+      await this.reports.reportResult(
+        {
+          runId: run.id,
+          taskId,
+          result: RunReporter.resultOf(run),
+          evidence: RunReporter.evidenceOf(run),
+        },
+        signal,
+      );
     } catch (error) {
       this.logger.warn(`Kernel did not accept the report of run ${run.id}: ${ErrorText.of(error)}`);
       return;
     }
     await this.runs.markReported(run.id);
     if (run.status === 'failed' && sessionId) {
-      await this.logBrowserEvents(run, sessionId);
+      await this.logBrowserEvents(run, sessionId, signal);
     }
   }
 
@@ -51,18 +54,18 @@ export class RunReporter {
     }
   }
 
-  private async taskFor(run: RunRecord, host: string, sessionId: string | null): Promise<string> {
+  private async taskFor(run: RunRecord, host: string, sessionId: string | null, signal?: AbortSignal): Promise<string> {
     if (run.kernelTaskId) {
       return run.kernelTaskId;
     }
-    const taskId = await this.reports.createTask({ runId: run.id, host, sessionId, startedAt: run.createdAt });
+    const taskId = await this.reports.createTask({ runId: run.id, host, sessionId, startedAt: run.createdAt }, signal);
     await this.runs.attachKernelTask(run.id, taskId);
     return taskId;
   }
 
-  private async logBrowserEvents(run: RunRecord, sessionId: string): Promise<void> {
+  private async logBrowserEvents(run: RunRecord, sessionId: string, signal?: AbortSignal): Promise<void> {
     try {
-      const counts = await this.reports.countBrowserEvents(sessionId, run.createdAt);
+      const counts = await this.reports.countBrowserEvents(sessionId, run.createdAt, signal);
       this.logger.log(`Browser events of failed run ${run.id}: ${JSON.stringify(counts)}`);
     } catch (error) {
       this.logger.warn(`Kernel did not return browser events of run ${run.id}: ${ErrorText.of(error)}`);

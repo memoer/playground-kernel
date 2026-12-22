@@ -26,8 +26,8 @@ export interface TaskObservation {
 }
 
 export interface TaskReports {
-  createTask(start: TaskStart): Promise<string>;
-  reportResult(result: TaskResult): Promise<void>;
-  reportObservation(observation: TaskObservation): Promise<void>;
-  countBrowserEvents(sessionId: string, since: Date): Promise<Record<string, number>>;
+  createTask(start: TaskStart, signal?: AbortSignal): Promise<string>;
+  reportResult(result: TaskResult, signal?: AbortSignal): Promise<void>;
+  reportObservation(observation: TaskObservation, signal?: AbortSignal): Promise<void>;
+  countBrowserEvents(sessionId: string, since: Date, signal?: AbortSignal): Promise<Record<string, number>>;
 }

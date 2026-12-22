@@ -12,7 +12,7 @@ import { KERNEL_CLIENT } from './kernel-client.js';
 export class KernelReports implements TaskReports {
   public constructor(@Inject(KERNEL_CLIENT) private readonly client: Kernel) {}
 
-  public async createTask(start: TaskStart): Promise<string> {
+  public async createTask(start: TaskStart, signal?: AbortSignal): Promise<string> {
     const task = await this.client.tasks.create(
       {
         description: `Browser task on ${start.host}`,
@@ -21,23 +21,23 @@ export class KernelReports implements TaskReports {
         started_at: start.startedAt.toISOString(),
         ...(start.sessionId ? { session_ids: [start.sessionId] } : {}),
       },
-      { idempotencyKey: `run-${start.runId}-task` },
+      { idempotencyKey: `run-${start.runId}-task`, signal },
     );
     return task.id;
   }
 
-  public async reportResult(result: TaskResult): Promise<void> {
+  public async reportResult(result: TaskResult, signal?: AbortSignal): Promise<void> {
     await this.client.reports.create(
       {
         task_id: result.taskId,
         type: 'task.result',
         data: { result: result.result, evidence: result.evidence },
       },
-      { idempotencyKey: `run-${result.runId}-result` },
+      { idempotencyKey: `run-${result.runId}-result`, signal },
     );
   }
 
-  public async reportObservation(observation: TaskObservation): Promise<void> {
+  public async reportObservation(observation: TaskObservation, signal?: AbortSignal): Promise<void> {
     const sentences = {
       captcha: `A captcha challenge appeared on ${observation.host}.`,
       access_denied: `The site ${observation.host} denied access.`,
@@ -55,13 +55,21 @@ export class KernelReports implements TaskReports {
           observation: sentences[observation.symptom],
         },
       },
-      { idempotencyKey: `run-${observation.runId}-observation-${observation.n}` },
+      { idempotencyKey: `run-${observation.runId}-observation-${observation.n}`, signal },
     );
   }
 
-  public async countBrowserEvents(sessionId: string, since: Date): Promise<Record<string, number>> {
+  public async countBrowserEvents(
+    sessionId: string,
+    since: Date,
+    signal?: AbortSignal,
+  ): Promise<Record<string, number>> {
     const counts: Record<string, number> = {};
-    for await (const item of this.client.browsers.telemetry.events(sessionId, { since: since.toISOString() })) {
+    for await (const item of this.client.browsers.telemetry.events(
+      sessionId,
+      { since: since.toISOString() },
+      { signal },
+    )) {
       counts[item.event.type] = (counts[item.event.type] ?? 0) + 1;
     }
     return counts;

@@ -54,7 +54,7 @@ export class RunRegistry {
     @Inject(LOGIN_DESK) private readonly login: LoginDesk,
     private readonly reporter: RunReporter,
     private readonly koreaDate: KoreaDate,
-    @Optional() private readonly options: { cancelWaitMs?: number; abortWaitMs?: number } = {},
+    @Optional() private readonly options: { cancelWaitMs?: number; abortWaitMs?: number; reportWaitMs?: number } = {},
   ) {}
 
   public async start(input: StartRun): Promise<StartResult> {
@@ -98,13 +98,12 @@ export class RunRegistry {
 
   public async abortAll(): Promise<void> {
     this.stopping = true;
-    this.shutdown.abort();
     const entries = [...this.live.values()];
     for (const entry of entries) {
       entry.controller.abort();
     }
     await this.waitForEnds(entries, this.options.abortWaitMs ?? 3_000, 'Shutdown');
-    await Promise.all(this.reporting);
+    await this.waitForReports(this.options.reportWaitMs ?? 2_000);
   }
 
   public async interruptLeftovers(): Promise<void> {
@@ -149,6 +148,12 @@ export class RunRegistry {
       this.live.delete(record.id);
     });
     this.live.set(record.id, { runId: record.id, conversationId: record.conversationId, controller, ending, done });
+  }
+
+  private async waitForReports(limitMs: number): Promise<void> {
+    AbortSignal.timeout(limitMs).addEventListener('abort', () => this.shutdown.abort(), { once: true });
+    await Promise.all(this.reporting);
+    this.shutdown.abort();
   }
 
   private async waitForEnds(entries: LiveRun[], limitMs: number, what: string): Promise<void> {
