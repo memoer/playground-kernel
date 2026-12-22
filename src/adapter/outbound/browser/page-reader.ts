@@ -1,23 +1,11 @@
 import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
-import type { PageView } from '@/application/port/outbound/browser-page.port.js';
-import type { BrowserSession, CodeResult, SecretGate } from './browser-driver.js';
+import { PageReadError, SecretOnPageError, type PageView } from '@/application/port/outbound/browser-page.port.js';
+import type { BrowserSession, SecretGate } from './browser-driver.js';
 import { GuardedFields } from './guarded-fields.js';
 import { PageStatusClassifier } from './page-status.js';
 
-export class SecretOnPageError extends Error {
-  public readonly code = 'SECRET_ON_PAGE';
-
-  public constructor() {
-    super('SECRET_ON_PAGE');
-  }
-}
-
-export class PageReadError extends Error {
-  public constructor(public readonly code: Extract<CodeResult, { ok: false }>['code']) {
-    super(code);
-  }
-}
+export { PageReadError, SecretOnPageError };
 
 interface RawRead {
   unverified: boolean;

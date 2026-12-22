@@ -1,5 +1,7 @@
 import {
   BrowserRestartedError,
+  PageReadError,
+  SecretOnPageError,
   type ActionResult,
   type BrowserPage,
   type ElementFacts,
@@ -264,6 +266,69 @@ describe('ToolRunner open_url', () => {
 
     expect(textOf(outcome)).toContain('SECRET_ON_PAGE');
     expect(textOf(outcome)).not.toContain('hunter2');
+  });
+});
+
+describe('ToolRunner page failures', () => {
+  it('[when]:read_page times out, [then]:answers OUTCOME_UNKNOWN with the cause so the model can read again', async () => {
+    const { runner } = setup({
+      page: {
+        read: vi.fn(async () => {
+          throw new PageReadError('page_timeout');
+        }),
+      },
+    });
+
+    const outcome = await runner.run('read_page', { part: 1 });
+
+    expect(outcome.isError).toBe(true);
+    expect(textOf(outcome)).toContain('OUTCOME_UNKNOWN (page_timeout)');
+  });
+
+  it('[when]:a click loses the connection, [then]:answers OUTCOME_UNKNOWN and asks for a read before other actions', async () => {
+    const { runner } = setup({
+      page: {
+        click: vi.fn(async () => {
+          throw new PageReadError('connection_lost');
+        }),
+      },
+    });
+
+    const outcome = await runner.run('click', clickInput);
+    const next = await runner.run('click', clickInput);
+
+    expect(textOf(outcome)).toContain('OUTCOME_UNKNOWN (connection_lost)');
+    expect(textOf(next)).toContain('OUTCOME_UNKNOWN');
+  });
+
+  it('[when]:show_screen meets a secret on the page, [then]:answers SECRET_ON_PAGE and shows nothing', async () => {
+    const { runner, events } = setup({
+      page: {
+        look: vi.fn(async () => {
+          throw new SecretOnPageError();
+        }),
+      },
+    });
+
+    const outcome = await runner.run('show_screen', { caption: '화면이에요' });
+
+    expect(textOf(outcome)).toContain('SECRET_ON_PAGE');
+    expect(events.image).not.toHaveBeenCalled();
+  });
+
+  it('[when]:look meets a secret on the page, [then]:answers SECRET_ON_PAGE', async () => {
+    const { runner } = setup({
+      page: {
+        look: vi.fn(async () => {
+          throw new SecretOnPageError();
+        }),
+      },
+    });
+
+    const outcome = await runner.run('look', {});
+
+    expect(outcome.isError).toBe(true);
+    expect(textOf(outcome)).toContain('SECRET_ON_PAGE');
   });
 });
 

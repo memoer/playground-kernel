@@ -1,15 +1,17 @@
 import { setTimeout } from 'node:timers/promises';
-import type {
-  ActionResult,
-  BrowserPage,
-  ElementFacts,
-  PageDialog,
-  PageView,
-  ScreenPoint,
+import {
+  PageReadError,
+  SecretOnPageError,
+  type ActionResult,
+  type BrowserPage,
+  type ElementFacts,
+  type PageDialog,
+  type PageView,
+  type ScreenPoint,
 } from '@/application/port/outbound/browser-page.port.js';
 import type { BrowserSession, CodeResult } from './browser-driver.js';
 import { GuardedFields } from './guarded-fields.js';
-import { PageReadError, PageReader, SecretOnPageError } from './page-reader.js';
+import { PageReader } from './page-reader.js';
 import { PageStatusClassifier } from './page-status.js';
 
 type AcceptDialog = PageDialog | 'any' | undefined;

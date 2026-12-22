@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BROWSER_PAGES,
   BrowserRestartedError,
+  PageReadError,
+  SecretOnPageError,
   type ActionResult,
   type BrowserPage,
   type BrowserPages,
@@ -155,6 +157,13 @@ export class ToolRunner {
     } catch (error) {
       if (error instanceof BrowserRestartedError) {
         return this.afterRestart();
+      }
+      if (error instanceof SecretOnPageError) {
+        return this.failure('SECRET_ON_PAGE');
+      }
+      if (error instanceof PageReadError) {
+        this.unknownOutcome = true;
+        return this.failure('OUTCOME_UNKNOWN', error.code);
       }
       throw error;
     }
