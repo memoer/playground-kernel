@@ -78,6 +78,7 @@ describe('database migrations', () => {
       '0003-agent-texts',
       '0004-small-talk-texts',
       '0005-ask-before-changes-text',
+      '0006-point-click-texts',
     ]);
   });
 
