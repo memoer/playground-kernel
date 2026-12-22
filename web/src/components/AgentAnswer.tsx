@@ -1,8 +1,13 @@
-import Markdown, { type Components } from 'react-markdown';
+import Markdown, { type Components, type Options } from 'react-markdown';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
+import { KoreanMarkdown } from './KoreanMarkdown.ts';
 
-const REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly];
+const REMARK_PLUGINS: Options['remarkPlugins'] = [
+  [remarkGfm, { singleTilde: false }],
+  remarkCjkFriendly,
+  KoreanMarkdown.plugin,
+];
 
 const COMPONENTS: Components = {
   a: ({ href, children }) =>

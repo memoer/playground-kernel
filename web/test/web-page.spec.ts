@@ -94,6 +94,16 @@ describe('web page', () => {
     expect(fetched.auth).toBe(`Bearer ${api.key}`);
   });
 
+  it('[when]:an image is still loading, [then]:its caption is under the image box', async () => {
+    await page.route('**/images/img-1', () => undefined);
+    api.push('image', { runId: 'run-1', imageId: 'img-1', caption: '매출 화면' });
+    await openSignedIn();
+
+    const imageBox = (await page.locator('.chat-image img').boundingBox())!;
+    const captionBox = (await page.locator('.chat-image figcaption').boundingBox())!;
+    expect(captionBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height);
+  });
+
   it('[when]:markup is in a message, a step and a question, [then]:it is shown as plain text', async () => {
     const hostile = '<img src=x onerror="window.pwned=1"><b>굵게</b>';
     api.push('user_message', { text: hostile });
@@ -698,6 +708,21 @@ describe('web page', () => {
       await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
     });
 
+    it('[when]:a live view never closes and the run ends, [then]:the input sends a message', async () => {
+      api.push('run_started', { runId: 'run-1' });
+      api.ask(makeQuestion('use_live_view', [{ id: 'done', label: '다 했어요' }], { hasLink: true }));
+      await openSignedIn();
+      await page.getByRole('button', { name: '화면 열기' }).click();
+      await page.locator('iframe').waitFor();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+      await pw(page.getByLabel('메시지')).toBeEnabled({ timeout: 4000 });
+      await typeAndSend('다음 질문');
+
+      await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+    });
+
     it('[when]:the page reloads after a question that never closed and a run that ended, [then]:the input sends a message', async () => {
       api.push('user_message', { text: '조회해줘' });
       api.push('run_started', { runId: 'run-1' });
@@ -848,6 +873,30 @@ describe('web page', () => {
         expect(await bubble.locator('a').count()).toBe(0);
       },
     );
+
+    it.each([
+      '평일은 10~20시, 주말은 11~18시예요',
+      '홍*동, 김*수 고객님 주문이에요',
+      '김**님, 이**님 주문이에요',
+      '010-****-1234, 010-****-5678 두 번호예요',
+    ])('[when]:the answer has ranges or masked text (%s), [then]:it shows as written', async (answer) => {
+      const bubble = await openWithAnswer(answer);
+
+      await pw(bubble).toHaveText(answer);
+      expect(await bubble.locator('del, em, strong').count()).toBe(0);
+    });
+
+    it.each([
+      { answer: 'https://example.com/orders에서 확인하세요', href: 'https://example.com/orders' },
+      { answer: 'https://example.com에서 확인하세요', href: 'https://example.com' },
+      { answer: '주소는 https://example.com/a?b=1(주문)이에요', href: 'https://example.com/a?b=1' },
+    ])('[when]:a bare address has Korean right after it ($answer), [then]:only the address is linked', async (c) => {
+      const bubble = await openWithAnswer(c.answer);
+
+      await pw(bubble).toHaveText(c.answer);
+      await pw(bubble.locator('a')).toHaveText(c.href);
+      await pw(bubble.locator('a')).toHaveAttribute('href', c.href);
+    });
 
     it('[when]:the answer has HTML and an image, [then]:the HTML shows as text and no image loads', async () => {
       const bubble = await openWithAnswer('<b onclick="x()">굵게</b> ![그림](https://example.com/a.png)');
@@ -1051,7 +1100,6 @@ describe('web page', () => {
       const notice = page.locator('.notice.success');
       await pw(notice).toContainText('저장된 로그인 정보를 지웠어요');
       expect(await page.getByRole('alert').count()).toBe(0);
-      await page.keyboard.press('Escape');
       await page.getByRole('button', { name: '알림 닫기' }).click();
 
       await pw(notice).toHaveCount(0);

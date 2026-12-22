@@ -41,6 +41,7 @@ export function ChatLog({ snapshot, session, onFocusInput }: Props) {
     const log = logRef.current;
     if (log && stickToBottom.current) {
       log.scrollTop = log.scrollHeight;
+      lastScrollTop.current = log.scrollTop;
     }
   }, []);
 

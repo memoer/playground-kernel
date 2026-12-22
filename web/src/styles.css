@@ -649,12 +649,11 @@ button:disabled {
   border-radius: var(--radius-control);
 }
 
-.chat-image.loading {
+.chat-image.is-loading {
   width: 100%;
-  text-align: start;
 }
 
-.chat-image.loading img {
+.chat-image.is-loading img {
   width: 100%;
   aspect-ratio: 16 / 10;
   background: var(--surface);
@@ -797,7 +796,7 @@ button:disabled {
   min-width: 140px;
 }
 
-.app:has(.frame-wrap) .composer-box {
+.app:has(.frame-wrap) .composer-box.blocked {
   display: none;
 }
 
