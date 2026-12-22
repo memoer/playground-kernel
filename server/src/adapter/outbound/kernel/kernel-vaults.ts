@@ -17,11 +17,17 @@ export class KernelVaults implements LoginVault {
     @Optional() private readonly options: { pollPauseMs?: number } = {},
   ) {}
 
+  public async ensureVault(userId: string, signal?: AbortSignal): Promise<string> {
+    const name = KernelUserResources.nameOf(userId);
+    const vault = await this.client.vaults.upsert({ name }, { signal });
+    return vault.id;
+  }
+
   public async openItem(userId: string, loginHost: string, siteName: string): Promise<VaultItemState> {
     const name = KernelUserResources.nameOf(userId);
     const key = KernelVaults.itemKey(loginHost);
     try {
-      await this.client.vaults.upsert({ name });
+      await this.ensureVault(userId);
     } catch (error) {
       const limited =
         error instanceof Kernel.PermissionDeniedError ||

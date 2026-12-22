@@ -8,28 +8,32 @@ import {
 import { SETTINGS, type Settings } from '@/settings.js';
 import { KERNEL_CLIENT } from './kernel-client.js';
 import { KernelErrorTranslator } from './kernel-error-translator.js';
+import { KernelProfiles } from './kernel-profiles.js';
 import { KernelSession } from './kernel-session.js';
 import { KernelUserResources } from './kernel-user-resources.js';
+import { KernelVaults } from './kernel-vaults.js';
 
 @Injectable()
 export class KernelBrowsers implements BrowserDriver {
   public constructor(
     @Inject(KERNEL_CLIENT) private readonly client: Kernel,
     @Inject(SETTINGS) private readonly settings: Settings,
+    private readonly profiles: KernelProfiles,
+    private readonly vaults: KernelVaults,
   ) {}
 
   public async create(userId: string, signal?: AbortSignal): Promise<BrowserSession> {
     const name = KernelUserResources.nameOf(userId);
     try {
-      const vault = await this.client.vaults.upsert({ name }, { signal });
-      await this.ensureProfile(name, signal);
+      const vaultId = await this.vaults.ensureVault(userId, signal);
+      await this.profiles.ensure(userId, signal);
       try {
-        return await this.replaceBrowser(name, vault.id, signal);
+        return await this.replaceBrowser(name, vaultId, signal);
       } catch (error) {
         if (error instanceof Kernel.RateLimitError || signal?.aborted) {
           throw error;
         }
-        return await this.replaceBrowser(name, vault.id, signal);
+        return await this.replaceBrowser(name, vaultId, signal);
       }
     } catch (error) {
       throw KernelErrorTranslator.unavailable(error);
@@ -65,22 +69,11 @@ export class KernelBrowsers implements BrowserDriver {
   }
 
   public deleteProfile(userId: string): Promise<void> {
-    const name = KernelUserResources.nameOf(userId);
-    return KernelErrorTranslator.ignoreNotFound(this.client.profiles.delete(name));
+    return this.profiles.delete(userId);
   }
 
   private tags(): { app: string; env: string } {
     return { app: 'browser-agent', env: this.settings.appEnv };
-  }
-
-  private async ensureProfile(name: string, signal?: AbortSignal): Promise<void> {
-    try {
-      await this.client.profiles.create({ name }, { signal });
-    } catch (error) {
-      if (!(error instanceof Kernel.ConflictError)) {
-        throw error;
-      }
-    }
   }
 
   private async replaceBrowser(name: string, vaultId: string, signal?: AbortSignal): Promise<BrowserSession> {
