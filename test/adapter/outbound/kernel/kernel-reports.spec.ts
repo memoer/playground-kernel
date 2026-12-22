@@ -228,7 +228,7 @@ describe('KernelReports', () => {
         const calling = call(controller.signal);
         setTimeout(() => controller.abort(), 50);
 
-        await expect(calling).rejects.toThrow();
+        await expect(calling).rejects.toThrow('Request was aborted.');
       },
     );
   });

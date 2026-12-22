@@ -171,6 +171,7 @@ describe('QuestionDesk', () => {
       { questionId: question.id, status: 'answered', optionId: 'approve' },
     ]);
     expect(warn.mock.calls.some(([message]) => String(message).includes(run.runId))).toBe(true);
+    warn.mockRestore();
   });
 
   const confirmSite: NewQuestion = {

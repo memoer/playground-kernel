@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { sql, type Kysely } from 'kysely';
 import type { Page } from 'playwright';
 import request from 'supertest';
+import { z } from 'zod';
 import { BROWSER_DRIVER, type BrowserDriver, type BrowserSession } from '@/adapter/outbound/browser/browser-driver.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AppModule } from '@/app.module.js';
@@ -409,7 +410,7 @@ describe('the whole server', () => {
       async () => {
         const asked = (await eventsOf(conversationId)).find((event) => event.type === 'question_asked');
         expect(asked).toBeDefined();
-        questionId = (asked!.payload['question'] as { id: string }).id;
+        questionId = z.object({ id: z.string() }).parse(asked?.payload['question']).id;
       },
       { timeout: 60_000, interval: 150 },
     );
