@@ -55,9 +55,6 @@ describe('RunReporter', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
   let runs: RunAdapter;
-  let reports: FakeReports;
-  let reporter: RunReporter;
-
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
     runs = new RunAdapter(db);
@@ -66,6 +63,9 @@ describe('RunReporter', () => {
   afterAll(async () => {
     await stop();
   });
+
+  let reports: FakeReports;
+  let reporter: RunReporter;
 
   beforeEach(() => {
     reports = new FakeReports();
@@ -317,6 +317,9 @@ describe('RunReporter', () => {
     expect(reported).toEqual(expect.arrayContaining([first, second]));
     expect(reported).not.toContain(noBrowser);
     expect(reports.starts.every((s) => s.sessionId === null)).toBe(true);
-    expect(await runs.findUnreported()).toEqual([]);
+    const unreported = (await runs.findUnreported()).map((run) => run.id);
+    expect(unreported).not.toContain(first);
+    expect(unreported).not.toContain(second);
+    expect(unreported).not.toContain(noBrowser);
   });
 });

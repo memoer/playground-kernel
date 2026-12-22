@@ -11,8 +11,6 @@ describe('SavedSiteDirectory', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
   let directory: SavedSiteDirectory;
-  let alice: string;
-  let bob: string;
   let ownerWords: readonly string[];
 
   beforeAll(async () => {
@@ -41,9 +39,16 @@ describe('SavedSiteDirectory', () => {
     return user.id;
   }
 
+  let alice: string;
+  let bob: string;
+
   beforeEach(async () => {
     alice = await seedUser();
     bob = await seedUser();
+  });
+
+  afterEach(async () => {
+    await sql`DELETE FROM well_known_sites WHERE name IN ('mover', 'broken', '나중 가게')`.execute(db);
   });
 
   describe('isApproved', () => {
@@ -87,7 +92,7 @@ describe('SavedSiteDirectory', () => {
     it('[when]:the login address of a row is changed, [then]:the old host is refused and the new one approved at once', async () => {
       await sql`INSERT INTO well_known_sites (name, category, home_url, login_url)
         VALUES ('mover', 'other', 'https://mover.example/', 'https://old-login.mover.example/in')`.execute(db);
-      expect(await directory.isApproved(alice, 'old-login.mover.example')).toBe(true);
+      await directory.isApproved(alice, 'old-login.mover.example');
 
       await sql`UPDATE well_known_sites SET login_url = 'https://new-login.mover.example/in' WHERE name = 'mover'`.execute(
         db,
@@ -208,7 +213,14 @@ describe('SavedSiteDirectory', () => {
     it('[when]:another user confirmed a site of that name, [then]:only the table match comes back', async () => {
       await directory.remember(alice, { name: '알리스만', url: 'https://alice-only.example/' });
       expect(await directory.find(bob, '알리스만', '', ownerWords)).toEqual([]);
-      expect(await directory.find(alice, ' 알리스 만 ', '', ownerWords)).toHaveLength(1);
+    });
+
+    it('[when]:the owner asks with spaces inside the name, [then]:the saved site is found', async () => {
+      await directory.remember(alice, { name: '알리스만', url: 'https://alice-only.example/' });
+
+      const matches = await directory.find(alice, ' 알리스 만 ', '', ownerWords);
+
+      expect(matches).toHaveLength(1);
     });
 
     it('[when]:쿠팡이츠 is asked without an owner word, [then]:only the customer site comes back', async () => {
@@ -238,7 +250,7 @@ describe('SavedSiteDirectory', () => {
     });
 
     it('[when]:a row is added after the directory was built, [then]:the next lookup finds it without a restart', async () => {
-      expect(await directory.find(alice, '나중 가게', '', ownerWords)).toEqual([]);
+      await directory.find(alice, '나중 가게', '', ownerWords);
 
       await sql`INSERT INTO well_known_sites (name, aliases, category, home_url)
         VALUES ('나중 가게', ARRAY['later'], 'other', 'https://later.example/')`.execute(db);

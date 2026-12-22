@@ -33,12 +33,16 @@ describe('SettingsModule.read', () => {
   });
 
   it('[when]:the settings are read, [then]:the object is frozen', () => {
-    expect(Object.isFrozen(SettingsModule.read(full))).toBe(true);
+    const settings = SettingsModule.read(full);
+
+    expect(Object.isFrozen(settings)).toBe(true);
   });
 
   it('[when]:optional settings are absent, [then]:applies the defaults and no Anthropic key', () => {
     const { PORT: _p, HOST: _h, ANTHROPIC_API_KEY: _a, ...minimal } = full;
+
     const settings = SettingsModule.read(minimal);
+
     expect(settings.port).toBe(3000);
     expect(settings.host).toBe('127.0.0.1');
     expect(settings.anthropicApiKey).toBeUndefined();
@@ -49,6 +53,7 @@ describe('SettingsModule.read', () => {
     (name) => {
       const env: Record<string, string | undefined> = { ...full };
       delete env[name];
+
       expect(failureOf(env)).toContain(name);
     },
   );
@@ -62,6 +67,7 @@ describe('SettingsModule.read', () => {
 
   it('[when]:APP_ENV is unknown, [then]:fails naming it without the value', () => {
     const message = failureOf({ ...full, APP_ENV: 'qa-secret' });
+
     expect(message).toContain('APP_ENV');
     expect(message).not.toContain('qa-secret');
   });
@@ -72,14 +78,17 @@ describe('SettingsModule.read', () => {
 
   it.each(['abc', '0', '70000', '30.5'])('[when]:PORT is "%s", [then]:fails naming PORT without the value', (port) => {
     const message = failureOf({ ...full, PORT: port });
+
     expect(message).toContain('PORT');
     expect(message).not.toContain(port);
   });
 
-  it('[when]:the failure is printed, [then]:no secret value appears', () => {
-    const message = failureOf({ ...full, APP_ENV: 'x', PORT: 'abc', KERNEL_API_KEY: '' });
-    for (const secret of ['secret-pw', 'sk-ant-secret', 'kernel-secret-key']) {
+  it.each(['secret-pw', 'sk-ant-secret', 'kernel-secret-key'])(
+    '[when]:the failure is printed, [then]:the secret %s does not appear',
+    (secret) => {
+      const message = failureOf({ ...full, APP_ENV: 'x', PORT: 'abc', KERNEL_API_KEY: '' });
+
       expect(message).not.toContain(secret);
-    }
-  });
+    },
+  );
 });

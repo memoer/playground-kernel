@@ -16,6 +16,7 @@ import { RunCancelledError, type RunContext, type RunOutcome } from '@/applicati
 import type { RunReporter } from '@/application/service/run/run-reporter.js';
 import { RunRegistry } from '@/application/service/run/run-registry.js';
 import { KoreaDate } from '@/lib/korea-date.js';
+import { loadSeededTexts } from '../../../__support__/agent-texts.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
 function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -31,6 +32,15 @@ const completed = (answer = '끝났어요'): RunOutcome => ({ status: 'completed
 describe('RunRegistry', { timeout: 30_000 }, () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
+  beforeAll(async () => {
+    ({ db, stop } = await startTestDatabase());
+    texts = await loadSeededTexts();
+  }, 90_000);
+
+  afterAll(async () => {
+    await stop();
+  });
+
   let runs: RunAdapter;
   let log: EventLog;
   let conversations: ConversationAdapter;
@@ -51,15 +61,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
   let userId: string;
   let conversationId: string;
 
-  const texts = { say: (key: string) => `[${key}]` } as unknown as AgentTexts;
-
-  beforeAll(async () => {
-    ({ db, stop } = await startTestDatabase());
-  }, 90_000);
-
-  afterAll(async () => {
-    await stop();
-  });
+  let texts: AgentTexts;
 
   async function newConversation(forUser = userId): Promise<string> {
     return conversations.insertByUserId(forUser);
@@ -182,10 +184,8 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
 
   async function begin(text?: string): Promise<string> {
     const result = await registry.start(message(text));
-    if (result.kind !== 'started') {
-      throw new Error(`expected started, got ${result.kind}`);
-    }
-    return result.runId;
+    expect(result.kind).toBe('started');
+    return (result as { runId: string }).runId;
   }
 
   async function finished(): Promise<void> {
@@ -343,10 +343,9 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       script = () => gate.promise;
       const clientMessageId = crypto.randomUUID();
 
-      const results = await Promise.all([
-        registry.start(message('a', clientMessageId)),
-        registry.start(message('a', clientMessageId)),
-      ]);
+      const twin = message('a', clientMessageId);
+
+      const results = await Promise.all([registry.start(twin), registry.start(twin)]);
 
       expect(results.map((r) => r.kind).sort()).toEqual(['repeated', 'started']);
       gate.resolve(completed());
@@ -422,11 +421,17 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
 
         expect((await runs.findById(runId))?.status).toBe('completed');
         expect(await eventTypes()).toContain('run_ended');
-        if (step !== 'login') {
-          expect(order).toContain('browser');
-        }
       },
     );
+
+    it.each(['browser', 'summary'])('[when]:the %s step fails, [then]:the browser step has still run', async (step) => {
+      failures[step] = new Error('down');
+      await begin();
+
+      await finished();
+
+      expect(order).toContain('browser');
+    });
 
     it('[when]:the login step fails, [then]:the browser step still runs', async () => {
       failures.login = new Error('down');
@@ -478,7 +483,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       expect(await runs.findById(runId)).toMatchObject({
         status: 'failed',
         failureCode: 'internal_error',
-        answer: '[failure.internal_error]',
+        answer: '제 쪽에서 문제가 생겨서 일을 끝내지 못했어요. 잠시 뒤에 다시 요청해 주세요.',
       });
       expect(browserEnds).toEqual([{ runId, keep: false }]);
     });
@@ -540,7 +545,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
     });
 
     it('[when]:a run is cancelled while a question is open, [then]:the question closes as cancelled and the run ends once', async () => {
-      const desk = new QuestionDesk(new QuestionAdapter(db), runs, log, () => new Date());
+      const desk = new QuestionDesk(new QuestionAdapter(db), runs, log, () => new Date('2026-12-22T01:00:00.000Z'));
       script = async (run) => {
         try {
           await desk.ask(run, {
@@ -574,13 +579,13 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       expect((await runs.findById(runId))?.status).toBe('cancelled');
     });
 
-    it('[when]:a conversation is cancelled, [then]:the promise settles only after the run ended', async () => {
+    it('[when]:a conversation is cancelled and the run has not ended, [then]:the promise is not settled', async () => {
       const slowEnd = deferred<RunOutcome>();
       script = (run) =>
         new Promise((resolve) => {
           run.signal.addEventListener('abort', () => void slowEnd.promise.then(resolve));
         });
-      const runId = await begin();
+      await begin();
       await until(() => expect(seen).toHaveLength(1));
       let settled = false;
 
@@ -588,7 +593,22 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
         settled = true;
       });
       await new Promise((resolve) => setTimeout(resolve, 50));
+
       expect(settled).toBe(false);
+      slowEnd.resolve({ status: 'cancelled', answer: '멈췄어요', result: 'failed' });
+      await waiting;
+    });
+
+    it('[when]:a conversation is cancelled and the run ends, [then]:the promise settles with the run cancelled', async () => {
+      const slowEnd = deferred<RunOutcome>();
+      script = (run) =>
+        new Promise((resolve) => {
+          run.signal.addEventListener('abort', () => void slowEnd.promise.then(resolve));
+        });
+      const runId = await begin();
+      await until(() => expect(seen).toHaveLength(1));
+      const waiting = registry.cancelConversation(conversationId);
+
       slowEnd.resolve({ status: 'cancelled', answer: '멈췄어요', result: 'failed' });
       await waiting;
 
@@ -752,7 +772,9 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       await registry.abortAll();
 
       expect((await runs.findById(runId))?.status).toBe('cancelled');
-      expect(await registry.start(message('late'))).toEqual({ kind: 'stopping' });
+      const late = message('late');
+
+      expect(await registry.start(late)).toEqual({ kind: 'stopping' });
     });
 
     it('[when]:abortAll is called while a report is in flight, [then]:the report is told to stop and abortAll waits for it', async () => {
