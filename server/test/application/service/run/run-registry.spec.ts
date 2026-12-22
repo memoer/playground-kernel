@@ -701,7 +701,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
       expect(signals.login?.aborted).toBe(true);
       await until(async () => expect((await runs.findById(runId))?.status).toBe('cancelled'));
       expect(browserEnded).toBe(true);
-      expect(await eventTypes()).toContain('run_ended');
+      await until(async () => expect(await eventTypes()).toContain('run_ended'));
     });
 
     it('[when]:an end step does not settle at shutdown, [then]:abortAll settles at the limit and aborts the step', async () => {

@@ -40,6 +40,15 @@ type ResultCode =
 
 type Handler = (input: never) => Promise<ToolOutcome>;
 
+interface ElementStep {
+  action: PermissionAction;
+  note: string;
+  writesText: boolean;
+  lookUp: () => Promise<ElementFacts | null>;
+  describe: (facts: ElementFacts) => string;
+  perform: (accept?: PageDialog | 'any') => Promise<ActionResult>;
+}
+
 export class ToolRunner {
   private readonly logger = new Logger(ToolRunner.name);
   private readonly texts: AgentTexts;
@@ -224,75 +233,85 @@ export class ToolRunner {
   }
 
   private click(input: ToolInput<'click'>): Promise<ToolOutcome> {
-    const action: PermissionAction = { tool: 'click', effect: input.effect };
-    const describe = (facts: ElementFacts): string => this.say('action.click', { element: this.elementLabel(facts) });
-    return this.onElement('click', input.ref, input.note, action, describe, (accept) =>
-      this.page.click(input.ref, accept),
-    );
+    return this.onElement({
+      action: { tool: 'click', effect: input.effect },
+      note: input.note,
+      writesText: false,
+      lookUp: () => this.page.inspect(input.ref),
+      describe: (facts) => this.say('action.click', { element: this.elementLabel(facts, input.target) }),
+      perform: (accept) => this.page.click(input.ref, accept),
+    });
   }
 
   private type(input: ToolInput<'type'>): Promise<ToolOutcome> {
-    const action: PermissionAction = { tool: 'type', effect: input.effect, pressEnter: input.press_enter };
-    const describe = (facts: ElementFacts): string =>
-      this.say(input.press_enter ? 'action.type_enter' : 'action.type', {
-        element: this.elementLabel(facts),
-        text: this.cardText(input.text, 1_000),
-      });
-    return this.onElement('type', input.ref, input.note, action, describe, (accept) =>
-      this.page.type(input.ref, input.text, input.press_enter, accept),
-    );
+    return this.onElement({
+      action: { tool: 'type', effect: input.effect, pressEnter: input.press_enter },
+      note: input.note,
+      writesText: true,
+      lookUp: () => this.page.inspect(input.ref),
+      describe: (facts) =>
+        this.say(input.press_enter ? 'action.type_enter' : 'action.type', {
+          element: this.elementLabel(facts),
+          text: this.cardText(input.text, 1_000),
+        }),
+      perform: (accept) => this.page.type(input.ref, input.text, input.press_enter, accept),
+    });
   }
 
   private clickAt(input: ToolInput<'click_at'>): Promise<ToolOutcome> {
-    const action: PermissionAction = { tool: 'click_at', effect: input.effect };
-    const place = { x: String(input.x), y: String(input.y) };
-    const described =
-      input.text === null
-        ? this.say('action.click_at', place)
-        : this.say('action.click_at_type', { ...place, text: this.cardText(input.text, 1_000) });
-    return this.onPoint(described, input.note, action, () => this.page.clickAt(input.x, input.y, input.text));
+    const lineBreak = /[\r\n]/;
+    return this.onElement({
+      action: { tool: 'click_at', effect: input.effect, pressEnter: lineBreak.test(input.text ?? '') },
+      note: input.note,
+      writesText: input.text !== null,
+      lookUp: () => this.page.inspectAt(input.x, input.y),
+      describe: (facts) => {
+        const element = this.elementLabel(facts, input.target);
+        return input.text === null
+          ? this.say('action.press_at', { element })
+          : this.say('action.press_at_type', { element, text: this.cardText(input.text, 1_000) });
+      },
+      perform: () => this.page.clickAt(input.x, input.y, input.text),
+    });
   }
 
   private drag(input: ToolInput<'drag'>): Promise<ToolOutcome> {
-    const action: PermissionAction = { tool: 'drag', effect: input.effect };
-    return this.onPoint(this.say('action.drag'), input.note, action, () =>
-      this.page.drag({ x: input.from_x, y: input.from_y }, { x: input.to_x, y: input.to_y }),
-    );
+    return this.onElement({
+      action: { tool: 'drag', effect: input.effect },
+      note: input.note,
+      writesText: false,
+      lookUp: () => this.page.inspectAt(input.from_x, input.from_y),
+      describe: (facts) => this.say('action.drag_element', { element: this.elementLabel(facts, input.target) }),
+      perform: () => this.page.drag({ x: input.from_x, y: input.from_y }, { x: input.to_x, y: input.to_y }),
+    });
   }
 
-  private async onElement(
-    tool: 'click' | 'type',
-    ref: string,
-    note: string,
-    action: PermissionAction,
-    describe: (facts: ElementFacts) => string,
-    perform: (accept?: PageDialog | 'any') => Promise<ActionResult>,
-  ): Promise<ToolOutcome> {
+  private async onElement(step: ElementStep): Promise<ToolOutcome> {
     const host = await this.currentHost();
     if (this.blockedHosts.has(host)) {
       return this.failure('SITE_BLOCKED');
     }
 
-    let facts = await this.page.inspect(ref);
+    let facts = await step.lookUp();
     if (facts === null) {
       return this.failure('ELEMENT_NOT_FOUND');
-    } else if (tool === 'type' && facts.isGuarded) {
+    } else if (step.writesText && facts.isGuarded) {
       return this.failure('PASSWORD_FIELD');
     }
 
-    let ask = (await this.decide(action, facts, host)).ask;
+    let ask = (await this.decide(step.action, facts, host)).ask;
     const maxApprovals = 3;
     for (let approvals = 0; ask; approvals += 1) {
       if (approvals === maxApprovals) {
         return this.failure('ELEMENT_NOT_FOUND', 'the element kept changing');
-      } else if (!(await this.approve(host, describe(facts)))) {
+      } else if (!(await this.approve(host, step.describe(facts)))) {
         return this.failure('USER_REJECTED');
       }
 
-      const again = await this.page.inspect(ref);
+      const again = await step.lookUp();
       if (again === null) {
         return this.failure('ELEMENT_NOT_FOUND');
-      } else if (tool === 'type' && again.isGuarded) {
+      } else if (step.writesText && again.isGuarded) {
         return this.failure('PASSWORD_FIELD');
       }
 
@@ -300,34 +319,16 @@ export class ToolRunner {
       facts = again;
     }
 
-    await this.saveStep(note);
+    await this.saveStep(step.note);
     const acceptAll = this.context.permissionLevel !== 'ask_every_time';
-    let result = await perform(acceptAll ? 'any' : undefined);
+    let result = await step.perform(acceptAll ? 'any' : undefined);
     if (!acceptAll && result.dialog !== undefined && ['confirm', 'prompt'].includes(result.dialog.type)) {
       if (!(await this.approveDialog(host, result.dialog.message))) {
         return this.failure('USER_REJECTED');
       }
-      result = await perform(result.dialog);
+      result = await step.perform(result.dialog);
     }
     return this.actionOutcome(result);
-  }
-
-  private async onPoint(
-    described: string,
-    note: string,
-    action: PermissionAction,
-    perform: () => Promise<ActionResult>,
-  ): Promise<ToolOutcome> {
-    const host = await this.currentHost();
-    if (this.blockedHosts.has(host)) {
-      return this.failure('SITE_BLOCKED');
-    }
-    const decision = await this.decide(action, null, host);
-    if (decision.ask && !(await this.approve(host, described))) {
-      return this.failure('USER_REJECTED');
-    }
-    await this.saveStep(note);
-    return this.actionOutcome(await perform());
   }
 
   private async logIn(input: ToolInput<'log_in'>): Promise<ToolOutcome> {
@@ -445,10 +446,16 @@ export class ToolRunner {
     this.step = note;
   }
 
-  private elementLabel(facts: ElementFacts): string {
-    const maxLength = 40;
-    const name = this.cardText(facts.name, maxLength);
-    return name === '' ? this.say('element.unnamed') : name;
+  private elementLabel(facts: ElementFacts, target?: string): string {
+    const maxNameLength = 40;
+    const name = this.cardText(facts.name, maxNameLength);
+    if (name !== '') {
+      return name;
+    }
+
+    const maxTargetLength = 60;
+    const description = this.cardText(target ?? '', maxTargetLength);
+    return description === '' ? this.say('element.unnamed') : this.say('element.described', { target: description });
   }
 
   private cardText(text: string, maxLength: number): string {

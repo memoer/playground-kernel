@@ -7,7 +7,7 @@ export type PermissionAction =
   | { tool: 'open_url'; effect: 'read' | 'change'; url: string }
   | { tool: 'click'; effect: 'read' | 'change' }
   | { tool: 'type'; effect: 'read' | 'change'; pressEnter: boolean }
-  | { tool: 'click_at'; effect: 'read' | 'change' }
+  | { tool: 'click_at'; effect: 'read' | 'change'; pressEnter: boolean }
   | { tool: 'drag'; effect: 'read' | 'change' }
   | { tool: 'log_in'; keptLogin: boolean }
   | { tool: 'read_page' }
@@ -69,8 +69,6 @@ export class PermissionPolicy {
       return { ask: true, rule: 'declared_change' };
     } else if (action.tool === 'open_url') {
       return this.decideOpenUrl(action.url, context);
-    } else if (action.tool === 'click_at' || action.tool === 'drag') {
-      return { ask: true, rule: 'unseen_target' };
     } else {
       return this.decideElement(action, facts, context);
     }
@@ -89,7 +87,7 @@ export class PermissionPolicy {
   }
 
   private decideElement(
-    action: { tool: 'click' } | { tool: 'type'; pressEnter: boolean },
+    action: { tool: 'click' | 'drag' } | { tool: 'click_at' | 'type'; pressEnter: boolean },
     facts: ElementFacts | null,
     context: PermissionContext,
   ): PermissionDecision {
@@ -99,7 +97,8 @@ export class PermissionPolicy {
 
     const name = this.normalize(facts.name);
     const patterns = this.patternsOf(context.words);
-    const clicking = action.tool === 'click';
+    const entering = 'pressEnter' in action && action.pressEnter;
+    const clicking = action.tool !== 'type' && !entering;
     const isLink = facts.tag === 'a' || facts.role === 'link';
     if (clicking && (isLink || facts.role === 'tab') && this.endsWithReadWord(name, patterns)) {
       return { ask: false, rule: 'read_name' };
@@ -112,10 +111,10 @@ export class PermissionPolicy {
 
     if (clicking) {
       return { ask: false, rule: 'no_change_word' };
-    } else if (action.pressEnter && facts.formMethod !== null) {
+    } else if (entering && facts.formMethod !== null) {
       return { ask: !(facts.formMethod === 'get' || facts.isSearch), rule: 'form_submit' };
     } else {
-      return { ask: action.pressEnter ? !facts.isSearch : !context.hostApproved, rule: 'typing' };
+      return { ask: entering ? !facts.isSearch : !context.hostApproved, rule: 'typing' };
     }
   }
 

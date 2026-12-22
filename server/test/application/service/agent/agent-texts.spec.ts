@@ -16,10 +16,9 @@ const values: Record<string, string> = {
   site: 'T',
   method: 'D',
   text: 'X',
-  x: '1',
-  y: '2',
   url: 'U',
   request: 'R',
+  target: 'G',
 };
 
 describe('AgentTextBook', () => {
@@ -55,12 +54,13 @@ describe('AgentTextBook', () => {
       'action.click',
       'action.type',
       'action.type_enter',
-      'action.click_at',
-      'action.click_at_type',
-      'action.drag',
       'action.open_url',
       'action.log_in',
       'element.unnamed',
+      'action.press_at',
+      'action.press_at_type',
+      'action.drag_element',
+      'element.described',
       'question.approve_dialog',
       'question.confirm_site',
       'question.confirm_login_host',
@@ -144,16 +144,28 @@ describe('AgentTextBook', () => {
       expect(description('finish')).toContain('웹에서 할 일이 없는 메시지에 답할 때도');
     });
 
-    it.each(['prompt.system', 'prompt.level.ask_before_changes', 'tool.ask_user', 'tool.finish'])(
-      '[when]:the seeded database is loaded, [then]:%s has its newest version at 2',
-      async (key) => {
-        const { rows } = await sql<{
-          version: number;
-        }>`SELECT max(version) AS version FROM agent_texts WHERE key = ${key}`.execute(db);
+    it.each([
+      ['prompt.system', 2],
+      ['prompt.level.ask_before_changes', 3],
+      ['tool.ask_user', 2],
+      ['tool.finish', 2],
+    ])('[when]:the seeded database is loaded, [then]:%s has its newest version at %i', async (key, version) => {
+      const { rows } = await sql<{
+        version: number;
+      }>`SELECT max(version) AS version FROM agent_texts WHERE key = ${key}`.execute(db);
 
-        expect(rows[0]?.version).toBe(2);
-      },
-    );
+      expect(rows[0]?.version).toBe(version);
+    });
+
+    it('[when]:the ask_before_changes level is read, [then]:a position click follows the same rule as a ref click', async () => {
+      const texts = await new AgentTextBook(new AgentTextAdapter(db)).load();
+
+      const level = texts.level('ask_before_changes');
+
+      expect(level).toBe(
+        '사이트의 데이터를 바꾸는 동작(effect 가 change)과, 이름이나 주소에 삭제나 결제처럼 바꾸는 말이 있는 버튼은 코드가 사용자에게 먼저 묻습니다. 거절하면 USER_REJECTED 가 옵니다. 그 밖의 버튼은 ref 로 누르든 화면 좌표로 누르든 묻지 않고 누르고, 사이트가 띄우는 확인 창도 묻지 않고 수락합니다. 그래서 "확인"처럼 이름에 드러나지 않아도 누르면 데이터가 바뀌는 버튼은 effect 를 change 로 적습니다. read 로 적은 동작에 질문이 와도 정상이며 피해 가지 않습니다.',
+      );
+    });
 
     it.each(toolNames)(
       '[when]:the %s tool is loaded, [then]:its description is longer than 20 characters',
@@ -173,6 +185,10 @@ describe('AgentTextBook', () => {
       ['notice.login_remembered', '로그인 상태를 기억해 둘게요. 언제든 지울 수 있어요.'],
       ['question.live_view_login', 'D 로그인을 직접 해 주세요.'],
       ['reminder.finish_now', '지금까지 확인한 내용으로 finish 를 불러라'],
+      ['action.press_at', "'E' 부분을 누르려고 해요."],
+      ['action.press_at_type', "'E' 부분을 누르고 'X'라고 입력하려고 해요."],
+      ['action.drag_element', "'E' 부분을 끌어다 놓으려고 해요."],
+      ['element.described', 'G(화면에서 보이는 모습)'],
     ] as [SentenceKey, string][])(
       '[when]:%s is said, [then]:it reads as the contract fixes it',
       async (key, wording) => {

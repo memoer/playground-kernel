@@ -52,6 +52,7 @@ export interface BrowserPage {
   read(part: number): Promise<PageView>;
   look(): Promise<string>;
   inspect(ref: string): Promise<ElementFacts | null>;
+  inspectAt(x: number, y: number): Promise<ElementFacts | null>;
   click(ref: string, acceptDialog?: PageDialog | 'any'): Promise<ActionResult>;
   type(ref: string, text: string, pressEnter: boolean, acceptDialog?: PageDialog | 'any'): Promise<ActionResult>;
   clickAt(x: number, y: number, text: string | null): Promise<ActionResult>;

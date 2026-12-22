@@ -13,6 +13,11 @@ const ok = { status: 200, body: {} };
 const noContent = { status: 204 };
 const notFound = { status: 404, body: { message: 'gone' } };
 
+const EXECUTE = '/browsers/sess-1/playwright/execute';
+const CLICK = '/browsers/sess-1/computer/click_mouse';
+const COMPUTER = /^\/browsers\/sess-1\/computer\//;
+const measured = (x: number, y: number) => ({ status: 200, body: { success: true, result: { x, y } } });
+
 describe('KernelBrowsers', () => {
   const stub = new StubKernel();
 
@@ -24,6 +29,10 @@ describe('KernelBrowsers', () => {
   });
 
   let driver: KernelBrowsers;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     stub.reset();
@@ -206,13 +215,14 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:the connection drops on a click, [then]:the click is sent once and the result is connection_lost', async () => {
-      stub.on('POST', '/browsers/sess-1/computer/click_mouse', 'drop', ok);
+      stub.on('POST', EXECUTE, measured(0, 87));
+      stub.on('POST', CLICK, 'drop', ok);
       const session = await open();
 
       const result = await session.clickMouse(10, 20);
 
       expect(result).toEqual({ ok: false, code: 'connection_lost' });
-      expect(stub.called('POST', '/browsers/sess-1/computer/click_mouse')).toHaveLength(1);
+      expect(stub.called('POST', CLICK)).toHaveLength(1);
     });
 
     it('[when]:a snapshot is repeatable and the connection drops once, [then]:it is sent again and succeeds', async () => {
@@ -298,15 +308,51 @@ describe('KernelBrowsers', () => {
       expect(stub.called('POST', '/browsers/sess-1/computer/type')).toHaveLength(1);
     });
 
-    it('[when]:mouse calls are made, [then]:drag, scroll and type carry their bodies', async () => {
-      stub.on('POST', /^\/browsers\/sess-1\/computer\//, noContent);
+    it('[when]:the page starts below the screen top, [then]:a click is sent at the screen point', async () => {
+      stub.on('POST', EXECUTE, measured(0, 87));
+      stub.on('POST', CLICK, noContent);
+      const session = await open();
+
+      await session.clickMouse(10, 20);
+
+      expect(stub.called('POST', CLICK)[0]?.body).toEqual({ x: 10, y: 107 });
+    });
+
+    it('[when]:the page starts below the screen top, [then]:both ends of a drag move with it', async () => {
+      stub.on('POST', EXECUTE, measured(0, 87));
+      stub.on('POST', COMPUTER, noContent);
+      const session = await open();
+
+      await session.dragMouse({ x: 1, y: 2 }, { x: 3, y: 4 });
+
+      expect(stub.requests.at(-1)?.body).toEqual({
+        path: [
+          [1, 89],
+          [3, 91],
+        ],
+      });
+    });
+
+    it('[when]:the page starts below the screen top, [then]:the scroll point moves and the steps do not', async () => {
+      stub.on('POST', EXECUTE, measured(0, 87));
+      stub.on('POST', COMPUTER, noContent);
+      const session = await open();
+
+      await session.scrollMouse(5, 6, 3);
+
+      expect(stub.requests.at(-1)?.body).toEqual({ x: 5, y: 93, delta_y: 3 });
+    });
+
+    it('[when]:the page fills the screen, [then]:drag, scroll and type carry their bodies unchanged', async () => {
+      stub.on('POST', EXECUTE, measured(0, 0));
+      stub.on('POST', COMPUTER, noContent);
       const session = await open();
 
       await session.dragMouse({ x: 1, y: 2 }, { x: 3, y: 4 });
       await session.scrollMouse(5, 6, 3);
       await session.typeText('hi');
 
-      expect(stub.requests.slice(-3).map((request) => request.body)).toEqual([
+      expect(stub.called('POST', COMPUTER).map((request) => request.body)).toEqual([
         {
           path: [
             [1, 2],
@@ -316,6 +362,91 @@ describe('KernelBrowsers', () => {
         { x: 5, y: 6, delta_y: 3 },
         { text: 'hi' },
       ]);
+    });
+
+    it('[when]:the window frame has an odd width, [then]:the click is sent at whole numbers', async () => {
+      stub.on('POST', EXECUTE, measured(0.5, 87));
+      stub.on('POST', CLICK, noContent);
+      const session = await open();
+
+      await session.clickMouse(10, 20);
+
+      expect(stub.called('POST', CLICK)[0]?.body).toEqual({ x: 11, y: 107 });
+    });
+
+    it('[when]:the offset changes between two clicks, [then]:each click uses the one measured before it', async () => {
+      stub.on('POST', EXECUTE, measured(0, 87), measured(0, 123));
+      stub.on('POST', CLICK, noContent);
+      const session = await open();
+
+      await session.clickMouse(10, 20);
+      await session.clickMouse(10, 20);
+
+      expect(stub.called('POST', CLICK).map((request) => request.body)).toEqual([
+        { x: 10, y: 107 },
+        { x: 10, y: 143 },
+      ]);
+    });
+
+    it('[when]:the offset is measured, [then]:it is the window position plus the frame around the page', async () => {
+      stub.on('POST', EXECUTE, measured(0, 0));
+      stub.on('POST', CLICK, noContent);
+      const session = await open();
+      await session.clickMouse(10, 20);
+      const sent = stub.called('POST', EXECUTE)[0]?.body as { code: string };
+      vi.stubGlobal('screenX', 3);
+      vi.stubGlobal('screenY', 4);
+      vi.stubGlobal('outerWidth', 1290);
+      vi.stubGlobal('innerWidth', 1280);
+      vi.stubGlobal('outerHeight', 887);
+      vi.stubGlobal('innerHeight', 800);
+      const page = { evaluate: (inPage: () => unknown) => Promise.resolve(inPage()) };
+      const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor as FunctionConstructor;
+
+      const offset: unknown = await new AsyncFunction('page', sent.code)(page);
+
+      expect(offset).toEqual({ x: 8, y: 91 });
+    });
+
+    it.each([
+      { mouse: 'click', call: (session: BrowserSession) => session.clickMouse(10, 20) },
+      { mouse: 'drag', call: (session: BrowserSession) => session.dragMouse({ x: 1, y: 2 }, { x: 3, y: 4 }) },
+      { mouse: 'scroll', call: (session: BrowserSession) => session.scrollMouse(5, 6, 3) },
+    ])(
+      '[when]:measuring fails before a $mouse, [then]:that result is returned and no mouse call is sent',
+      async ({ call }) => {
+        stub.on('POST', EXECUTE, notFound);
+        stub.on('POST', COMPUTER, noContent);
+        const session = await open();
+
+        expect(await call(session)).toEqual({ ok: false, code: 'browser_gone' });
+        expect(stub.called('POST', COMPUTER)).toHaveLength(0);
+      },
+    );
+
+    it('[when]:the connection drops once while measuring, [then]:it is measured again and the click is sent', async () => {
+      stub.on('POST', EXECUTE, 'drop', measured(0, 87));
+      stub.on('POST', CLICK, noContent);
+      const session = await open();
+
+      await session.clickMouse(10, 20);
+
+      expect(stub.called('POST', EXECUTE)).toHaveLength(2);
+      expect(stub.called('POST', CLICK)[0]?.body).toEqual({ x: 10, y: 107 });
+    });
+
+    it('[when]:the run is cancelled while measuring, [then]:the request is abandoned and no click is sent', async () => {
+      stub.on('POST', EXECUTE, 'hang');
+      stub.on('POST', CLICK, noContent);
+      const session = await open();
+      const cancel = new AbortController();
+
+      const pending = session.clickMouse(10, 20, cancel.signal);
+      await vi.waitFor(() => expect(stub.called('POST', EXECUTE)).toHaveLength(1));
+      cancel.abort();
+
+      expect(await pending).toEqual({ ok: false, code: 'connection_lost' });
+      expect(stub.called('POST', CLICK)).toHaveLength(0);
     });
 
     it('[when]:a live view link is asked, [then]:it is a control link of 600 seconds and the other urls are dropped', async () => {
@@ -377,6 +508,7 @@ describe('KernelBrowsers', () => {
     ])(
       '[when]:the connection drops on a $call, [then]:it is sent once and the result is connection_lost',
       async ({ path, act }) => {
+        stub.on('POST', EXECUTE, measured(0, 87));
         stub.on('POST', path, 'drop', ok);
         const session = await open();
 
@@ -388,6 +520,7 @@ describe('KernelBrowsers', () => {
     );
 
     it('[when]:the browser answers 404 to a click, [then]:the result is browser_gone', async () => {
+      stub.on('POST', EXECUTE, measured(0, 87));
       stub.on('POST', '/browsers/sess-1/computer/click_mouse', notFound);
       const session = await open();
 

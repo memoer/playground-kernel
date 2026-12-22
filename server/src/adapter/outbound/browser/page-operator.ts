@@ -57,48 +57,17 @@ interface OperatorTimes {
 }
 
 export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
-  private readonly logger = new Logger(PageOperator.name);
-  private readonly times: OperatorTimes;
-
-  public constructor(
-    private readonly session: BrowserSession,
-    private readonly reader: PageReader,
-    times: Partial<OperatorTimes> = {},
-  ) {
-    const defaultTimes: OperatorTimes = {
-      navigationMs: 20_000,
-      actionMs: 5_000,
-      changeWaitMs: 3_000,
-      changePollMs: 300,
-    };
-    this.times = { ...defaultTimes, ...times };
-  }
-
-  public async open(url: string): Promise<PageView> {
-    const navigation = await this.navigate(url);
-    if (navigation.failed) {
-      return { status: 'unreachable', url, title: '', text: '', part: 1, parts: 1, links: [] };
+  private static readonly RENDERED_CHILDREN_OF = `(node) => {
+    if (node.shadowRoot) {
+      return Array.from(node.shadowRoot.childNodes);
+    } else if (node.tagName === 'SLOT' && node.assignedNodes().length > 0) {
+      return node.assignedNodes();
+    } else {
+      return Array.from(node.childNodes);
     }
-    const view = await this.reader.read(1);
-    if (view.status === 'secret_on_page') {
-      return view;
-    }
-    const status = PageStatusClassifier.classify({
-      responseStatus: navigation.responseStatus,
-      title: view.title,
-      proxyErrorHeader: navigation.proxyErrorHeader,
-      navigationFailed: view.status === 'unreachable',
-      captchaShown: view.status === 'captcha',
-    });
-    return { ...view, status: status.status, symptom: status.symptom };
-  }
+  }`;
 
-  public async currentUrl(): Promise<string> {
-    return this.evaluate(z.string(), 'return page.url();');
-  }
-
-  public async inspect(ref: string): Promise<ElementFacts | null> {
-    const factsOfElement = String.raw`(el) => {
+  private static readonly FACTS_OF_ELEMENT = String.raw`(el, attributesOnly) => {
     const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
     const tag = el.tagName.toLowerCase();
     const type = tag === 'input' || tag === 'button' ? String(el.type || '').toLowerCase() : null;
@@ -106,6 +75,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       const style = getComputedStyle(node);
       return style.display === 'none' || style.visibility === 'hidden' || node.getAttribute('aria-hidden') === 'true';
     };
+    const childrenOf = ${PageOperator.RENDERED_CHILDREN_OF};
     const textOf = (node, depth) => {
       if (node.nodeType === 3) {
         return node.textContent;
@@ -116,7 +86,7 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       }
 
       let text = '';
-      for (const child of node.childNodes) {
+      for (const child of childrenOf(node)) {
         const inline = child.nodeType !== 1 || getComputedStyle(child).display.startsWith('inline');
         text += textOf(child, depth + 1) + (inline ? '' : ' ');
       }
@@ -131,13 +101,13 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
     if (!name && el.labels && el.labels.length > 0) {
       name = clean(Array.from(el.labels).map((label) => textOf(label, 0)).join(' '));
     }
-    if (!name && tag === 'input' && type === 'image') {
+    if (!name && (tag === 'img' || (tag === 'input' && type === 'image'))) {
       name = clean(el.getAttribute('alt'));
     }
     if (!name && tag === 'input' && ['submit', 'button', 'reset'].includes(type)) {
       name = clean(el.getAttribute('value'));
     }
-    if (!name && !['input', 'select', 'textarea'].includes(tag)) {
+    if (!name && !attributesOnly && !['input', 'select', 'textarea'].includes(tag)) {
       name = clean(textOf(el, 0));
     }
     name = name || clean(el.getAttribute('title'));
@@ -192,6 +162,48 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
 
     return { name, tag, role, inputType: type, href, formMethod, formAction, isSearch, isGuarded };
   }`;
+
+  private readonly logger = new Logger(PageOperator.name);
+  private readonly times: OperatorTimes;
+
+  public constructor(
+    private readonly session: BrowserSession,
+    private readonly reader: PageReader,
+    times: Partial<OperatorTimes> = {},
+  ) {
+    const defaultTimes: OperatorTimes = {
+      navigationMs: 20_000,
+      actionMs: 5_000,
+      changeWaitMs: 3_000,
+      changePollMs: 300,
+    };
+    this.times = { ...defaultTimes, ...times };
+  }
+
+  public async open(url: string): Promise<PageView> {
+    const navigation = await this.navigate(url);
+    if (navigation.failed) {
+      return { status: 'unreachable', url, title: '', text: '', part: 1, parts: 1, links: [] };
+    }
+    const view = await this.reader.read(1);
+    if (view.status === 'secret_on_page') {
+      return view;
+    }
+    const status = PageStatusClassifier.classify({
+      responseStatus: navigation.responseStatus,
+      title: view.title,
+      proxyErrorHeader: navigation.proxyErrorHeader,
+      navigationFailed: view.status === 'unreachable',
+      captchaShown: view.status === 'captcha',
+    });
+    return { ...view, status: status.status, symptom: status.symptom };
+  }
+
+  public async currentUrl(): Promise<string> {
+    return this.evaluate(z.string(), 'return page.url();');
+  }
+
+  public async inspect(ref: string): Promise<ElementFacts | null> {
     return this.evaluate(
       elementFactsSchema,
       `
@@ -199,7 +211,111 @@ export class PageOperator implements Omit<BrowserPage, 'read' | 'look'> {
       if ((await locator.count()) === 0) {
         return null;
       }
-      const facts = await locator.first().evaluate(${factsOfElement}, undefined, { timeout: ${this.times.actionMs} });
+      const facts = await locator.first().evaluate(${PageOperator.FACTS_OF_ELEMENT}, undefined, { timeout: ${this.times.actionMs} });
+      return { ...facts, pageUrl: page.url() };
+    `,
+    );
+  }
+
+  public async inspectAt(x: number, y: number): Promise<ElementFacts | null> {
+    const hitAt = `({ x, y }) => {
+    let hit = document.elementFromPoint(x, y);
+    while (hit && hit.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === hit) {
+        break;
+      }
+      hit = inner;
+    }
+
+    const range = document.createRange();
+    const slotted = Array.from(hit ? hit.childNodes : []).find((node) => {
+      if (node.nodeType !== 3 || !node.assignedSlot) {
+        return false;
+      }
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).some(
+        (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+      );
+    });
+    return slotted ? slotted.assignedSlot : hit;
+  }`;
+    const pointInFrame = `(frame, { x, y }) => {
+    const box = frame.getBoundingClientRect();
+    const style = getComputedStyle(frame);
+    const scaleOf = (shown, laidOut) => (shown > 0 && laidOut > 0 ? shown / laidOut : 1);
+    return {
+      x: (x - box.left) / scaleOf(box.width, frame.offsetWidth) - frame.clientLeft - parseFloat(style.paddingLeft),
+      y: (y - box.top) / scaleOf(box.height, frame.offsetHeight) - frame.clientTop - parseFloat(style.paddingTop),
+    };
+  }`;
+    const factsOfTarget = `(hit) => {
+    const factsOfElement = ${PageOperator.FACTS_OF_ELEMENT};
+    const chain = [];
+    for (let node = hit; node; node = node.assignedSlot || node.parentElement || node.getRootNode().host) {
+      chain.push(node);
+    }
+
+    const controlSelector =
+      'a[href], button, input, select, textarea, summary, label, option, [contenteditable=""], [contenteditable="true"], ' +
+      '[role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], ' +
+      '[role="option"], [role="treeitem"], [role="checkbox"], [role="radio"], [role="switch"]';
+    const pressable = chain.find((node) => node.matches(controlSelector + ', [onclick]'));
+    const control = pressable && pressable.tagName === 'LABEL' ? pressable.control : null;
+
+    const isPointer = (node) => getComputedStyle(node).cursor === 'pointer';
+    const pointed = chain.find((node, index) => {
+      const parent = chain[index + 1];
+      const isPage = node === document.body || node === document.documentElement;
+      return !isPage && isPointer(node) && !(parent && isPointer(parent));
+    });
+
+    const childrenOf = ${PageOperator.RENDERED_CHILDREN_OF};
+    const leaf = childrenOf(hit).every((node) => node.nodeType !== 1) ? hit : null;
+    const target = control || pressable || pointed || leaf;
+    if (!target) {
+      const facts = factsOfElement(hit);
+      const isPage = hit === document.body || hit === document.documentElement;
+      const name = !isPage && facts.name.length <= 60 ? facts.name : '';
+      return { ...facts, name, href: null, formMethod: null, formAction: null };
+    }
+
+    const facts = factsOfElement(target);
+    if (target === control || target.matches(controlSelector)) {
+      return facts;
+    }
+    const part = chain
+      .slice(0, chain.indexOf(target))
+      .map((node) => factsOfElement(node, node !== leaf).name)
+      .find((name) => name !== '');
+    if (!part || facts.name.startsWith(part)) {
+      return facts;
+    }
+    const name = facts.name ? part + ' (' + facts.name + ')' : part;
+    return { ...facts, name: name.slice(0, 200) };
+  }`;
+    const frameDepthLimit = 5;
+    return this.evaluate(
+      elementFactsSchema,
+      `
+      let point = ${JSON.stringify({ x, y })};
+      let hit = (await page.evaluateHandle(${hitAt}, point)).asElement();
+      if (hit === null) {
+        return null;
+      }
+      for (let depth = 0; depth < ${frameDepthLimit}; depth += 1) {
+        const frame = await hit.contentFrame();
+        if (frame === null) {
+          break;
+        }
+        point = await hit.evaluate(${pointInFrame}, point);
+        const inner = (await frame.evaluateHandle(${hitAt}, point)).asElement();
+        if (inner === null) {
+          break;
+        }
+        hit = inner;
+      }
+      const facts = await hit.evaluate(${factsOfTarget});
       return { ...facts, pageUrl: page.url() };
     `,
     );

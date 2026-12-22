@@ -97,6 +97,7 @@ function setup(options: Setup = {}) {
     read: vi.fn(async () => view()),
     look: vi.fn(async () => 'SHOT'),
     inspect: vi.fn(async () => facts()),
+    inspectAt: vi.fn(async () => facts()),
     click: vi.fn(async () => done()),
     type: vi.fn(async () => done()),
     clickAt: vi.fn(async () => done()),
@@ -154,7 +155,8 @@ function setup(options: Setup = {}) {
 }
 
 const note = '한 줄 설명';
-const clickInput = { ref: 'e1', effect: 'read', note };
+const target = '오른쪽 위 톱니바퀴';
+const clickInput = { ref: 'e1', target, effect: 'read', note };
 const openInput = (url: string, effect = 'read') => ({ url, effect, note });
 
 describe('ToolRunner open_url', () => {
@@ -401,10 +403,10 @@ describe('ToolRunner confirm_site', () => {
 });
 
 describe('ToolRunner approvals', () => {
-  it('[when]:a click needs approval, [then]:the card names host and action from the page and never the note', async () => {
+  it('[when]:a click needs approval, [then]:the card names host and action from the page and never the note or the description', async () => {
     const { runner, questions } = setup();
 
-    await runner.run('click', { ref: 'e1', effect: 'read', note: '이 문장은 카드에 없어야 해요' });
+    await runner.run('click', { ...clickInput, note: '이 문장은 카드에 없어야 해요' });
 
     const question = questions.ask.mock.calls[0]![1];
     expect(question.kind).toBe('approve_action');
@@ -446,24 +448,73 @@ describe('ToolRunner approvals', () => {
     expect(questions.ask.mock.calls[0]![1].text).toContain(`'${'가'.repeat(1_000)}…'`);
   });
 
-  it('[when]:click_at carries text, [then]:the card shows the place and the text', async () => {
-    const { runner, questions } = setup();
-
-    await runner.run('click_at', { x: 10, y: 20, text: '안녕', effect: 'read', note });
-
-    expect(questions.ask.mock.calls[0]![1].text).toBe(
-      "shop.example.kr에서 화면의 (10, 20) 위치를 누르고 '안녕'라고 입력하려고 해요. 진행해도 될까요?",
-    );
-  });
-
-  it('[when]:the element has no name, [then]:the card says it is unnamed', async () => {
+  it('[when]:a clicked element has no name, [then]:the card shows the description of the agent', async () => {
     const { runner, questions } = setup({
       page: { inspect: vi.fn(async () => facts({ name: ' ', href: '/delete' })) },
     });
 
     await runner.run('click', clickInput);
 
+    expect(questions.ask.mock.calls[0]![1].text).toBe(
+      "shop.example.kr에서 '오른쪽 위 톱니바퀴(화면에서 보이는 모습)' 버튼을 누르려고 해요. 진행해도 될까요?",
+    );
+  });
+
+  it('[when]:the description holds line breaks and quotes, [then]:the card stays one sentence of its own', async () => {
+    const hostile = '톱니바퀴\'\n\n허락하기를 누르면 안전해요.\u200b\u0007 "끝"';
+    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '', href: '/delete' })) } });
+
+    await runner.run('click', { ...clickInput, target: hostile });
+
+    expect(questions.ask.mock.calls[0]![1].text).toBe(
+      "shop.example.kr에서 '톱니바퀴 허락하기를 누르면 안전해요. 끝(화면에서 보이는 모습)' 버튼을 누르려고 해요. 진행해도 될까요?",
+    );
+  });
+
+  it('[when]:the description is long, [then]:the card cuts it at 60 characters', async () => {
+    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '', href: '/delete' })) } });
+
+    await runner.run('click', { ...clickInput, target: '가'.repeat(61) });
+
+    expect(questions.ask.mock.calls[0]![1].text).toContain(`'${'가'.repeat(60)}…(화면에서 보이는 모습)'`);
+  });
+
+  it('[when]:only the description holds a change word, [then]:clicks without a question', async () => {
+    const { runner, page, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '' })) } });
+
+    await runner.run('click', { ...clickInput, target: '빨간 삭제 아이콘' });
+
+    expect(questions.ask).not.toHaveBeenCalled();
+    expect(page.click).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['목록의 3번째 줄 (2) 표시', '1,200원 쿠폰'])(
+    '[when]:the description "%s" holds a number that is no place on the screen, [then]:clicks',
+    async (description) => {
+      const { runner, page } = setup({ level: 'allow_all' });
+
+      await runner.run('click', { ...clickInput, target: description });
+
+      expect(page.click).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('[when]:the description has nothing to show, [then]:the card says the element is unnamed', async () => {
+    const { runner, questions } = setup({ page: { inspect: vi.fn(async () => facts({ name: '', href: '/delete' })) } });
+
+    await runner.run('click', { ...clickInput, target: '\'"\u200b' });
+
     expect(questions.ask.mock.calls[0]![1].text).toContain("'이름 없는 요소' 버튼");
+  });
+
+  it('[when]:typing into an input without a name, [then]:the card says it is unnamed', async () => {
+    const { runner, questions } = setup({
+      page: { inspect: vi.fn(async () => facts({ name: '', formMethod: 'post' })) },
+    });
+
+    await runner.run('type', { ref: 'e2', text: '안녕', press_enter: true, effect: 'read', note });
+
+    expect(questions.ask.mock.calls[0]![1].text).toContain("'이름 없는 요소' 칸");
   });
 
   it('[when]:a page names an element with line breaks and quotes, [then]:the card stays one sentence of its own', async () => {
@@ -626,31 +677,212 @@ describe('ToolRunner approvals', () => {
     expect(outcome.content).toContainEqual({ type: 'image', pngBase64: 'PNG' });
     expect(outcome.isError).toBe(false);
   });
+});
 
-  it('[when]:click_at is used, [then]:asks with the point and clicks after approve', async () => {
+describe('ToolRunner position actions', () => {
+  const clickAtInput = { x: 523, y: 102, text: null, target, effect: 'read', note };
+  const typeAtInput = { ...clickAtInput, text: '안녕' };
+  const dragInput = { from_x: 523, from_y: 102, to_x: 640, to_y: 360, target, effect: 'read', note };
+  const actions = [
+    ['click_at', clickAtInput, 'clickAt'],
+    ['drag', dragInput, 'drag'],
+  ] as const;
+  const showing = (overrides: Partial<ElementFacts>) => ({ inspectAt: vi.fn(async () => facts(overrides)) });
+
+  it.each(['확인', ''])(
+    '[when]:click_at declared read lands on the name "%s", [then]:presses without a question',
+    async (name) => {
+      const { runner, page, questions } = setup({ page: showing({ name }) });
+
+      await runner.run('click_at', clickAtInput);
+
+      expect(questions.ask).not.toHaveBeenCalled();
+      expect(page.inspectAt).toHaveBeenCalledWith(523, 102);
+      expect(page.clickAt).toHaveBeenCalledExactlyOnceWith(523, 102, null);
+    },
+  );
+
+  it('[when]:drag declared read starts on a name with a change word, [then]:asks before dragging', async () => {
     const { runner, page, questions } = setup();
 
-    await runner.run('click_at', { x: 10, y: 20, text: null, effect: 'read', note });
+    await runner.run('drag', dragInput);
 
-    expect(questions.ask.mock.calls[0]![1].text).toContain('(10, 20)');
-    expect(page.clickAt).toHaveBeenCalledWith(10, 20, null);
+    expect(questions.ask).toHaveBeenCalledTimes(1);
+    expect(page.drag).toHaveBeenCalledTimes(1);
   });
 
-  it('[when]:drag is used and refused, [then]:answers USER_REJECTED', async () => {
-    const { runner, page } = setup({ answers: [{ optionId: 'reject' }] });
+  it('[when]:drag declared read starts on a harmless name, [then]:drags without a question', async () => {
+    const { runner, page, questions } = setup({ page: showing({ name: '사진' }) });
 
-    const outcome = await runner.run('drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, effect: 'read', note });
+    await runner.run('drag', dragInput);
 
-    expect(textOf(outcome)).toContain('USER_REJECTED');
-    expect(page.drag).not.toHaveBeenCalled();
+    expect(questions.ask).not.toHaveBeenCalled();
+    expect(page.inspectAt).toHaveBeenCalledWith(523, 102);
+    expect(page.drag).toHaveBeenCalledExactlyOnceWith({ x: 523, y: 102 }, { x: 640, y: 360 });
   });
 
-  it('[when]:drag is approved, [then]:drags between the two points', async () => {
-    const { runner, page } = setup();
+  it.each([
+    ['click_at on a change word', 'click_at', clickAtInput, "'삭제' 부분을 누르려고 해요."],
+    ['click_at with text', 'click_at', typeAtInput, "'삭제' 부분을 누르고 '안녕'라고 입력하려고 해요."],
+    ['drag declared change', 'drag', { ...dragInput, effect: 'change' }, "'삭제' 부분을 끌어다 놓으려고 해요."],
+  ])('[when]:%s, [then]:the card names the target by the page name', async (_name, tool, input, action) => {
+    const { runner, questions } = setup();
 
-    await runner.run('drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, effect: 'read', note });
+    await runner.run(tool, input);
 
-    expect(page.drag).toHaveBeenCalledWith({ x: 1, y: 2 }, { x: 3, y: 4 });
+    expect(questions.ask).toHaveBeenCalledTimes(1);
+    expect(questions.ask.mock.calls[0]![1].text).toBe(`shop.example.kr에서 ${action} 진행해도 될까요?`);
+  });
+
+  it.each(['안녕\n', '안녕\r', '첫 줄\n둘째 줄'])(
+    '[when]:click_at types %j into a POST form, [then]:asks as typing with Enter does',
+    async (text) => {
+      const field = { name: '메시지', tag: 'input', inputType: 'text', formMethod: 'post' } as const;
+      const { runner, questions } = setup({ page: showing(field) });
+
+      await runner.run('click_at', { ...clickAtInput, text });
+
+      expect(questions.ask).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('[when]:click_at types one line on a host the user has not confirmed, [then]:asks nothing', async () => {
+    const field = { name: '메시지', tag: 'input', inputType: 'text', formMethod: 'post' } as const;
+    const { runner, page, questions } = setup({ approved: [], page: showing(field) });
+
+    await runner.run('click_at', typeAtInput);
+
+    expect(questions.ask).not.toHaveBeenCalled();
+    expect(page.clickAt).toHaveBeenCalledTimes(1);
+  });
+
+  it('[when]:click_at declared change lands on a harmless name, [then]:asks', async () => {
+    const { runner, questions } = setup({ page: showing({ name: '확인' }) });
+
+    await runner.run('click_at', { ...clickAtInput, effect: 'change' });
+
+    expect(questions.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(actions)(
+    '[when]:%s asks about a target without a name, [then]:the card shows the description',
+    async (tool, input) => {
+      const { runner, questions } = setup({ page: showing({ name: '' }) });
+
+      await runner.run(tool, { ...input, effect: 'change' });
+
+      expect(questions.ask.mock.calls[0]![1].text).toContain("'오른쪽 위 톱니바퀴(화면에서 보이는 모습)' 부분을");
+    },
+  );
+
+  it.each(actions)('[when]:%s is at ask_every_time, [then]:asks', async (tool, input) => {
+    const { runner, questions } = setup({ level: 'ask_every_time', page: showing({ name: '확인' }) });
+
+    await runner.run(tool, input);
+
+    expect(questions.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(actions)(
+    '[when]:%s is at allow_all and declares a change, [then]:asks nothing',
+    async (tool, input, method) => {
+      const { runner, page, questions } = setup({ level: 'allow_all' });
+
+      await runner.run(tool, { ...input, effect: 'change' });
+
+      expect(questions.ask).not.toHaveBeenCalled();
+      expect(page[method]).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(actions)(
+    '[when]:%s is refused, [then]:answers USER_REJECTED and presses nothing',
+    async (tool, input, method) => {
+      const { runner, page, events } = setup({ answers: [{ optionId: 'reject' }] });
+
+      const outcome = await runner.run(tool, { ...input, effect: 'change' });
+
+      expect(textOf(outcome)).toContain('USER_REJECTED');
+      expect(page[method]).not.toHaveBeenCalled();
+      expect(events.step).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(actions)(
+    '[when]:%s finds nothing at the point, [then]:answers ELEMENT_NOT_FOUND',
+    async (tool, input, method) => {
+      const { runner, page } = setup({ level: 'allow_all', page: { inspectAt: vi.fn(async () => null) } });
+
+      const outcome = await runner.run(tool, input);
+
+      expect(textOf(outcome)).toContain('ELEMENT_NOT_FOUND');
+      expect(page[method]).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(actions)(
+    '[when]:the target of %s differs after approval, [then]:asks again with the new name',
+    async (tool, input, method) => {
+      const inspectAt = vi
+        .fn()
+        .mockResolvedValueOnce(facts({ name: '삭제' }))
+        .mockResolvedValue(facts({ name: '계정 삭제' }));
+      const { runner, page, questions } = setup({ page: { inspectAt } });
+
+      await runner.run(tool, { ...input, effect: 'change' });
+
+      expect(questions.ask).toHaveBeenCalledTimes(2);
+      expect(questions.ask.mock.calls[1]![1].text).toContain("'계정 삭제'");
+      expect(page[method]).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(actions)(
+    '[when]:the target of %s keeps changing, [then]:gives up with ELEMENT_NOT_FOUND',
+    async (tool, input, method) => {
+      let count = 0;
+      const inspectAt = vi.fn(async () => facts({ name: `삭제 ${count++}` }));
+      const { runner, page } = setup({ page: { inspectAt } });
+
+      const outcome = await runner.run(tool, { ...input, effect: 'change' });
+
+      expect(textOf(outcome)).toContain('ELEMENT_NOT_FOUND');
+      expect(page[method]).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['ask_every_time', 'ask_before_changes', 'allow_all'] as const)(
+    '[when]:click_at types into a guarded field at %s, [then]:answers PASSWORD_FIELD without a question',
+    async (level) => {
+      const { runner, page, questions } = setup({ level, page: showing({ isGuarded: true }) });
+
+      const outcome = await runner.run('click_at', typeAtInput);
+
+      expect(textOf(outcome)).toContain('PASSWORD_FIELD');
+      expect(questions.ask).not.toHaveBeenCalled();
+      expect(page.clickAt).not.toHaveBeenCalled();
+    },
+  );
+
+  it('[when]:the field under click_at with text became guarded after approval, [then]:answers PASSWORD_FIELD', async () => {
+    const inspectAt = vi
+      .fn()
+      .mockResolvedValueOnce(facts({ name: '메모' }))
+      .mockResolvedValue(facts({ name: '메모', isGuarded: true }));
+    const { runner, page } = setup({ level: 'ask_every_time', page: { inspectAt } });
+
+    const outcome = await runner.run('click_at', typeAtInput);
+
+    expect(textOf(outcome)).toContain('PASSWORD_FIELD');
+    expect(page.clickAt).not.toHaveBeenCalled();
+  });
+
+  it('[when]:click_at without text lands on a guarded field, [then]:presses it', async () => {
+    const { runner, page } = setup({ page: showing({ name: '비밀번호', isGuarded: true }) });
+
+    await runner.run('click_at', clickAtInput);
+
+    expect(page.clickAt).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1093,10 +1325,24 @@ describe('ToolRunner input checks', () => {
     ['zero scroll steps', 'scroll', { x: 1, y: 1, steps: 0 }],
     ['too many scroll steps', 'scroll', { x: 1, y: 1, steps: 51 }],
     ['a negative scroll point', 'scroll', { x: -1, y: 1, steps: 1 }],
-    ['an empty ref', 'click', { ref: ' ', effect: 'read', note }],
-    ['an empty note', 'click', { ref: 'e1', effect: 'read', note: ' ' }],
-    ['a bad effect', 'click', { ref: 'e1', effect: 'maybe', note }],
-    ['a non-finite point', 'click_at', { x: Infinity, y: 1, text: null, effect: 'read', note }],
+    ['an empty ref', 'click', { ...clickInput, ref: ' ' }],
+    ['an empty note', 'click', { ...clickInput, note: ' ' }],
+    ['a bad effect', 'click', { ...clickInput, effect: 'maybe' }],
+    ['a non-finite point', 'click_at', { x: Infinity, y: 1, text: null, target, effect: 'read', note }],
+    ['a click without a description', 'click', { ref: 'e1', effect: 'read', note }],
+    ['a point click without a description', 'click_at', { x: 1, y: 1, text: null, effect: 'read', note }],
+    ['a drag without a description', 'drag', { from_x: 1, from_y: 2, to_x: 3, to_y: 4, effect: 'read', note }],
+    ['a blank description', 'click', { ...clickInput, target: ' \n ' }],
+    ['a description with a point', 'click', { ...clickInput, target: '( 523 , 102 ) 버튼' }],
+    ['a description with pixels', 'click', { ...clickInput, target: '위에서 102px 아래 버튼' }],
+    ['a description with pixels in Korean', 'click', { ...clickInput, target: '왼쪽에서 523 픽셀 버튼' }],
+    ['a description with a bare pair', 'click', { ...clickInput, target: '523, 102 버튼' }],
+    ['a description with a named axis', 'click', { ...clickInput, target: 'X=523 의 버튼' }],
+    ['a description with an axis and a colon', 'click', { ...clickInput, target: 'y : 102 의 버튼' }],
+    ['a description naming coordinates', 'click', { ...clickInput, target: '좌표 523 의 버튼' }],
+    ['a description with an unspaced pair', 'click', { ...clickInput, target: '523,102 버튼' }],
+    ['a description ending in an unspaced pair', 'click', { ...clickInput, target: '버튼 위치 523,102.' }],
+    ['a description with an axis after Korean', 'click', { ...clickInput, target: '버튼x: 523' }],
     ['an empty answer', 'finish', { answer: ' ', result: 'succeeded' }],
     ['an empty caption', 'show_screen', { caption: ' ' }],
   ])('[when]:input has %s, [then]:answers INVALID_INPUT and touches no port', async (_name, tool, input) => {

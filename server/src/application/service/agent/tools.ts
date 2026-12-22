@@ -7,11 +7,23 @@ const effect = z
   );
 const filled = (text: string): boolean => text.trim() !== '';
 const point = (value: number): boolean => Number.isFinite(value) && value >= 0;
+const placeless = (text: string): boolean =>
+  !/\(\s*\d{1,4}\s*,\s*\d{1,4}\s*\)|\d+\s*,\s+\d+|(?<!\d|\d[,.])\d{1,4},\d{1,4}(?![,.]?\d|[원개명건점회])|(?<![a-z])[xy]\s*[=:]\s*\d+|\d+\s*(?:px|픽셀)|좌표/iu.test(
+    text,
+  );
 const note = z
   .string()
   .refine(filled, 'must not be empty')
   .describe('사용자에게 보여줄 한국어 한 문장. 이 동작으로 무엇을 하려는지 적는다');
 const ref = (what: string) => z.string().refine(filled, 'must not be empty').describe(`읽은 페이지에서 ${what}의 ref`);
+const target = (what: string) =>
+  z
+    .string()
+    .refine(filled, 'must not be empty')
+    .refine(placeless, 'must not hold coordinates or pixel sizes')
+    .describe(
+      `${what}이 무엇이고 화면에서 어떻게 보이는지 적은 짧은 한국어. 예: 오른쪽 위 톱니바퀴. 좌표, 픽셀 값, ref 는 적지 않는다`,
+    );
 
 export const TOOL_INPUTS = {
   find_site: z.object({ name: z.string().describe('사용자가 말한 서비스나 사이트 이름') }),
@@ -28,7 +40,7 @@ export const TOOL_INPUTS = {
       .describe('읽을 부분의 번호. 1부터 시작하고 한 부분은 20,000자다'),
   }),
   look: z.object({}),
-  click: z.object({ ref: ref('누를 요소'), effect, note }),
+  click: z.object({ ref: ref('누를 요소'), target: target('누를 것'), effect, note }),
   type: z.object({
     ref: ref('글을 쓸 입력칸'),
     text: z.string().describe('입력할 글'),
@@ -40,6 +52,7 @@ export const TOOL_INPUTS = {
     x: z.number().refine(point, 'must be zero or more').describe('스크린샷 기준 가로 좌표(픽셀)'),
     y: z.number().refine(point, 'must be zero or more').describe('스크린샷 기준 세로 좌표(픽셀)'),
     text: z.string().nullable().describe('누른 뒤 입력할 글. 입력이 없으면 null'),
+    target: target('누를 것'),
     effect,
     note,
   }),
@@ -48,6 +61,7 @@ export const TOOL_INPUTS = {
     from_y: z.number().refine(point, 'must be zero or more'),
     to_x: z.number().refine(point, 'must be zero or more'),
     to_y: z.number().refine(point, 'must be zero or more'),
+    target: target('끌어 옮길 것'),
     effect,
     note,
   }),

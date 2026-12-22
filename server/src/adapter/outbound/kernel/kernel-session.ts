@@ -18,7 +18,7 @@ export class KernelSession implements BrowserSession {
     public readonly sessionId: string,
   ) {
     this.playwright = new KernelPlaywright(client, sessionId);
-    this.computer = new KernelComputer(client, sessionId);
+    this.computer = new KernelComputer(client, sessionId, this.playwright);
     this.liveView = new KernelLiveView(client, sessionId);
     this.replays = new KernelReplays(client, sessionId);
   }

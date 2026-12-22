@@ -43,6 +43,9 @@ function context(overrides: Partial<PermissionContext> = {}): PermissionContext 
 }
 
 const read = { tool: 'click', effect: 'read' } as const;
+const pressAt = { tool: 'click_at', effect: 'read', pressEnter: false } as const;
+const enterAt = { tool: 'click_at', effect: 'read', pressEnter: true } as const;
+const drag = { tool: 'drag', effect: 'read' } as const;
 const link = (name: string, href = 'https://shop.example.kr/a') => facts({ name, tag: 'a', href });
 const typing = (pressEnter: boolean): PermissionAction => ({ tool: 'type', effect: 'read', pressEnter });
 const open = (url: string, effect: 'read' | 'change' = 'read'): PermissionAction => ({
@@ -56,8 +59,47 @@ describe('PermissionPolicy at ask_before_changes', () => {
 
   const cases: [string, PermissionAction, ElementFacts | null, PermissionContext, boolean, string][] = [
     ['declared_change', { tool: 'click', effect: 'change' }, link('상세보기'), context(), true, 'declared_change'],
-    ['unseen_target click_at', { tool: 'click_at', effect: 'read' }, null, context(), true, 'unseen_target'],
-    ['unseen_target drag', { tool: 'drag', effect: 'read' }, null, context(), true, 'unseen_target'],
+    ['unseen_target click_at', pressAt, null, context(), true, 'unseen_target'],
+    ['drag from a harmless name', drag, facts({ name: '사진' }), context(), false, 'no_change_word'],
+    ['drag from an empty name', drag, facts({ name: '' }), context(), false, 'no_change_word'],
+    ['drag from a name with a change word', drag, facts({ name: '밀어서 결제하기' }), context(), true, 'change_word'],
+    [
+      'drag from a link with a change word in its path',
+      drag,
+      link('여기', 'https://shop.example.kr/account/delete'),
+      context(),
+      true,
+      'change_word',
+    ],
+    [
+      'click_at with a line break in a POST form',
+      enterAt,
+      facts({ tag: 'input', inputType: 'text', formMethod: 'post' }),
+      context({ hostApproved: true }),
+      true,
+      'form_submit',
+    ],
+    [
+      'click_at with a line break in a GET form',
+      enterAt,
+      facts({ tag: 'input', inputType: 'text', formMethod: 'get' }),
+      context(),
+      false,
+      'form_submit',
+    ],
+    [
+      'click_at with a line break outside a form',
+      enterAt,
+      facts({ tag: 'input', inputType: 'text' }),
+      context({ hostApproved: true }),
+      true,
+      'typing',
+    ],
+    ['declared_change drag', { tool: 'drag', effect: 'change' }, facts(), context(), true, 'declared_change'],
+    ['click_at on a harmless name', pressAt, facts({ name: '확인' }), context(), false, 'no_change_word'],
+    ['click_at on an empty name', pressAt, facts({ name: '' }), context(), false, 'no_change_word'],
+    ['click_at on a change word', pressAt, facts({ name: '주문하기' }), context(), true, 'change_word'],
+    ['click_at on a reading link', pressAt, link('주문내역'), context(), false, 'read_name'],
     ['read_name', read, link('주문내역'), context(), false, 'read_name'],
     ['read_name english', read, link('Order history'), context(), false, 'read_name'],
     ['read_name on a tab', read, facts({ name: '결제 목록', role: 'tab' }), context(), false, 'read_name'],
@@ -291,7 +333,7 @@ describe('PermissionPolicy at ask_every_time', () => {
     open('https://shop.example.kr/'),
     { tool: 'click', effect: 'read' },
     { tool: 'type', effect: 'read', pressEnter: false },
-    { tool: 'click_at', effect: 'read' },
+    { tool: 'click_at', effect: 'read', pressEnter: false },
     { tool: 'drag', effect: 'read' },
     { tool: 'log_in', keptLogin: true },
   ];
@@ -322,7 +364,7 @@ describe('PermissionPolicy at allow_all', () => {
   it.each([
     { tool: 'click', effect: 'change' },
     { tool: 'type', effect: 'change', pressEnter: true },
-    { tool: 'click_at', effect: 'change' },
+    { tool: 'click_at', effect: 'change', pressEnter: false },
     { tool: 'drag', effect: 'change' },
     { tool: 'open_url', effect: 'change', url: 'https://unknown.example.kr/checkout' },
   ] satisfies PermissionAction[])('[when]:the tool is $tool, [then]:never asks', (action) => {

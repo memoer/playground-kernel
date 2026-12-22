@@ -94,11 +94,28 @@ describe('agent tools', () => {
   });
 
   it('[when]:click_at is parsed, [then]:text may be null but not missing', () => {
-    const input = { x: 1, y: 2, effect: 'read', note: '누릅니다' };
+    const input = { x: 1, y: 2, target: '오른쪽 위 톱니바퀴', effect: 'read', note: '누릅니다' };
 
     expect(TOOL_INPUTS.click_at.safeParse(input).success).toBe(false);
     expect(TOOL_INPUTS.click_at.safeParse({ ...input, text: null }).success).toBe(true);
   });
+
+  it('[when]:the tool list is read, [then]:only the clicking and dragging tools ask what the target looks like', () => {
+    const asking = agentTools.filter((tool) =>
+      (tool.inputSchema as { required?: string[] }).required?.includes('target'),
+    );
+
+    expect(asking.map((tool) => tool.name)).toEqual(['click', 'click_at', 'drag']);
+  });
+
+  it.each(['1,200원 쿠폰', '3,000개 묶음 상품', '조회수 1,234,567 버튼', 'Galaxy: 5', '갤럭시 Galaxy=5 케이스'])(
+    '[when]:the description is "%s", [then]:it is accepted',
+    (target) => {
+      const input = { ref: 'e1', target, effect: 'read', note: '누릅니다' };
+
+      expect(TOOL_INPUTS.click.safeParse(input).success).toBe(true);
+    },
+  );
 
   it('[when]:finish gets an unknown result, [then]:the parse fails', () => {
     expect(TOOL_INPUTS.finish.safeParse({ answer: 'a', result: 'maybe' }).success).toBe(false);
