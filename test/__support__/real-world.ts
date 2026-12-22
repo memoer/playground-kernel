@@ -193,6 +193,14 @@ export class RealWorld {
     throw new Error(`the run ${runId} was not reported to Kernel in time`);
   }
 
+  public async reportTypes(taskId: string): Promise<string[]> {
+    const types: string[] = [];
+    for await (const report of this.kernel.reports.list({ task_id: taskId })) {
+      types.push(report.type);
+    }
+    return types;
+  }
+
   public async everythingStored(): Promise<string> {
     const tables = [
       'users',

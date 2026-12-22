@@ -1,8 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import { CreateUser } from '../../../resources/script/create-user.js';
 import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
-import { AccessKey } from '@/lib/access-key.js';
 import { startTestDatabase } from '../../__support__/test-database.js';
 
 describe('create-user', () => {
@@ -36,8 +36,8 @@ describe('create-user', () => {
   it('[when]:a display name is given, [then]:a user is stored at ask_before_changes and exit code is 0', async () => {
     const result = await run(['Minsu']);
 
-    const users = await db.selectFrom('users').selectAll().execute();
     expect(result.code).toBe(0);
+    const users = await db.selectFrom('users').selectAll().execute();
     expect(users).toHaveLength(1);
     expect(users[0]).toMatchObject({ display_name: 'Minsu', permission_level: 'ask_before_changes', revoked_at: null });
   });
@@ -48,7 +48,11 @@ describe('create-user', () => {
     const keys = result.out.match(/bak_stg_[A-Za-z0-9_-]{43}/g) ?? [];
     expect(keys).toHaveLength(1);
     const user = await db.selectFrom('users').selectAll().executeTakeFirstOrThrow();
-    expect(user.access_key_hash).toBe(AccessKey.hash(keys[0] as string));
+    expect(user.access_key_hash).toBe(
+      createHash('sha256')
+        .update(keys[0] as string)
+        .digest('hex'),
+    );
     expect(JSON.stringify(user)).not.toContain(keys[0]);
   });
 

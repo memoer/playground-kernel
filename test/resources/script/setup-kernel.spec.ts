@@ -21,38 +21,13 @@ describe('setup-kernel', () => {
   let cwd: string;
   let lines: string[];
 
-  const writeState = (patch: Partial<FakeState>): Promise<void> =>
-    writeFile(
-      join(work, 'bin', 'state.json'),
-      JSON.stringify({
-        signedIn: true,
-        refuseProjectCreate: false,
-        refuseKeyCreate: false,
-        failKeyList: false,
-        garbleKeyList: false,
-        projects: [{ id: 'proj-default', name: 'Default' }],
-        keys: [],
-        ...patch,
-      }),
-    );
-  const calls = async (): Promise<string[][]> =>
-    (await readFile(join(work, 'bin', 'calls.log'), 'utf8').catch(() => ''))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as string[]);
-  const run = (...argv: string[]): Promise<number> =>
-    new SetupKernel({
-      cwd,
-      kernel: new KernelCli({
-        ...process.env,
-        PATH: `${join(work, 'bin')}:${process.env.PATH}`,
-        FAKE_KERNEL_DIR: join(work, 'bin'),
-      }),
-      print: (line) => lines.push(line),
-    }).run(argv);
-  const settingsFile = (name: string): string => join(cwd, name);
-
   beforeEach(async () => {
+    const prefix = join(tmpdir(), 'setup-kernel-');
+    work = await mkdtemp(prefix);
+    cwd = join(work, 'project');
+    await mkdir(cwd);
+    await mkdir(join(work, 'bin'));
+
     const fakeKernel = `#!/usr/bin/env node
 const fs = require('node:fs');
 const dir = process.env.FAKE_KERNEL_DIR;
@@ -86,16 +61,44 @@ if (key === 'projects list') {
   fail('unexpected ' + args.join(' '));
 }
 `;
-    work = await mkdtemp(join(tmpdir(), 'setup-kernel-'));
-    cwd = join(work, 'project');
-    await mkdir(cwd);
-    await mkdir(join(work, 'bin'));
     await writeFile(join(work, 'bin', 'kernel'), fakeKernel, { mode: 0o755 });
     await writeState({});
+    await writeFile(join(work, 'bin', 'calls.log'), '');
     lines = [];
   });
 
   afterEach(() => rm(work, { recursive: true, force: true }));
+
+  const writeState = (patch: Partial<FakeState>): Promise<void> =>
+    writeFile(
+      join(work, 'bin', 'state.json'),
+      JSON.stringify({
+        signedIn: true,
+        refuseProjectCreate: false,
+        refuseKeyCreate: false,
+        failKeyList: false,
+        garbleKeyList: false,
+        projects: [{ id: 'proj-default', name: 'Default' }],
+        keys: [],
+        ...patch,
+      }),
+    );
+  const calls = async (): Promise<string[][]> =>
+    (await readFile(join(work, 'bin', 'calls.log'), 'utf8'))
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as string[]);
+  const run = (...argv: string[]): Promise<number> =>
+    new SetupKernel({
+      cwd,
+      kernel: new KernelCli({
+        ...process.env,
+        PATH: `${join(work, 'bin')}:${process.env.PATH}`,
+        FAKE_KERNEL_DIR: join(work, 'bin'),
+      }),
+      print: (line) => lines.push(line),
+    }).run(argv);
+  const settingsFile = (name: string): string => join(cwd, name);
 
   it('[when]:first staging run on an account with only Default, [then]:creates the key in that project and writes the settings file', async () => {
     const code = await run('staging');
@@ -130,7 +133,8 @@ if (key === 'projects list') {
       'tasks:read',
       'tasks:write',
     ]);
-    expect(new Set(policy.statements.map((s) => s.resource))).toEqual(new Set(['projects/proj-default/*']));
+    const resources = new Set(policy.statements.map((s) => s.resource));
+    expect(resources).toEqual(new Set(['projects/proj-default/*']));
     const file = await readFile(settingsFile('.env.staging'), 'utf8');
     expect(file).toContain('APP_ENV=staging\n');
     expect(file).toContain(`KERNEL_API_KEY=${SECRET}\n`);
@@ -146,7 +150,8 @@ if (key === 'projects list') {
     const code = await run('staging');
 
     expect(code).toBe(0);
-    expect(await readFile(settingsFile('.env.staging'), 'utf8')).toBe(before);
+    const envFile = settingsFile('.env.staging');
+    expect(await readFile(envFile, 'utf8')).toBe(before);
     const added = (await calls()).slice(callsBefore);
     expect(added.some((c) => c[1] === 'create')).toBe(false);
   });
@@ -166,7 +171,8 @@ if (key === 'projects list') {
     expect(text).not.toContain('tasks:create');
     expect(text).toContain('KERNEL_API_KEY');
     expect(text).not.toContain('KernelCliError');
-    await expect(readFile(settingsFile('.env.staging'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const envFile = settingsFile('.env.staging');
+    await expect(readFile(envFile, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
     expect((await calls()).filter((c) => c[0] === 'api-keys' && c[1] === 'create')).toHaveLength(1);
   });
 
@@ -177,7 +183,8 @@ if (key === 'projects list') {
 
     expect(code).toBe(1);
     expect(lines.join('\n')).toContain('kernel login');
-    await expect(stat(settingsFile('.env.staging'))).rejects.toThrow();
+    const envFile = settingsFile('.env.staging');
+    await expect(stat(envFile)).rejects.toThrow();
   });
 
   it('[when]:production needs a new project and the plan refuses it, [then]:explains the Start-Up plan and makes no key', async () => {
@@ -188,7 +195,8 @@ if (key === 'projects list') {
     expect(code).toBe(1);
     expect(lines.join('\n')).toContain('Start-Up');
     expect((await calls()).some((c) => c[0] === 'api-keys' && c[1] === 'create')).toBe(false);
-    await expect(stat(settingsFile('.env.production'))).rejects.toThrow();
+    const envFile = settingsFile('.env.production');
+    await expect(stat(envFile)).rejects.toThrow();
   });
 
   it('[when]:production has no project named production, [then]:creates one and scopes the key to it', async () => {
@@ -200,7 +208,8 @@ if (key === 'projects list') {
     const created = all.find((c) => c[0] === 'api-keys' && c[1] === 'create') as string[];
     expect(created[created.indexOf('--project-id') + 1]).toBe('proj-production');
     expect(created[created.indexOf('--name') + 1]).toBe('browser-agent-production');
-    expect(await readFile(settingsFile('.env.production'), 'utf8')).toContain('APP_ENV=production\n');
+    const envFile = settingsFile('.env.production');
+    expect(await readFile(envFile, 'utf8')).toContain('APP_ENV=production\n');
   });
 
   it('[when]:staging has several projects and one is named staging, [then]:uses that one', async () => {
@@ -213,7 +222,8 @@ if (key === 'projects list') {
 
     await run('staging');
 
-    expect(await readFile(settingsFile('.env.staging'), 'utf8')).toContain('KERNEL_PROJECT_ID=proj-staging\n');
+    const envFile = settingsFile('.env.staging');
+    expect(await readFile(envFile, 'utf8')).toContain('KERNEL_PROJECT_ID=proj-staging\n');
   });
 
   it('[when]:a key of that name exists but the file holds no key, [then]:stops, says how to rotate and creates nothing', async () => {
@@ -224,7 +234,8 @@ if (key === 'projects list') {
     expect(code).toBe(1);
     expect(lines.join('\n')).toContain('kernel api-keys rotate key-browser-agent-staging');
     expect((await calls()).some((c) => c[0] === 'api-keys' && c[1] === 'create')).toBe(false);
-    await expect(stat(settingsFile('.env.staging'))).rejects.toThrow();
+    const envFile = settingsFile('.env.staging');
+    await expect(stat(envFile)).rejects.toThrow();
   });
 
   it('[when]:the file already holds other settings, [then]:keeps them and the existing DATABASE_URL', async () => {
@@ -261,13 +272,15 @@ if (key === 'projects list') {
 
     await run('staging');
 
-    expect((await stat(settingsFile('.env.staging'))).mode & 0o777).toBe(0o600);
+    const envFile = settingsFile('.env.staging');
+    expect((await stat(envFile)).mode & 0o777).toBe(0o600);
   });
 
   it('[when]:a new file is written, [then]:its mode is 600', async () => {
     await run('staging');
 
-    expect((await stat(settingsFile('.env.staging'))).mode & 0o777).toBe(0o600);
+    const envFile = settingsFile('.env.staging');
+    expect((await stat(envFile)).mode & 0o777).toBe(0o600);
   });
 
   it('[when]:setup runs end to end, [then]:no printed line holds the key', async () => {
