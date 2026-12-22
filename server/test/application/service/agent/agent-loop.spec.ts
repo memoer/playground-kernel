@@ -5,13 +5,15 @@ import type {
   ModelSession,
   ModelSessions,
 } from '@/application/port/outbound/model-session.port.js';
-import { AgentLoop, QuestionClock } from '@/application/service/agent/agent-loop.js';
+import { AgentLoop } from '@/application/service/agent/agent-loop.js';
 import {
   QuestionExpiredError,
   type NewQuestion,
   type UserQuestions,
 } from '@/application/service/agent/collaborators.js';
-import type { ToolOutcome, ToolRunner, ToolRunners } from '@/application/service/agent/tool-runner.js';
+import { QuestionClock } from '@/application/service/agent/question-clock.js';
+import type { ToolOutcome, ToolRunner } from '@/application/service/agent/tool-runner.js';
+import type { ToolRunners } from '@/application/service/agent/tool-runners.js';
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import { RunFailedError } from '@/application/service/run/run-failed-error.js';
 import type { RunContext } from '@/application/service/run/run-context.js';

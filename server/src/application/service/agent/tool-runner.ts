@@ -1,9 +1,7 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import {
-  BROWSER_PAGES,
   type ActionResult,
   type BrowserPage,
-  type BrowserPages,
   type ElementFacts,
   type PageDialog,
   type PageView,
@@ -15,18 +13,9 @@ import type { ToolContent } from '@/application/port/outbound/model-session.port
 import type { BlockSymptom, RunResult } from '@/domain/enums/run-outcome.js';
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
-import {
-  LOGIN_DESK,
-  RUN_EVENTS,
-  SITE_DIRECTORY,
-  USER_QUESTIONS,
-  type LoginDesk,
-  type RunEvents,
-  type SiteDirectory,
-  type UserQuestions,
-} from './collaborators.js';
+import type { LoginDesk, RunEvents, SiteDirectory, UserQuestions } from './collaborators.js';
 import type { AgentTexts, SentenceKey } from './agent-texts.js';
-import { PermissionPolicy, type PermissionAction, type PermissionDecision } from './permission-policy.js';
+import type { PermissionAction, PermissionDecision, PermissionPolicy } from './permission-policy.js';
 import { TOOL_INPUTS, type ToolInput, type ToolName } from './tools.js';
 
 export interface ToolOutcome {
@@ -50,30 +39,6 @@ type ResultCode =
   | 'INVALID_INPUT';
 
 type Handler = (input: never) => Promise<ToolOutcome>;
-
-@Injectable()
-export class ToolRunners {
-  public constructor(
-    @Inject(BROWSER_PAGES) private readonly pages: BrowserPages,
-    private readonly policy: PermissionPolicy,
-    @Inject(USER_QUESTIONS) private readonly questions: UserQuestions,
-    @Inject(RUN_EVENTS) private readonly events: RunEvents,
-    @Inject(SITE_DIRECTORY) private readonly sites: SiteDirectory,
-    @Inject(LOGIN_DESK) private readonly login: LoginDesk,
-  ) {}
-
-  public forRun(run: RunContext): ToolRunner {
-    return new ToolRunner(
-      run,
-      this.pages.forRun(run),
-      this.policy,
-      this.questions,
-      this.events,
-      this.sites,
-      this.login,
-    );
-  }
-}
 
 export class ToolRunner {
   private readonly logger = new Logger(ToolRunner.name);
