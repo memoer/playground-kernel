@@ -360,6 +360,7 @@ class ChatPage {
       return;
     }
 
+    const signal = this.#state.chatAbort.signal;
     card.dataset.busy = '1';
     const buttons = card.querySelectorAll('button');
     buttons.forEach((button) => (button.disabled = true));
@@ -384,7 +385,7 @@ class ChatPage {
         await this.#syncRun();
       }
     } catch (error) {
-      if (error instanceof ChatPage.#Unauthorized) {
+      if (error instanceof ChatPage.#Unauthorized || signal.aborted) {
         return;
       }
       this.#showNotice('서버에 연결할 수 없어요. 잠시 뒤 다시 눌러 주세요.');

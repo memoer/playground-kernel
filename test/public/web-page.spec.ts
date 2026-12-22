@@ -888,7 +888,7 @@ describe('web page', () => {
       await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
     });
 
-    it('[when]:a card answer is refused and the chat switches before the conversation reply arrives, [then]:the reply leaves the new chat polling', async () => {
+    const switchChatDuringSync = async (): Promise<() => void> => {
       api.push('user_message', { text: '조회해줘' });
       api.push('run_started', { runId: 'run-1' });
       askUser([
@@ -915,10 +915,23 @@ describe('web page', () => {
       await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
 
       api.activeRunId = null;
+      return release;
+    };
+
+    it('[when]:a card answer is refused and the chat switches before the conversation reply arrives, [then]:the reply leaves the new chat polling', async () => {
+      const release = await switchChatDuringSync();
       release();
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
 
       await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
+    }, 15_000);
+
+    it('[when]:a card answer is refused and the chat switches before the conversation reply arrives, [then]:the new chat shows no notice', async () => {
+      const release = await switchChatDuringSync();
+      release();
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+
+      await pw(page.getByRole('alert')).toBeHidden();
     }, 15_000);
 
     it('[when]:a card answer is refused and the conversation cannot be loaded, [then]:the notice says the server is unreachable', async () => {
