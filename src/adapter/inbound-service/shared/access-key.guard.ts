@@ -24,7 +24,16 @@ export class AccessKeyGuard implements CanActivate {
       return true;
     }
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const address = request.socket.remoteAddress ?? 'unknown';
+    const key = AccessKey.fromAuthorizationHeader(request.headers.authorization);
+    const user = key === null ? null : await this.users.findActiveByAccessKeyHash(AccessKey.hash(key));
+    if (user === null) {
+      this.refuseFailedKey(request.socket.remoteAddress ?? 'unknown');
+    }
+    request.currentUser = user;
+    return true;
+  }
+
+  private refuseFailedKey(address: string): never {
     if (this.recentFailures(address).length >= AccessKeyGuard.MAX_FAILURES) {
       throw new ApiException(
         429,
@@ -32,14 +41,8 @@ export class AccessKeyGuard implements CanActivate {
         '접근 키를 너무 여러 번 틀렸습니다. 잠시 뒤에 다시 시도해 주세요.',
       );
     }
-    const key = AccessKey.fromAuthorizationHeader(request.headers.authorization);
-    const user = key === null ? null : await this.users.findActiveByAccessKeyHash(AccessKey.hash(key));
-    if (user === null) {
-      this.recordFailure(address);
-      throw new ApiException(401, 'INVALID_ACCESS_KEY', '접근 키가 올바르지 않습니다.');
-    }
-    request.currentUser = user;
-    return true;
+    this.recordFailure(address);
+    throw new ApiException(401, 'INVALID_ACCESS_KEY', '접근 키가 올바르지 않습니다.');
   }
 
   private recentFailures(address: string): number[] {

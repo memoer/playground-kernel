@@ -150,13 +150,15 @@ describe('me routes', () => {
       expect(response.body).toEqual({ code: 'TOO_MANY_FAILED_ATTEMPTS', message: expect.any(String) });
     });
 
-    it('[when]:the IP is blocked, [then]:a valid key is also refused with 429', async () => {
+    it('[when]:the IP is blocked, [then]:a valid key still gets through and a wrong key stays refused with 429', async () => {
       const key = await seedUser();
       await fail(10);
 
-      const response = await get('/me').set('Authorization', `Bearer ${key}`);
+      const valid = await get('/me').set('Authorization', `Bearer ${key}`);
+      const wrong = await get('/me').set('Authorization', 'Bearer wrong');
 
-      expect(response.status).toBe(429);
+      expect(valid.status).toBe(200);
+      expect(wrong.status).toBe(429);
     });
 
     it('[when]:valid requests are sent, [then]:they are not counted as failures', async () => {
