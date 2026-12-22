@@ -149,6 +149,10 @@ describe('KernelBrowsers', () => {
   });
 
   describe('session calls', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('[when]:the connection drops on a click, [then]:the click is sent once and the result is connection_lost', async () => {
       stub.on('POST', '/browsers/sess-1/computer/click_mouse', 'drop', ok);
       const session = await open();
@@ -305,6 +309,78 @@ describe('KernelBrowsers', () => {
       const session = await open();
 
       await expect(session.delete()).resolves.toBeUndefined();
+    });
+
+    it.each([
+      {
+        call: 'drag',
+        path: '/browsers/sess-1/computer/drag_mouse',
+        act: (session: BrowserSession) => session.dragMouse({ x: 1, y: 2 }, { x: 3, y: 4 }),
+      },
+      {
+        call: 'scroll',
+        path: '/browsers/sess-1/computer/scroll',
+        act: (session: BrowserSession) => session.scrollMouse(5, 6, 3),
+      },
+    ])(
+      '[when]:the connection drops on a $call, [then]:it is sent once and the result is connection_lost',
+      async ({ path, act }) => {
+        stub.on('POST', path, 'drop', ok);
+        const session = await open();
+
+        const result = await act(session);
+
+        expect(result).toEqual({ ok: false, code: 'connection_lost' });
+        expect(stub.called('POST', path)).toHaveLength(1);
+      },
+    );
+
+    it('[when]:the browser answers 404 to a click, [then]:the result is browser_gone', async () => {
+      stub.on('POST', '/browsers/sess-1/computer/click_mouse', notFound);
+      const session = await open();
+
+      expect(await session.clickMouse(10, 20)).toEqual({ ok: false, code: 'browser_gone' });
+    });
+
+    it.each([
+      {
+        call: 'live view call',
+        path: '/browsers/sess-1/live_view',
+        act: (session: BrowserSession) => session.liveViewLink(),
+      },
+      {
+        call: 'replay start',
+        path: '/browsers/sess-1/replays',
+        act: (session: BrowserSession) => session.startReplay(),
+      },
+      {
+        call: 'replay stop',
+        path: '/browsers/sess-1/replays/r1/stop',
+        act: (session: BrowserSession) => session.stopReplay('r1'),
+      },
+    ])(
+      '[when]:the server fails on the $call, [then]:kernel_unavailable is thrown after two retries',
+      async ({ path, act }) => {
+        const serverError = { status: 500, body: { message: 'boom' }, headers: { 'retry-after-ms': '1' } };
+        stub.on('POST', path, serverError);
+        const session = await open();
+
+        const error = await act(session).catch((caught: unknown) => caught);
+
+        expect(error).toBeInstanceOf(BrowserUnavailableError);
+        expect((error as BrowserUnavailableError).code).toBe('kernel_unavailable');
+        expect(stub.called('POST', path)).toHaveLength(3);
+      },
+    );
+
+    it('[when]:the live view answer has no expiry, [then]:the link expires 600 seconds from now', async () => {
+      stub.on('POST', '/browsers/sess-1/live_view', { status: 200, body: { url: 'https://live.example/abc' } });
+      const session = await open();
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2030-01-01T00:00:00Z') });
+
+      const link = await session.liveViewLink();
+
+      expect(link.expiresAt).toBe('2030-01-01T00:10:00.000Z');
     });
   });
 
