@@ -27,6 +27,7 @@ import {
   type UserQuestions,
 } from '../agent/collaborators.js';
 import { RunFailedError, type RunContext } from '../run/run-context.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 interface RunState {
   tries: Map<string, number>;
@@ -130,7 +131,7 @@ export class LoginGuide implements LoginDesk {
           await this.vault.deleteItem(userId, host, signal);
         }
       } catch (error) {
-        this.logger.warn(`vault items of user ${userId} could not be checked: ${this.describe(error)}`);
+        this.logger.warn(`vault items of user ${userId} could not be checked: ${ErrorText.of(error)}`);
       }
     }
   }
@@ -164,11 +165,11 @@ export class LoginGuide implements LoginDesk {
     if (passwordRef === null) {
       const way = await this.chooseWay(attempt);
       return way === 'password' ? 'password_field_not_found' : way;
-    }
-    if (row?.status === 'kept') {
+    } else if (row?.status === 'kept') {
       await this.pause(run);
       return this.afterSubmit(attempt, row, await this.submit(attempt, passwordRef));
     }
+
     if (request.methods.length > 0) {
       const way = await this.chooseWay(attempt);
       if (way !== 'password') {
@@ -192,12 +193,15 @@ export class LoginGuide implements LoginDesk {
         { id: 'cancel', label: run.texts.say('option.cancel') },
       ],
     });
-    if (answer.optionId === 'password') {
-      return 'password';
+    switch (answer.optionId) {
+      case 'password':
+        return 'password';
+      case 'forgot':
+        return 'user_forgot_login';
+      default:
+        break;
     }
-    if (answer.optionId === 'forgot') {
-      return 'user_forgot_login';
-    }
+
     const method = request.methods[Number(/^method_(\d+)$/.exec(answer.optionId)?.[1]) - 1];
     if (method === undefined) {
       return 'user_cancelled';
@@ -208,6 +212,7 @@ export class LoginGuide implements LoginDesk {
   private async collect(attempt: Attempt, previous: SavedLogin | null, passwordRef: string): Promise<LoginStatus> {
     const { run, host } = attempt;
     const reopening = previous !== null && previous.itemId !== null && previous.status !== 'collecting';
+
     let row: SavedLogin;
     let item: VaultItemState;
     try {
@@ -237,6 +242,7 @@ export class LoginGuide implements LoginDesk {
       }
       throw error;
     }
+
     await this.pause(run);
     const answer = await this.askFillLogin(attempt, item, reopening);
     if (answer !== 'submitted') {
@@ -247,6 +253,7 @@ export class LoginGuide implements LoginDesk {
       }
       return answer === 'another_way' ? this.liveViewLogin(attempt, attempt.site) : 'user_cancelled';
     }
+
     await this.logins.updateStatusById(row.id, 'trial');
     return this.afterSubmit(attempt, { ...row, status: 'trial' }, await this.submit(attempt, passwordRef));
   }
@@ -261,7 +268,7 @@ export class LoginGuide implements LoginDesk {
         (state) => (state.ready ? 'submitted' : waiting),
         (error: unknown) => {
           if (!stop.signal.aborted && !run.signal.aborted) {
-            this.logger.warn(`waiting for the login of ${host} in run ${run.runId} failed: ${this.describe(error)}`);
+            this.logger.warn(`waiting for the login of ${host} in run ${run.runId} failed: ${ErrorText.of(error)}`);
           }
           return waiting;
         },
@@ -400,7 +407,7 @@ export class LoginGuide implements LoginDesk {
         await this.removeRow(row, signal);
       } catch (error) {
         failures.push(error);
-        this.logger.warn(`saved login ${row.id} could not be removed: ${this.describe(error)}`);
+        this.logger.warn(`saved login ${row.id} could not be removed: ${ErrorText.of(error)}`);
       }
     }
     return failures;
@@ -448,15 +455,11 @@ export class LoginGuide implements LoginDesk {
     try {
       await this.pages.resumeReplay(run.runId);
     } catch (error) {
-      this.logger.warn(`replay of run ${run.runId} could not be resumed: ${this.describe(error)}`);
+      this.logger.warn(`replay of run ${run.runId} could not be resumed: ${ErrorText.of(error)}`);
     }
   }
 
   private asRunError(error: unknown): unknown {
     return error instanceof VaultUnavailableError ? new RunFailedError('kernel_unavailable', { cause: error }) : error;
-  }
-
-  private describe(error: unknown): string {
-    return error instanceof Error ? error.message : 'unknown error';
   }
 }

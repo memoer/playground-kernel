@@ -134,10 +134,10 @@ export class ToolRunner {
   public async run(name: string, input: unknown): Promise<ToolOutcome> {
     if (this.context.signal.aborted) {
       throw new RunCancelledError();
-    }
-    if (!Object.hasOwn(TOOL_INPUTS, name)) {
+    } else if (!Object.hasOwn(TOOL_INPUTS, name)) {
       return this.failure('INVALID_INPUT', `unknown tool ${name}`);
     }
+
     const toolName = name as ToolName;
     const parsed = TOOL_INPUTS[toolName].strict().safeParse(input);
     if (!parsed.success) {
@@ -157,15 +157,14 @@ export class ToolRunner {
     } catch (error) {
       if (error instanceof BrowserRestartedError) {
         return this.afterRestart();
-      }
-      if (error instanceof SecretOnPageError) {
+      } else if (error instanceof SecretOnPageError) {
         return this.failure('SECRET_ON_PAGE');
-      }
-      if (error instanceof PageReadError) {
+      } else if (error instanceof PageReadError) {
         this.unknownOutcome = true;
         return this.failure('OUTCOME_UNKNOWN', error.code);
+      } else {
+        throw error;
       }
-      throw error;
     }
   }
 
@@ -209,8 +208,7 @@ export class ToolRunner {
     if (answer.optionId === 'yes') {
       await this.sites.remember(this.context.userId, { name: input.name, url: input.url });
       return this.text('CONFIRMED');
-    }
-    if (answer.text === undefined) {
+    } else if (answer.text === undefined) {
       return this.text('REJECTED');
     }
     const typed = /^https?:\/\//iu.test(answer.text) ? answer.text : `https://${answer.text}`;
@@ -223,25 +221,24 @@ export class ToolRunner {
   }
 
   private async openUrl(input: ToolInput<'open_url'>): Promise<ToolOutcome> {
-    const host = this.parse(input.url)?.hostname.toLowerCase() ?? '';
+    const host = this.hostOf(input.url) ?? '';
     const decision = await this.decide({ tool: 'open_url', effect: input.effect, url: input.url }, null, host);
     if (decision.refused !== undefined) {
       return this.failure(decision.refused);
-    }
-    if (this.blockedHosts.has(host)) {
+    } else if (this.blockedHosts.has(host)) {
       return this.failure('SITE_BLOCKED');
     }
+
     const known =
       this.seenUrls.has(input.url) || this.seenUrls.has(new URL(input.url).href) || (await this.isApproved(host));
+    const shownUrl = this.cardText(input.url, 300);
+    const action = this.say('action.open_url', { url: shownUrl });
     if (!known && this.context.permissionLevel !== 'allow_all') {
       return this.failure('SITE_NOT_CONFIRMED');
-    }
-    if (
-      decision.ask &&
-      !(await this.approve(host, this.say('action.open_url', { url: this.cardText(input.url, 300) })))
-    ) {
+    } else if (decision.ask && !(await this.approve(host, action))) {
       return this.failure('USER_REJECTED');
     }
+
     await this.saveStep(input.note);
     return this.showView(await this.page.open(input.url));
   }
@@ -305,36 +302,38 @@ export class ToolRunner {
     describe: (facts: ElementFacts) => string,
     perform: (accept?: PageDialog | 'any') => Promise<ActionResult>,
   ): Promise<ToolOutcome> {
-    const maxApprovals = 3;
     const host = await this.currentHost();
     if (this.blockedHosts.has(host)) {
       return this.failure('SITE_BLOCKED');
     }
+
     let facts = await this.page.inspect(ref);
     if (facts === null) {
       return this.failure('ELEMENT_NOT_FOUND');
-    }
-    if (tool === 'type' && facts.isGuarded) {
+    } else if (tool === 'type' && facts.isGuarded) {
       return this.failure('PASSWORD_FIELD');
     }
+
     let ask = (await this.decide(action, facts, host)).ask;
+    const maxApprovals = 3;
     for (let approvals = 0; ask; approvals += 1) {
       if (approvals === maxApprovals) {
         return this.failure('ELEMENT_NOT_FOUND', 'the element kept changing');
-      }
-      if (!(await this.approve(host, describe(facts)))) {
+      } else if (!(await this.approve(host, describe(facts)))) {
         return this.failure('USER_REJECTED');
       }
+
       const again = await this.page.inspect(ref);
       if (again === null) {
         return this.failure('ELEMENT_NOT_FOUND');
-      }
-      if (tool === 'type' && again.isGuarded) {
+      } else if (tool === 'type' && again.isGuarded) {
         return this.failure('PASSWORD_FIELD');
       }
+
       ask = !this.sameTarget(facts, again);
       facts = again;
     }
+
     await this.saveStep(note);
     const acceptAll = this.context.permissionLevel === 'allow_all';
     let result = await perform(acceptAll ? 'any' : undefined);
@@ -396,19 +395,17 @@ export class ToolRunner {
   }
 
   private async askUser(input: ToolInput<'ask_user'>): Promise<ToolOutcome> {
-    const options = input.options.map((label, index) => ({
+    const listed = input.options.map((label, index) => ({
       id: `option_${index + 1}`,
       label,
       ...(input.recommended === index ? { recommended: true } : {}),
     }));
-    if (options.length === 0) {
-      options.push({ id: 'text', label: this.say('option.text') });
-    }
+    const choices = listed.length === 0 ? [{ id: 'text', label: this.say('option.text') }] : listed;
+
     const retryHost =
       this.lastBlockedHost !== null && this.blockedHosts.has(this.lastBlockedHost) ? this.lastBlockedHost : null;
-    if (retryHost !== null) {
-      options.push({ id: 'retry', label: this.say('option.retry') });
-    }
+    const options = retryHost === null ? choices : [...choices, { id: 'retry', label: this.say('option.retry') }];
+
     const answer = await this.questions.ask(this.context, {
       kind: 'ask_user',
       text: input.question,
@@ -418,10 +415,10 @@ export class ToolRunner {
     if (answer.optionId === 'retry' && retryHost !== null) {
       this.blockedHosts.delete(retryHost);
       return this.text('RETRY 사용자가 같은 사이트를 한 번 더 시도해 보라고 했어요');
-    }
-    if (answer.text !== undefined) {
+    } else if (answer.text !== undefined) {
       return this.text(`USER_TEXT ${answer.text}`);
     }
+
     const chosen = options.find((option) => option.id === answer.optionId);
     return this.text(`USER_CHOICE ${chosen?.label ?? answer.optionId}`);
   }
@@ -456,29 +453,25 @@ export class ToolRunner {
     return host !== '' && (await this.sites.isApproved(this.context.userId, host));
   }
 
-  private async approve(host: string, action: string): Promise<boolean> {
-    const answer = await this.questions.ask(this.context, {
-      kind: 'approve_action',
-      text: this.say('question.approve_action', { host, action }),
-      options: this.approvalOptions(),
-    });
-    return answer.optionId === 'approve';
+  private approve(host: string, action: string): Promise<boolean> {
+    return this.askApproval(this.say('question.approve_action', { host, action }));
   }
 
-  private async approveDialog(host: string, message: string): Promise<boolean> {
-    const answer = await this.questions.ask(this.context, {
-      kind: 'approve_action',
-      text: this.say('question.approve_dialog', { host, message: this.cardText(message, 500) }),
-      options: this.approvalOptions(),
-    });
-    return answer.optionId === 'approve';
+  private approveDialog(host: string, message: string): Promise<boolean> {
+    const shownMessage = this.cardText(message, 500);
+    return this.askApproval(this.say('question.approve_dialog', { host, message: shownMessage }));
   }
 
-  private approvalOptions(): { id: string; label: string }[] {
-    return [
-      { id: 'approve', label: this.say('option.approve') },
-      { id: 'reject', label: this.say('option.reject') },
-    ];
+  private async askApproval(text: string): Promise<boolean> {
+    const answer = await this.questions.ask(this.context, {
+      kind: 'approve_action',
+      text,
+      options: [
+        { id: 'approve', label: this.say('option.approve') },
+        { id: 'reject', label: this.say('option.reject') },
+      ],
+    });
+    return answer.optionId === 'approve';
   }
 
   private async saveStep(note: string): Promise<void> {
@@ -526,17 +519,14 @@ export class ToolRunner {
     if (result.outcome === 'unknown') {
       this.unknownOutcome = true;
       return this.failure('OUTCOME_UNKNOWN');
-    }
-    if (result.outcome === 'not_started') {
+    } else if (result.outcome === 'not_started') {
       const failed = this.failure('ELEMENT_NOT_FOUND');
       return result.screenshot === undefined
         ? failed
         : { ...failed, content: [...failed.content, { type: 'image', pngBase64: result.screenshot }] };
-    }
-    if (result.view !== undefined) {
+    } else if (result.view !== undefined) {
       return this.showView(result.view);
-    }
-    if (result.screenshot !== undefined) {
+    } else if (result.screenshot !== undefined) {
       return {
         content: [
           { type: 'text', text: 'NO_VISIBLE_CHANGE 화면이 바뀌지 않았어요. 스크린샷으로 확인해요' },
@@ -544,13 +534,14 @@ export class ToolRunner {
         ],
         isError: false,
       };
+    } else {
+      return this.text('DONE');
     }
-    return this.text('DONE');
   }
 
   private async showView(view: PageView): Promise<ToolOutcome> {
     this.noteSeenUrls([view.url, ...view.links]);
-    const host = this.parse(view.url)?.hostname.toLowerCase() ?? '';
+    const host = this.hostOf(view.url) ?? '';
     switch (view.status) {
       case 'blocked':
         if (host !== '') {
@@ -605,7 +596,7 @@ export class ToolRunner {
   }
 
   private async currentHost(): Promise<string> {
-    return this.parse(await this.page.currentUrl())?.hostname.toLowerCase() ?? '';
+    return this.hostOf(await this.page.currentUrl()) ?? '';
   }
 
   private openableHost(url: string): string | null {
@@ -614,7 +605,11 @@ export class ToolRunner {
       seenUrls: this.seenUrls,
       words: this.texts.words,
     });
-    return decision.refused === undefined ? (this.parse(url)?.hostname.toLowerCase() ?? null) : null;
+    return decision.refused === undefined ? this.hostOf(url) : null;
+  }
+
+  private hostOf(url: string): string | null {
+    return this.parse(url)?.hostname.toLowerCase() ?? null;
   }
 
   private parse(url: string): URL | null {

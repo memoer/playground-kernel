@@ -13,6 +13,7 @@ import { LOGIN_DESK, type LoginDesk } from '../agent/collaborators.js';
 import { EventLog } from '../conversation/event-log.js';
 import type { RunContext, RunOutcome } from './run-context.js';
 import { RunReporter } from './run-reporter.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 export interface StartRun {
   conversationId: string;
@@ -66,14 +67,17 @@ export class RunRegistry {
       clientMessageId: input.clientMessageId,
       userText: input.text,
     });
-    if (insertion.kind === 'repeated') {
-      return { kind: 'repeated', runId: insertion.run.id };
+    switch (insertion.kind) {
+      case 'repeated':
+        return { kind: 'repeated', runId: insertion.run.id };
+      case 'busy':
+        return { kind: 'busy', conversationId: insertion.run.conversationId, runId: insertion.run.id };
+      case 'started':
+        this.launch(insertion.run, input.permissionLevel);
+        return { kind: 'started', runId: insertion.run.id };
+      default:
+        throw new Error(`unhandled insertion: ${JSON.stringify(insertion satisfies never)}`);
     }
-    if (insertion.kind === 'busy') {
-      return { kind: 'busy', conversationId: insertion.run.conversationId, runId: insertion.run.id };
-    }
-    this.launch(insertion.run, input.permissionLevel);
-    return { kind: 'started', runId: insertion.run.id };
   }
 
   public cancel(runId: string): void {
@@ -174,7 +178,7 @@ export class RunRegistry {
       };
       outcome = await this.loop.run(run);
     } catch (error) {
-      this.logger.error(`Run ${record.id} could not work: ${RunRegistry.describe(error)}`);
+      this.logger.error(`Run ${record.id} could not work: ${ErrorText.of(error)}`);
       outcome = RunRegistry.internalError(texts);
     }
     await this.end(record, outcome, endSignal);
@@ -219,16 +223,14 @@ export class RunRegistry {
     this.reporting.add(report);
     report
       .finally(() => this.reporting.delete(report))
-      .catch((error: unknown) =>
-        this.logger.error(`Run ${runId}: tracking the report failed: ${RunRegistry.describe(error)}`),
-      );
+      .catch((error: unknown) => this.logger.error(`Run ${runId}: tracking the report failed: ${ErrorText.of(error)}`));
   }
 
   private summaryOf(runId: string): BrowserSummary | null {
     try {
       return this.pages.summary(runId);
     } catch (error) {
-      this.logger.warn(`Run ${runId}: the browser summary failed: ${RunRegistry.describe(error)}`);
+      this.logger.warn(`Run ${runId}: the browser summary failed: ${ErrorText.of(error)}`);
       return null;
     }
   }
@@ -242,7 +244,7 @@ export class RunRegistry {
     try {
       await action();
     } catch (error) {
-      this.logger[severity](`Run ${runId}: ${step} failed at the end: ${RunRegistry.describe(error)}`);
+      this.logger[severity](`Run ${runId}: ${step} failed at the end: ${ErrorText.of(error)}`);
     }
   }
 
@@ -254,9 +256,5 @@ export class RunRegistry {
       result: 'failed',
       failureCode: 'internal_error',
     };
-  }
-
-  private static describe(error: unknown): string {
-    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 }

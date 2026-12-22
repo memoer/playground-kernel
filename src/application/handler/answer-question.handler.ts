@@ -26,17 +26,15 @@ export class AnswerQuestionHandler implements AnswerQuestion {
     } catch (error) {
       if (error instanceof QuestionNotFoundError) {
         return { status: 'not_found' };
-      }
-      if (error instanceof InvalidAnswerError) {
+      } else if (error instanceof InvalidAnswerError) {
         return { status: 'invalid_answer' };
-      }
-      if (error instanceof QuestionAlreadyAnsweredError) {
+      } else if (error instanceof QuestionAlreadyAnsweredError) {
         return { status: 'already_answered' };
-      }
-      if (error instanceof QuestionExpiredError) {
+      } else if (error instanceof QuestionExpiredError) {
         return { status: 'expired' };
+      } else {
+        throw error;
       }
-      throw error;
     }
   }
 }

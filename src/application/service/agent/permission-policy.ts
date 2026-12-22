@@ -56,40 +56,35 @@ export class PermissionPolicy {
   ): PermissionDecision {
     if (action.tool === 'open_url' && !this.isAllowedUrl(action.url)) {
       return { ask: false, rule: 'url_not_allowed', refused: 'URL_NOT_ALLOWED' };
-    }
-    if (level === 'allow_all') {
+    } else if (level === 'allow_all') {
       return { ask: false, rule: 'allow_all' };
-    }
-    if (action.tool === 'read_page' || action.tool === 'look' || action.tool === 'scroll') {
+    } else if (action.tool === 'read_page' || action.tool === 'look' || action.tool === 'scroll') {
       return { ask: false, rule: 'no_action' };
-    }
-    if (action.tool === 'log_in' && !action.keptLogin) {
+    } else if (action.tool === 'log_in' && !action.keptLogin) {
       return { ask: false, rule: 'no_action' };
-    }
-    if (level === 'ask_every_time') {
+    } else if (level === 'ask_every_time') {
       return { ask: true, rule: 'ask_every_time' };
-    }
-    if (action.tool === 'log_in') {
+    } else if (action.tool === 'log_in') {
       return { ask: false, rule: 'login' };
-    }
-    if (action.effect === 'change') {
+    } else if (action.effect === 'change') {
       return { ask: true, rule: 'declared_change' };
-    }
-    if (action.tool === 'open_url') {
+    } else if (action.tool === 'open_url') {
       return this.decideOpenUrl(action.url, context);
-    }
-    if (action.tool === 'click_at' || action.tool === 'drag') {
+    } else if (action.tool === 'click_at' || action.tool === 'drag') {
       return { ask: true, rule: 'unseen_target' };
+    } else {
+      return this.decideElement(action, facts, context);
     }
-    return this.decideElement(action, facts, context);
   }
 
   private decideOpenUrl(url: string, context: PermissionContext): PermissionDecision {
     const parsed = new URL(url);
     const { change } = this.patternsOf(context.words);
-    if (change.test(this.normalize(this.decoded(parsed.pathname + parsed.search)))) {
+    const path = this.normalize(this.decoded(parsed.pathname + parsed.search));
+    if (change.test(path)) {
       return { ask: true, rule: 'change_word' };
     }
+
     const known = context.hostApproved || context.seenUrls.has(url) || context.seenUrls.has(parsed.href);
     return { ask: !known, rule: 'open_url' };
   }
@@ -102,6 +97,7 @@ export class PermissionPolicy {
     if (!facts) {
       return { ask: true, rule: 'other_button' };
     }
+
     const name = this.normalize(facts.name);
     const patterns = this.patternsOf(context.words);
     const clicking = action.tool === 'click';
@@ -109,29 +105,28 @@ export class PermissionPolicy {
     if (clicking && (isLink || facts.role === 'tab') && this.endsWithReadWord(name, patterns)) {
       return { ask: false, rule: 'read_name' };
     }
+
     const places = [name, this.pathOf(facts.href, facts.pageUrl), this.pathOf(facts.formAction, facts.pageUrl)];
     if (places.some((place) => patterns.change.test(place))) {
       return { ask: true, rule: 'change_word' };
     }
+
     const inForm = facts.formMethod !== null;
     const submits = clicking ? facts.inputType === 'submit' : action.pressEnter && inForm;
     if (submits) {
       return { ask: !(facts.formMethod === 'get' || facts.isSearch), rule: 'form_submit' };
-    }
-    if (!clicking) {
-      if (!action.pressEnter) {
-        return { ask: !context.hostApproved, rule: 'typing' };
-      }
-      return { ask: !facts.isSearch, rule: 'typing' };
-    }
-    if (facts.role === 'switch') {
+    } else if (!clicking) {
+      return action.pressEnter
+        ? { ask: !facts.isSearch, rule: 'typing' }
+        : { ask: !context.hostApproved, rule: 'typing' };
+    } else if (facts.role === 'switch') {
       return { ask: true, rule: 'navigation' };
-    }
-    if (this.isNavigation(facts, isLink)) {
+    } else if (this.isNavigation(facts, isLink)) {
       return { ask: false, rule: 'navigation' };
+    } else {
+      const harmless = patterns.read.test(name) || this.isMarksOnly(name);
+      return { ask: !harmless, rule: 'other_button' };
     }
-    const harmless = patterns.read.test(name) || this.isMarksOnly(name);
-    return { ask: !harmless, rule: 'other_button' };
   }
 
   private isNavigation(facts: ElementFacts, isLink: boolean): boolean {
@@ -218,13 +213,10 @@ export class PermissionPolicy {
     const normalized = words.map((word) => this.normalize(word)).filter((word) => word !== '');
     const korean = normalized.filter((word) => hangul.test(word)).map(escape);
     const english = normalized.filter((word) => !hangul.test(word)).map(escape);
-    const parts: string[] = [];
-    if (korean.length > 0) {
-      parts.push(korean.join('|'));
-    }
-    if (english.length > 0) {
-      parts.push(`(?<![a-z])(?:${english.join('|')})${tail === '' ? '(?![a-z])' : ''}`);
-    }
+    const parts = [
+      korean.length > 0 ? korean.join('|') : '',
+      english.length > 0 ? `(?<![a-z])(?:${english.join('|')})${tail === '' ? '(?![a-z])' : ''}` : '',
+    ].filter((part) => part !== '');
     if (parts.length === 0) {
       return '(?!)';
     }

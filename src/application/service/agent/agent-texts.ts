@@ -184,11 +184,14 @@ export class AgentTextBook {
   }
 
   private groupWords(data: AgentTextData): Record<AgentWordKind, string[]> {
-    const words: Record<AgentWordKind, string[]> = { change: [], read: [], read_ending: [], owner: [] };
-    for (const row of data.words) {
-      words[row.kind].push(row.word);
-    }
-    return words;
+    const wordsOf = (kind: AgentWordKind): string[] =>
+      data.words.filter((row) => row.kind === kind).map((row) => row.word);
+    return {
+      change: wordsOf('change'),
+      read: wordsOf('read'),
+      read_ending: wordsOf('read_ending'),
+      owner: wordsOf('owner'),
+    };
   }
 
   private textProblems(contents: ReadonlyMap<string, string>): string[] {
@@ -198,20 +201,16 @@ export class AgentTextBook {
       ...levels.map((level) => `prompt.level.${level}`),
       ...(Object.keys(TOOL_INPUTS) as ToolName[]).map((name) => `tool.${name}`),
     ];
-    const problems = plain.filter((key) => !contents.has(key)).map((key) => `text ${key} is missing`);
-    for (const [key, names] of Object.entries(AgentTexts.PLACEHOLDERS)) {
+    const missing = plain.filter((key) => !contents.has(key)).map((key) => `text ${key} is missing`);
+    const placeholderProblems = Object.entries(AgentTexts.PLACEHOLDERS).flatMap(([key, names]) => {
       const content = contents.get(key);
-      if (content === undefined) {
-        problems.push(`text ${key} is missing`);
-        continue;
-      }
-      for (const name of names) {
-        if (!content.includes(`{${name}}`)) {
-          problems.push(`text ${key} lost its placeholder {${name}}`);
-        }
-      }
-    }
-    return problems;
+      return content === undefined
+        ? [`text ${key} is missing`]
+        : names
+            .filter((name) => !content.includes(`{${name}}`))
+            .map((name) => `text ${key} lost its placeholder {${name}}`);
+    });
+    return [...missing, ...placeholderProblems];
   }
 
   private wordProblems(words: Record<AgentWordKind, string[]>): string[] {

@@ -21,8 +21,8 @@ export class SiteTable {
     const keysOf = (entry: WellKnownSite): Set<string> =>
       new Set([entry.name, ...entry.aliases].map((text) => this.nameKey(text)));
     const matched = entries.filter((entry) => keysOf(entry).has(key));
-    const ownerCategories: ReadonlySet<string> = new Set(['owner_portal', 'seller_center']);
     const wantsOwner = ownerWords.some((word) => requestText.includes(word));
+    const ownerCategories: ReadonlySet<string> = new Set(['owner_portal', 'seller_center']);
     const preferred = matched.filter((entry) => ownerCategories.has(entry.category) === wantsOwner);
     return (preferred.length > 0 ? preferred : matched).map((entry) => ({
       name: entry.name,

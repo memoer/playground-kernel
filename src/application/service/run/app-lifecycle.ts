@@ -6,6 +6,7 @@ import { QuestionDesk } from '../conversation/question-desk.js';
 import { LoginGuide } from '../login/login-guide.js';
 import { RunRegistry } from './run-registry.js';
 import { RunReporter } from './run-reporter.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 @Injectable()
 export class AppLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
@@ -23,13 +24,14 @@ export class AppLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   public async onApplicationBootstrap(): Promise<void> {
-    const sweepMs = 15_000;
-    const retryMs = 120_000;
     await this.book.load();
     await this.registry.interruptLeftovers();
     await this.desk.expireLeftovers();
+
+    const sweepMs = 15_000;
     await this.tolerated('deleting the browsers of this app', (signal) => this.pages.deleteAll(signal), sweepMs);
     await this.tolerated('the login sweep', (signal) => this.guide.sweepAtBoot(signal), sweepMs);
+    const retryMs = 120_000;
     this.retrying = this.tolerated(
       'retrying unreported runs',
       (signal) => this.reporter.retryUnreported(signal),
@@ -43,7 +45,7 @@ export class AppLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       await this.registry.abortAll();
     } catch (error) {
-      this.logger.warn(`ending the live runs failed: ${AppLifecycle.describe(error)}`);
+      this.logger.warn(`ending the live runs failed: ${ErrorText.of(error)}`);
     }
     await this.pages.deleteAll();
   }
@@ -61,13 +63,9 @@ export class AppLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
         this.logger.warn(`${step} did not finish in ${limitMs} ms; going on`);
       }
     } catch (error) {
-      this.logger.warn(`${step} failed: ${AppLifecycle.describe(error)}`);
+      this.logger.warn(`${step} failed: ${ErrorText.of(error)}`);
     } finally {
       clearTimeout(timer);
     }
-  }
-
-  private static describe(error: unknown): string {
-    return error instanceof Error ? `${error.name}: ${error.message}` : 'unexpected error';
   }
 }

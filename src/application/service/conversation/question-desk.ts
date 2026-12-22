@@ -14,6 +14,7 @@ import {
 } from '../agent/collaborators.js';
 import { RunCancelledError, type RunContext } from '../run/run-context.js';
 import { EventLog } from './event-log.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 export class QuestionNotFoundError extends Error {}
 export class QuestionAlreadyAnsweredError extends Error {}
@@ -62,8 +63,8 @@ export class QuestionDesk implements UserQuestions {
       throw new RunCancelledError();
     }
     const lifeMs = 10 * 60 * 1000;
-    const id = randomUUID();
     const expiresAt = new Date(this.clock().getTime() + lifeMs);
+    const id = randomUUID();
     const payload: QuestionPayload = {
       id,
       runId: run.runId,
@@ -106,9 +107,7 @@ export class QuestionDesk implements UserQuestions {
     } catch (error) {
       this.release(entry);
       await this.questions.updateToClosed(id, 'cancelled').catch((closeError: unknown) => {
-        this.logger.warn(
-          `question ${id} could not be closed after it failed to open: ${QuestionDesk.describe(closeError)}`,
-        );
+        this.logger.warn(`question ${id} could not be closed after it failed to open: ${ErrorText.of(closeError)}`);
       });
       throw error;
     }
@@ -116,7 +115,7 @@ export class QuestionDesk implements UserQuestions {
     question.answeredBy?.then(
       (optionId) => this.acceptFromSource(entry, { optionId }),
       (sourceError: unknown) => {
-        this.logger.warn(`the source of question ${id} failed: ${QuestionDesk.describe(sourceError)}`);
+        this.logger.warn(`the source of question ${id} failed: ${ErrorText.of(sourceError)}`);
       },
     );
     return waiting;
@@ -124,50 +123,46 @@ export class QuestionDesk implements UserQuestions {
 
   public async answer(userId: string, conversationId: string, questionId: string, answer: UserAnswer): Promise<void> {
     const row = await this.questions.findById(questionId);
-    if (!row || row.userId !== userId || row.conversationId !== conversationId) {
+    if (!row || !this.isOwnedBy(row, userId, conversationId)) {
       throw new QuestionNotFoundError();
     }
+
     const given = this.validate(row, answer);
-    if (row.status === 'answered') {
-      this.checkSameAnswer(row, given);
-      return;
+    switch (row.status) {
+      case 'answered':
+        this.checkSameAnswer(row, given);
+        return;
+      case 'expired':
+        throw new QuestionExpiredError();
+      case 'cancelled':
+        throw new QuestionNotFoundError();
+      default:
+        break;
     }
-    if (row.status === 'expired') {
-      throw new QuestionExpiredError();
-    }
-    if (row.status === 'cancelled') {
-      throw new QuestionNotFoundError();
-    }
+
     const entry = this.open.get(questionId);
     if (!entry) {
       await this.questions.updateToClosed(questionId, 'cancelled');
       throw new QuestionNotFoundError();
-    }
-    if (this.clock().getTime() >= row.expiresAt.getTime()) {
+    } else if (this.clock().getTime() >= row.expiresAt.getTime()) {
       await this.close(entry, 'expired');
       throw new QuestionExpiredError();
-    }
-    if (await this.questions.updateToAnswered(questionId, given)) {
+    } else if (await this.questions.updateToAnswered(questionId, given)) {
       await this.finish(entry, { questionId, status: 'answered', optionId: given.optionId }, true, () =>
         entry.resolve(given),
       );
       return;
     }
+
     await this.answer(userId, conversationId, questionId, answer);
   }
 
   public async link(userId: string, conversationId: string, questionId: string): Promise<TemporaryLink> {
     const entry = this.open.get(questionId);
-    if (!entry) {
-      const row = await this.questions.findById(questionId);
-      if (!row || row.userId !== userId || row.conversationId !== conversationId) {
-        throw new QuestionNotFoundError();
-      }
+    if (!entry || !this.isOwnedBy(entry, userId, conversationId)) {
       throw new QuestionNotFoundError();
     }
-    if (entry.userId !== userId || entry.conversationId !== conversationId) {
-      throw new QuestionNotFoundError();
-    }
+
     const makeLink = entry.makeLink;
     if (!makeLink) {
       throw new QuestionNotFoundError();
@@ -199,21 +194,30 @@ export class QuestionDesk implements UserQuestions {
     const payload = row.payload as QuestionPayload;
     if (!payload.options.some((option) => option.id === answer.optionId)) {
       throw new InvalidAnswerError(`option ${answer.optionId} is not offered`);
-    }
-    if (answer.text === undefined) {
+    } else if (answer.text === undefined) {
       if (answer.optionId === 'text') {
         throw new InvalidAnswerError('text is required');
       }
       return { optionId: answer.optionId };
     }
-    const text = answer.text.trim();
+
     if (!payload.allowsText) {
       throw new InvalidAnswerError('this question takes no text');
     }
+
+    const text = answer.text.trim();
     if (text.length === 0) {
       throw new InvalidAnswerError('text is empty');
     }
     return { optionId: answer.optionId, text };
+  }
+
+  private isOwnedBy(
+    subject: { userId: string; conversationId: string },
+    userId: string,
+    conversationId: string,
+  ): boolean {
+    return subject.userId === userId && subject.conversationId === conversationId;
   }
 
   private checkSameAnswer(row: QuestionRow, given: UserAnswer): void {
@@ -282,9 +286,5 @@ export class QuestionDesk implements UserQuestions {
     this.open.delete(entry.id);
     clearTimeout(entry.timer);
     entry.signal.removeEventListener('abort', entry.onAbort);
-  }
-
-  private static describe(error: unknown): string {
-    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 }

@@ -10,6 +10,7 @@ import type { FailureCode } from '@/domain/enums/run-outcome.js';
 import { RunCancelledError, RunFailedError, type RunContext, type RunOutcome } from '../run/run-context.js';
 import { QuestionExpiredError, type NewQuestion, type UserAnswer, type UserQuestions } from './collaborators.js';
 import { ToolRunners, type ToolRunner } from './tool-runner.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 export class QuestionClock implements UserQuestions {
   private readonly waited = new Map<string, number>();
@@ -50,6 +51,7 @@ export class AgentLoop {
     try {
       runner = this.runners.forRun(run);
       const session = this.sessions.open({ system: run.texts.system, tools: run.texts.tools() });
+
       let input: ModelInput = {
         kind: 'start',
         history: this.recentHistory(run.history),
@@ -59,29 +61,36 @@ export class AgentLoop {
       let reminded = false;
       for (;;) {
         this.throwIfOver(run, startedAt, null);
+
         const reply = await session.next(input, run.signal);
         runner.noteSeenUrls(reply.seenUrls);
         const turn = reply.turn;
-        if (turn.kind === 'answer') {
-          return { status: 'completed', answer: turn.text, result: 'unknown' };
+        switch (turn.kind) {
+          case 'answer':
+            return { status: 'completed', answer: turn.text, result: 'unknown' };
+          case 'refused':
+            throw new RunFailedError('model_refused');
+          case 'cut_off':
+            throw new RunFailedError('context_limit');
+          case 'tool_call':
+            break;
+          default:
+            throw new Error(`unhandled turn: ${JSON.stringify(turn satisfies never)}`);
         }
-        if (turn.kind === 'refused') {
-          throw new RunFailedError('model_refused');
-        }
-        if (turn.kind === 'cut_off') {
-          throw new RunFailedError('context_limit');
-        }
+
         calls += 1;
         this.throwIfOver(run, startedAt, { calls, inputTokens: reply.inputTokens });
+
         const outcome = await runner.run(turn.name, turn.input);
         if (outcome.finish !== undefined) {
           return { status: 'completed', answer: outcome.finish.answer, result: outcome.finish.result };
         }
-        const content: ToolContent[] = [...outcome.content];
-        if (!reminded && this.reminderDue(calls, reply)) {
-          reminded = true;
-          content.push({ type: 'text', text: run.texts.say('reminder.finish_now') });
-        }
+
+        const remind: boolean = !reminded && this.reminderDue(calls, reply);
+        reminded ||= remind;
+        const content: ToolContent[] = remind
+          ? [...outcome.content, { type: 'text', text: run.texts.say('reminder.finish_now') }]
+          : outcome.content;
         input = { kind: 'tool_result', toolUseId: turn.toolUseId, content, isError: outcome.isError };
       }
     } catch (error) {
@@ -92,22 +101,16 @@ export class AgentLoop {
   }
 
   private throwIfOver(run: RunContext, startedAt: number, call: { calls: number; inputTokens: number } | null): void {
+    const timeLimitMs = 60 * 60_000;
+    const hardTokenLimit = 150_000;
+    const callLimit = 40;
     if (run.signal.aborted) {
       throw new RunCancelledError();
-    }
-    const timeLimitMs = 60 * 60_000;
-    if (Date.now() - startedAt - this.clock.waitedMs(run.runId) > timeLimitMs) {
+    } else if (Date.now() - startedAt - this.clock.waitedMs(run.runId) > timeLimitMs) {
       throw new RunFailedError('time_limit');
-    }
-    if (call === null) {
-      return;
-    }
-    const callLimit = 40;
-    const hardTokenLimit = 150_000;
-    if (call.inputTokens >= hardTokenLimit) {
+    } else if (call !== null && call.inputTokens >= hardTokenLimit) {
       throw new RunFailedError('context_limit');
-    }
-    if (call.calls > callLimit) {
+    } else if (call !== null && call.calls > callLimit) {
       throw new RunFailedError('turn_limit');
     }
   }
@@ -135,15 +138,14 @@ export class AgentLoop {
   private ending(run: RunContext, error: unknown, lastStep: string | null): RunOutcome {
     if (error instanceof RunCancelledError) {
       return this.outcome(run, 'cancelled', 'cancelled', lastStep);
-    }
-    if (error instanceof QuestionExpiredError) {
+    } else if (error instanceof QuestionExpiredError) {
       return this.outcome(run, 'cancelled', 'question_expired', lastStep);
-    }
-    if (error instanceof RunFailedError) {
+    } else if (error instanceof RunFailedError) {
       return this.outcome(run, 'failed', error.code, lastStep);
+    } else {
+      this.logger.error(`Run ${run.runId} ended with an unexpected error: ${ErrorText.of(error)}`);
+      return this.outcome(run, 'failed', 'internal_error', lastStep);
     }
-    this.logger.error(`Run ${run.runId} ended with an unexpected error: ${this.describe(error)}`);
-    return this.outcome(run, 'failed', 'internal_error', lastStep);
   }
 
   private outcome(
@@ -158,19 +160,5 @@ export class AgentLoop {
     return code === 'cancelled'
       ? { status, answer, result: 'failed' }
       : { status, answer, result: 'failed', failureCode: code };
-  }
-
-  private describe(error: unknown): string {
-    const parts: string[] = [];
-    for (let current: unknown = error; current !== undefined && parts.length < 5;) {
-      if (current instanceof Error) {
-        parts.push(`${current.name}: ${current.message}`);
-        current = current.cause;
-      } else {
-        parts.push(`non-error thrown (${typeof current})`);
-        current = undefined;
-      }
-    }
-    return parts.join(' <- caused by ');
   }
 }

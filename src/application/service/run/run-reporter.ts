@@ -4,6 +4,7 @@ import type { RunPort, RunRecord } from '@/application/port/outbound/run.port.js
 import { TASK_REPORTS } from '@/application/port/outbound/task-report.port.js';
 import type { TaskReports } from '@/application/port/outbound/task-report.port.js';
 import type { FailureCode, RunResult } from '@/domain/enums/run-outcome.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 @Injectable()
 export class RunReporter {
@@ -32,7 +33,7 @@ export class RunReporter {
         evidence: RunReporter.evidenceOf(run),
       });
     } catch (error) {
-      this.logger.warn(`Kernel did not accept the report of run ${run.id}: ${RunReporter.describe(error)}`);
+      this.logger.warn(`Kernel did not accept the report of run ${run.id}: ${ErrorText.of(error)}`);
       return;
     }
     await this.runs.updateReportedAt(run.id);
@@ -64,7 +65,7 @@ export class RunReporter {
       const counts = await this.reports.countBrowserEvents(sessionId, run.createdAt);
       this.logger.log(`Browser events of failed run ${run.id}: ${JSON.stringify(counts)}`);
     } catch (error) {
-      this.logger.warn(`Kernel did not return browser events of run ${run.id}: ${RunReporter.describe(error)}`);
+      this.logger.warn(`Kernel did not return browser events of run ${run.id}: ${ErrorText.of(error)}`);
     }
   }
 
@@ -93,13 +94,14 @@ export class RunReporter {
   }
 
   private static completedText(result: RunResult | null): string {
-    if (result === 'succeeded') {
-      return 'The agent finished the task and reported success.';
+    switch (result) {
+      case 'succeeded':
+        return 'The agent finished the task and reported success.';
+      case 'failed':
+        return 'The agent finished the task and reported that it could not complete it.';
+      default:
+        return 'The agent finished the task but could not confirm the outcome.';
     }
-    if (result === 'failed') {
-      return 'The agent finished the task and reported that it could not complete it.';
-    }
-    return 'The agent finished the task but could not confirm the outcome.';
   }
 
   private static failureText(code: FailureCode | null): string {
@@ -117,9 +119,5 @@ export class RunReporter {
       internal_error: 'an internal error occurred.',
     };
     return (code && Object.hasOwn(failureTexts, code) ? failureTexts[code] : null) ?? 'an unexpected error.';
-  }
-
-  private static describe(error: unknown): string {
-    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 }

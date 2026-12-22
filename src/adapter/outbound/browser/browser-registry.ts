@@ -24,6 +24,7 @@ import {
 } from '@/application/port/outbound/browser-page.port.js';
 import { RunCancelledError, RunFailedError, type RunContext } from '@/application/service/run/run-context.js';
 import { SETTINGS, type Settings } from '@/settings.js';
+import { ErrorText } from '@/lib/error-text.js';
 
 class WatchedSession implements BrowserSession {
   public lost = false;
@@ -268,7 +269,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       await this.driver.deleteAll(caller ? AbortSignal.any([deadline.signal, caller]) : deadline.signal);
     } catch (error) {
       const reason = deadline.signal.aborted ? 'did not finish in time' : 'failed';
-      this.logger.warn(`Deleting all browsers ${reason}: ${BrowserRegistry.describe(error)}`);
+      this.logger.warn(`Deleting all browsers ${reason}: ${ErrorText.of(error)}`);
     } finally {
       clearTimeout(timer);
     }
@@ -285,10 +286,6 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       gate: entry.reader,
       delete: () => this.serialize(entry.userId, () => this.discard(entry)),
     };
-  }
-
-  private static describe(error: unknown): string {
-    return error instanceof Error ? `${error.name}: ${error.message}` : `non-error thrown (${typeof error})`;
   }
 
   private static asRunFailure(error: unknown): unknown {
@@ -432,7 +429,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
     } catch (error) {
       this.undeleted.add(entry.userId);
       this.logger.warn(
-        `Deleting browser ${entry.session.sessionId} of user ${entry.userId} failed: ${BrowserRegistry.describe(error)}`,
+        `Deleting browser ${entry.session.sessionId} of user ${entry.userId} failed: ${ErrorText.of(error)}`,
       );
     }
   }
@@ -480,7 +477,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       state.replayIds.push(replayId);
     } catch (error) {
       this.logger.warn(
-        `Starting a replay of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${BrowserRegistry.describe(error)}`,
+        `Starting a replay of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${ErrorText.of(error)}`,
       );
     }
   }
@@ -496,7 +493,7 @@ export class BrowserRegistry implements BrowserPages, ActiveBrowsers {
       await entry.session.stopReplay(replayId, signal);
     } catch (error) {
       this.logger.warn(
-        `Stopping replay ${replayId} of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${BrowserRegistry.describe(error)}`,
+        `Stopping replay ${replayId} of run ${state.run.runId} (browser ${entry.session.sessionId}) failed: ${ErrorText.of(error)}`,
       );
     }
   }
