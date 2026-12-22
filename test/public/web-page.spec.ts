@@ -29,6 +29,9 @@ class FakeApi {
   public permissionLevel = 'ask_before_changes';
   public answerDelayMs = 0;
   public linkUrl = '';
+  public otherEvents: ApiEvent[] = [];
+  public heldEvents = 0;
+  public holdNextEvents: Promise<void> | null = null;
   public onMessage: (body: RequestBody) => { status: number; body: object } | undefined = () => undefined;
   private server!: Server;
   private frameServer!: Server;
@@ -68,11 +71,18 @@ class FakeApi {
     this.openQuestion = null;
     this.permissionLevel = 'ask_before_changes';
     this.answerDelayMs = 0;
+    this.otherEvents = [];
+    this.heldEvents = 0;
+    this.holdNextEvents = null;
     this.onMessage = () => undefined;
   }
 
   public push(type: string, payload: Record<string, unknown>): void {
     this.events.push({ seq: this.events.length + 1, type, payload, createdAt: new Date().toISOString() });
+  }
+
+  public pushOther(type: string, payload: Record<string, unknown>): void {
+    this.otherEvents.push({ seq: this.otherEvents.length + 1, type, payload, createdAt: new Date().toISOString() });
   }
 
   public ask(question: Question): void {
@@ -150,7 +160,18 @@ class FakeApi {
         openQuestion: this.openQuestion,
         lastSeq: this.events.length,
       });
+    } else if (method === 'GET' && path === '/conversations/conv-other') {
+      this.json(res, 200, { conversationId: 'conv-other', activeRunId: 'run-2', openQuestion: null, lastSeq: 0 });
+    } else if (method === 'GET' && path === '/conversations/conv-other/events') {
+      const after = Number(url.searchParams.get('after') ?? 0);
+      this.json(res, 200, { events: this.otherEvents.filter((e) => e.seq > after) });
     } else if (method === 'GET' && path === '/conversations/conv-1/events') {
+      const hold = this.holdNextEvents;
+      if (hold) {
+        this.holdNextEvents = null;
+        this.heldEvents += 1;
+        await hold;
+      }
       const after = Number(url.searchParams.get('after') ?? 0);
       this.json(res, 200, { events: this.events.filter((e) => e.seq > after).slice(0, 200) });
     } else if (method === 'POST' && path === '/conversations/conv-1/messages') {
@@ -396,6 +417,53 @@ describe('web page', () => {
 
     expect(api.calls('GET', /\/events$/).length).toBe(settled);
   });
+
+  it('[when]:a poll of the old conversation answers after a switch, [then]:its events stay out of the new chat', async () => {
+    api.push('user_message', { text: '첫 질문' });
+    api.push('run_started', { runId: 'run-1' });
+    api.activeRunId = 'run-1';
+    api.pushOther('user_message', { text: '다른 대화' });
+    await openSignedIn();
+    let release!: () => void;
+    api.holdNextEvents = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await expect.poll(() => api.heldEvents, { timeout: 4000 }).toBe(1);
+    api.onMessage = () => ({
+      status: 409,
+      body: { code: 'RUN_IN_PROGRESS', message: 'busy', activeConversationId: 'conv-other', activeRunId: 'run-2' },
+    });
+    await page.getByLabel('메시지').fill('안녕');
+    await page.getByRole('button', { name: '보내기' }).click();
+    await page.getByRole('button', { name: '그 대화로 이동' }).click();
+    await pw(page.locator('.bubble.user')).toHaveText('다른 대화');
+
+    api.push('step', { runId: 'run-1', text: '옛 대화 소식 1' });
+    api.push('step', { runId: 'run-1', text: '옛 대화 소식 2' });
+    api.push('step', { runId: 'run-1', text: '옛 대화 소식 3' });
+    release();
+    api.pushOther('step', { runId: 'run-2', text: '새 대화 소식' });
+
+    await pw(page.getByText('새 대화 소식')).toBeVisible();
+    expect(await page.getByText('옛 대화 소식', { exact: false }).count()).toBe(0);
+  }, 15_000);
+
+  it('[when]:a poll never gets an answer, [then]:it gives up and the next poll shows new events', async () => {
+    await context.addInitScript(() => {
+      const original = AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout = (ms: number) => original(Math.min(ms, 400));
+    });
+    api.push('user_message', { text: '조회해줘' });
+    api.push('run_started', { runId: 'run-1' });
+    api.activeRunId = 'run-1';
+    await openSignedIn();
+    api.holdNextEvents = new Promise<void>(() => undefined);
+    await expect.poll(() => api.heldEvents, { timeout: 4000 }).toBe(1);
+
+    api.push('step', { runId: 'run-1', text: '멈춘 뒤에 도착' });
+
+    await pw(page.getByText('멈춘 뒤에 도착')).toBeVisible({ timeout: 6000 });
+  }, 15_000);
 
   describe('question kinds', () => {
     const approve = [
