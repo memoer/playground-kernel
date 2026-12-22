@@ -1,0 +1,183 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "node": true
+  },
+  "rules": {
+    "curly": "error",
+    "eqeqeq": "error",
+    "typescript/explicit-member-accessibility": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@onkernel/sdk",
+            "message": "Only src/adapter/outbound/kernel may talk to Kernel."
+          },
+          {
+            "name": "@anthropic-ai/sdk",
+            "message": "Only src/adapter/outbound/claude may talk to Claude."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["test/e2e/**/*.ts", "test/__support__/real-world.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["src/domain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@onkernel/sdk",
+                "message": "Only src/adapter/outbound/kernel may talk to Kernel."
+              },
+              {
+                "name": "@anthropic-ai/sdk",
+                "message": "Only src/adapter/outbound/claude may talk to Claude."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/application/**", "**/application/**", "@/adapter/**", "**/adapter/**"],
+                "message": "domain is the innermost layer."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@onkernel/sdk",
+                "message": "Only src/adapter/outbound/kernel may talk to Kernel."
+              },
+              {
+                "name": "@anthropic-ai/sdk",
+                "message": "Only src/adapter/outbound/claude may talk to Claude."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/adapter/**", "**/adapter/**"],
+                "message": "application must not depend on adapter."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@onkernel/sdk",
+                "message": "Only src/adapter/outbound/kernel may talk to Kernel."
+              },
+              {
+                "name": "@anthropic-ai/sdk",
+                "message": "Only src/adapter/outbound/claude may talk to Claude."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@/application/**",
+                  "**/application/**",
+                  "@/adapter/**",
+                  "**/adapter/**",
+                  "@/domain/**",
+                  "**/domain/**"
+                ],
+                "message": "lib is only depended on."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/adapter/inbound-service/**/*.ts", "resources/script/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@onkernel/sdk",
+                "message": "Only src/adapter/outbound/kernel may talk to Kernel."
+              },
+              {
+                "name": "@anthropic-ai/sdk",
+                "message": "Only src/adapter/outbound/claude may talk to Claude."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/domain/**", "**/domain/**"],
+                "message": "Inbound adapters talk to application ports, not to domain."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/adapter/outbound/kernel/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@anthropic-ai/sdk",
+                "message": "Only src/adapter/outbound/claude may talk to Claude."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/adapter/outbound/claude/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@onkernel/sdk",
+                "message": "Only src/adapter/outbound/kernel may talk to Kernel."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

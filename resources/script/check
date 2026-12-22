@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -u
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
+
+out="$(mktemp -d)" || exit 1
+
+names=(format lint typecheck build)
+commands=(
+  "pnpm exec prettier --check ."
+  "pnpm exec oxlint --type-aware src resources/script test"
+  "pnpm exec tsc -p tsconfig.json --noEmit --incremental false"
+  "pnpm exec nest build"
+)
+
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do
+    kill_tree "$child"
+  done
+  kill "$1" 2>/dev/null
+}
+
+cleanup() {
+  local pid
+  for pid in ${pids[@]+"${pids[@]}"}; do
+    kill_tree "$pid"
+  done
+  rm -rf "$out"
+}
+
+pids=()
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+for i in 0 1 2 3; do
+  (
+    eval "${commands[$i]}" >"$out/${names[$i]}.log" 2>&1
+    echo $? >"$out/${names[$i]}.status"
+  ) &
+  pids[$i]=$!
+done
+
+pending=4
+while [ "$pending" -gt 0 ]; do
+  pending=0
+  for i in 0 1 2 3; do
+    name="${names[$i]}"
+    if [ -f "$out/$name.status" ]; then
+      status="$(cat "$out/$name.status")"
+      if [ "$status" -ne 0 ]; then
+        echo "CHECK FAILED: $name (exit $status): ${commands[$i]}"
+        cat "$out/$name.log"
+        exit "$status"
+      fi
+      if [ ! -f "$out/$name.reported" ]; then
+        touch "$out/$name.reported"
+        echo "ok: $name"
+      fi
+    else
+      pending=$((pending + 1))
+    fi
+  done
+  [ "$pending" -gt 0 ] && sleep 0.2
+done
+
+pnpm exec vitest run
+status=$?
+if [ "$status" -ne 0 ]; then
+  echo "CHECK FAILED: test (exit $status): pnpm exec vitest run"
+  exit "$status"
+fi
+echo "ok: test"

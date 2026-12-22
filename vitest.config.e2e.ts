@@ -1,0 +1,13 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  test: {
+    globals: true,
+    root: './',
+    include: ['test/e2e/**/*.e2e-spec.ts'],
+    fileParallelism: false,
+    testTimeout: 900_000,
+    hookTimeout: 180_000,
+  },
+});
