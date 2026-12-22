@@ -15,11 +15,10 @@ import {
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
 import { EventLog } from './event-log.js';
+import { InvalidAnswerError } from './invalid-answer-error.js';
+import { QuestionAlreadyAnsweredError } from './question-already-answered-error.js';
+import { QuestionNotFoundError } from './question-not-found-error.js';
 import { ErrorText } from '@/lib/error-text.js';
-
-export class QuestionNotFoundError extends Error {}
-export class QuestionAlreadyAnsweredError extends Error {}
-export class InvalidAnswerError extends Error {}
 
 interface QuestionPayload {
   id: string;

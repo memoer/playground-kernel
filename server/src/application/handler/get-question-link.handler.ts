@@ -4,7 +4,8 @@ import type {
   GetQuestionLinkInput,
   GetQuestionLinkResult,
 } from '@/application/port/inbound/get-question-link.port.js';
-import { QuestionDesk, QuestionNotFoundError } from '@/application/service/conversation/question-desk.js';
+import { QuestionDesk } from '@/application/service/conversation/question-desk.js';
+import { QuestionNotFoundError } from '@/application/service/conversation/question-not-found-error.js';
 
 @Injectable()
 export class GetQuestionLinkHandler implements GetQuestionLink {

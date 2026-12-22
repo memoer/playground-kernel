@@ -8,12 +8,10 @@ import { RunAdapter } from '@/adapter/outbound/repository/run.adapter.js';
 import { QuestionExpiredError, type NewQuestion, type UserAnswer } from '@/application/service/agent/collaborators.js';
 import { EventLog } from '@/application/service/conversation/event-log.js';
 import { ImageStore } from '@/application/service/conversation/image-store.js';
-import {
-  InvalidAnswerError,
-  QuestionAlreadyAnsweredError,
-  QuestionDesk,
-  QuestionNotFoundError,
-} from '@/application/service/conversation/question-desk.js';
+import { InvalidAnswerError } from '@/application/service/conversation/invalid-answer-error.js';
+import { QuestionAlreadyAnsweredError } from '@/application/service/conversation/question-already-answered-error.js';
+import { QuestionDesk } from '@/application/service/conversation/question-desk.js';
+import { QuestionNotFoundError } from '@/application/service/conversation/question-not-found-error.js';
 import { RunCancelledError } from '@/application/service/run/run-cancelled-error.js';
 import type { RunContext } from '@/application/service/run/run-context.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
