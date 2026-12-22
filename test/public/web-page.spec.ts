@@ -859,6 +859,53 @@ describe('web page', () => {
       },
     );
 
+    it('[when]:a card answer is refused and the run is gone with the question never closed, [then]:the input is back in send mode', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+      api.refuseAnswer = { status: 410, code: 'QUESTION_EXPIRED' };
+      api.activeRunId = null;
+
+      await page.getByRole('button', { name: /허용/ }).click();
+      await pw(page.getByRole('alert')).toBeVisible();
+      await typeAndSend('다음 질문');
+
+      await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+    });
+
+    it('[when]:a question never closes and the run ends, [then]:the input sends a message', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+      await pw(page.locator('.bubble.agent')).toHaveText('끝', { timeout: 4000 });
+      await typeAndSend('다음 질문');
+
+      await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+    });
+
+    it('[when]:the page reloads after a question that never closed and a run that ended, [then]:the input sends a message', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+      await openSignedIn();
+      await pw(page.locator('.bubble.agent')).toHaveText('끝');
+
+      await page.reload();
+      await pw(page.locator('.bubble.agent')).toHaveText('끝');
+      await typeAndSend('다음 질문');
+
+      await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+    });
+
     it('[when]:the page reloads with an open ask_user question, [then]:the input is in answer mode', async () => {
       askUser();
       await openSignedIn();

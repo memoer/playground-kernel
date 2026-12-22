@@ -409,6 +409,7 @@ class ChatPage {
     }
     this.#stopPolling();
     await this.#pollOnce();
+    state.openQuestion = null;
     this.#syncView();
   }
 
@@ -578,6 +579,7 @@ class ChatPage {
       case 'run_ended':
         this.#state.running = false;
         this.#state.runId = null;
+        this.#state.openQuestion = null;
         this.#state.workingText = ChatPage.#WORKING_TEXT;
         this.#appendText('div', 'bubble agent', payload.answer);
         break;
