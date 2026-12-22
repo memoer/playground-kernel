@@ -1,6 +1,6 @@
-node_modules
-dist
-coverage
+**/node_modules
+**/dist
+**/coverage
 *.tsbuildinfo
 
 **/.env
@@ -12,8 +12,8 @@ coverage
 .claude
 .vscode
 .idea
-docker
-test
+**/docker
+**/test
 **/*.spec.ts
 *.log
 *.md

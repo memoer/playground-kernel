@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  server:
     dependencies:
       '@anthropic-ai/sdk':
         specifier: ^1.23.0

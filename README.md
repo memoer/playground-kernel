@@ -1,4 +1,4 @@
-# Browser Agent
+# Playground Kernel
 
 A chat page where a Korean-speaking user asks an AI agent to do work on websites. The agent opens a cloud browser at [Kernel](https://www.kernel.sh), logs in as that user, reads and clicks, and answers in Korean. It asks before it changes anything, according to the permission level the user chose.
 
@@ -43,10 +43,12 @@ unset KEY PROJECT
 ### 2. Migrate, create a user, run
 
 ```sh
+cd server
 pnpm build
 pnpm migrate:staging
 pnpm create-user:staging "Display Name"   # prints the access key once
 pnpm start:staging
+cd ..
 ```
 
 Open http://127.0.0.1:3000 and enter the access key. Stop with Ctrl-C; the server deletes its browsers before it exits.
@@ -77,8 +79,13 @@ Read from the environment, `.env.<APP_ENV>` for the package scripts.
 
 | Command | Does |
 |---|---|
-| `pnpm build` | Builds `dist/` (`dist/src` is the server, `dist/resources/script` the hand-run programs) |
-| `pnpm check` | Format, lint, type check and build at once, then the tests; the git hook and CI run this |
+| `pnpm check` (root) | Runs the check of every package (server: format, lint, type check and build at once, then the tests); the git hook and CI run this |
+| `pnpm build` (root) | Builds every package; the server writes `server/dist/` (`dist/src` is the server, `dist/resources/script` the hand-run programs) |
+
+Run the next commands inside `server/` (or from the root with `pnpm --filter playground-kernel-server <script>`):
+
+| Command | Does |
+|---|---|
 | `pnpm test`, `pnpm lint`, `pnpm typecheck` | The parts of the check |
 | `pnpm start:dev` | Server in watch mode (needs the same environment variables in your shell) |
 | `pnpm migrate:<env>`, `pnpm create-user:<env>`, `pnpm start:<env>` | Run with `.env.staging` or `.env.production` |
@@ -128,17 +135,21 @@ Words and sites have no versions: to go back, write the earlier value again.
 
 | Folder | Holds |
 |---|---|
-| `src/adapter/inbound-service` | One controller class per HTTP endpoint |
-| `src/adapter/outbound` | PostgreSQL (Kysely), Kernel, Claude and browser code behind ports |
-| `src/application` | Use cases (`handler`), their interfaces (`port`) and shared logic (`service`) |
-| `src/domain` | Types and value objects without packages |
-| `src/lib` | Utilities without business meaning |
-| `src/settings.ts` | The environment settings, read and checked at start |
-| `public` | The chat page: `index.html`, `app.js`, `style.css` |
-| `resources/script` | `prepare` (points git at `.githooks`), `check`, `start` (migrates, then runs the server), and the programs a person runs by hand: `migrate`, `create-user`, `setup-kernel` |
-| `resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
-| `docker` | The image (`production/Dockerfile`) and the local database and server (`local/compose.yaml`) |
-| `test` | Specs mirroring `src`; `test/e2e` holds the end-to-end specs |
+| `server/src/adapter/inbound-service` | One controller class per HTTP endpoint |
+| `server/src/adapter/outbound` | PostgreSQL (Kysely), Kernel, Claude and browser code behind ports |
+| `server/src/application` | Use cases (`handler`), their interfaces (`port`) and shared logic (`service`) |
+| `server/src/domain` | Types and value objects without packages |
+| `server/src/lib` | Utilities without business meaning |
+| `server/src/settings.ts` | The environment settings, read and checked at start |
+| `server/public` | The chat page: `index.html`, `app.js`, `style.css` |
+| `server/resources/script` | `check`, `start` (migrates, then runs the server), and the programs a person runs by hand: `migrate`, `create-user`, `setup-kernel` |
+| `server/resources/sql` | Table definitions and the first texts, words and sites, one numbered file per migration |
+| `server` | The NestJS package `playground-kernel-server` (folders below) |
+| `front` | The chat page: Vite + React + TypeScript, built in a later change |
+| `docker/local` | The local database and server (`compose.yaml`) |
+| `server/docker/production` | The server image (`Dockerfile`; build it from the repository root) |
+| `scripts` | `prepare` (points git at `.githooks`, run by `pnpm install`) |
+| `server/test` | Specs mirroring `src`; `test/e2e` holds the end-to-end specs |
 | `docs/manual-check.md` | The Korean check list for trying 네이버 and 쿠팡이츠 스토어 with a real login |
 
 Imports run `adapter → application → domain`; the linter refuses the other direction. See `AGENTS.md`.

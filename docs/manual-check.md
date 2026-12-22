@@ -58,10 +58,12 @@ unset KEY PROJECT
 ### 1-4. 빌드하고, 사용자 만들고, 서버 켜기
 
 ```zsh
+cd server
 pnpm build
 pnpm migrate:staging
 pnpm create-user:staging "내 이름"
 pnpm start:staging
+cd ..
 ```
 
 - `migrate:staging` 에서 정상: `migrated: ...` 또는 `already up to date`.

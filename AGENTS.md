@@ -25,23 +25,27 @@ Validation works with Zod, Valibot, ArkType or any other Standard Schema library
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
-This project follows a layered layout, `adapter → application → domain`, with `lib` usable from anywhere. The linter refuses an import against that direction.
+This repository is a pnpm workspace (`server`, `front`). The folders below are inside `server/` unless a path says otherwise. The server follows a layered layout, `adapter → application → domain`, with `lib` usable from anywhere. The linter refuses an import against that direction.
 
 | Folder | Holds |
 |---|---|
-| `src/adapter/inbound-service` | one controller class per endpoint |
-| `src/adapter/outbound` | database, Kernel, Claude and browser code behind a port |
-| `src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
-| `src/domain` | types and value objects without packages |
-| `src/lib` | utilities without business meaning |
-| `public` | the chat page the server serves: `index.html`, `app.js`, `style.css` |
-| `resources/script` | `prepare` (points git at `.githooks`, run by `pnpm install`), `check` (the one check of the project: format, lint, type check and build at the same time, then the tests; `pnpm check`), `start` (migrates, then runs the server; the Docker image starts through it), and the programs a person runs by hand, `migrate`, `create-user` and `setup-kernel`; they are built with `src` into `dist/resources/script/` and may import from `src` with `@/` |
-| `resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
-| `docker` | `production/Dockerfile` (the image, one container only) and `local/compose.yaml` (PostgreSQL and the server on this machine) |
-| `.githooks` | `pre-commit` runs `resources/script/check` |
-| `.github/workflows` | `integration.yml` runs the check on pull requests and on `main` |
+| `server/src/adapter/inbound-service` | one controller class per endpoint |
+| `server/src/adapter/outbound` | database, Kernel, Claude and browser code behind a port |
+| `server/src/application/handler`, `port`, `service` | use cases, their interfaces, shared logic |
+| `server/src/domain` | types and value objects without packages |
+| `server/src/lib` | utilities without business meaning |
+| `server/public` | the chat page the server serves: `index.html`, `app.js`, `style.css` |
+| `server/resources/script` | `check` (the check of the server package: format, lint, type check and build at the same time, then the tests), `start` (migrates, then runs the server; the Docker image starts through it), and the programs a person runs by hand, `migrate`, `create-user` and `setup-kernel`; they are built with `src` into `dist/resources/script/` and may import from `src` with `@/` |
+| `server/resources/sql` | table definitions, one numbered file per migration; a new file is listed in `src/adapter/outbound/kysely/migrations.ts` |
+| `server` | the NestJS package `playground-kernel-server`; the folders above are inside it |
+| `front` | the chat page, Vite + React + TypeScript, built in a later change |
+| `scripts` | `prepare` (points git at `.githooks`, run by `pnpm install`) |
+| `server/docker/production` | `Dockerfile` (the server image, built from the repository root) |
+| `docker/local` | `compose.yaml` (PostgreSQL and the server on this machine) |
+| `.githooks` | `pre-commit` runs `pnpm check` at the root, the one check of the project: every package's `check` script |
+| `.github/workflows` | `integration.yml` runs the root check on pull requests and on `main` |
 | `.vscode` | editor settings, recommended extensions, and debug launches for the server and the current spec |
 
-Only `src/adapter/outbound/kernel` imports `@onkernel/sdk`, only `src/adapter/outbound/claude` imports `@anthropic-ai/sdk`. Tests mirror `src` under `test/` as `*.spec.ts`, end-to-end tests are `test/e2e/*.e2e-spec.ts`; Vitest runs them (`pnpm test`, `pnpm test:e2e`). Imports across folders use the alias `@/`.
+Only `src/adapter/outbound/kernel` imports `@onkernel/sdk`, only `src/adapter/outbound/claude` imports `@anthropic-ai/sdk`. Tests mirror `src` under `server/test/` as `*.spec.ts`, end-to-end tests are `test/e2e/*.e2e-spec.ts`; Vitest runs them (`pnpm test`, `pnpm test:e2e`, run in `server/`). Imports across folders use the alias `@/`.
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
