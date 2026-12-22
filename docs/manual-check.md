@@ -20,10 +20,10 @@
 
 ```zsh
 pnpm install
-docker compose -f docker/local/compose.yaml up -d database
+docker compose up -d database
 ```
 
-- 이렇게 보이면 정상: 마지막에 `Started`, 그리고 `docker compose -f docker/local/compose.yaml ps` 에서 `healthy`.
+- 이렇게 보이면 정상: 마지막에 `Started`, 그리고 `docker compose ps` 에서 `healthy`.
 - 결과 적는 칸: ______
 
 ### 1-2. Kernel 키 만들기 (대시보드에서 직접)
@@ -41,9 +41,10 @@ docker compose -f docker/local/compose.yaml up -d database
 
 ### 1-3. 키를 화면에 보이지 않게 저장하기
 
-본인 터미널(zsh)에서 실행해요. 키는 입력할 때도, 기록에도 남지 않아요.
+본인 터미널(zsh)에서, 프로젝트 폴더 안의 `server` 폴더로 이동해서 실행해요. 키는 입력할 때도, 기록에도 남지 않아요.
 
 ```zsh
+cd server
 read -s "KEY?Kernel API key: " && echo
 read "PROJECT?Kernel project id: "
 (umask 177 && printf 'APP_ENV=staging\nKERNEL_API_KEY=%s\nKERNEL_PROJECT_ID=%s\nDATABASE_URL=%s\n' \
@@ -73,10 +74,10 @@ cd ..
 
 ### 1-5. 화면 켜고 열기
 
-서버는 API만 해요. 화면은 `front/` 가 따로 보여 줘요. **새 터미널**을 열고, 프로젝트 폴더에서 실행해요.
+서버는 API만 해요. 화면은 `web/` 가 따로 보여 줘요. **새 터미널**을 열고, 프로젝트 폴더에서 실행해요.
 
 ```zsh
-pnpm --filter playground-kernel-front dev
+pnpm --filter playground-kernel-web dev
 ```
 
 브라우저에서 http://127.0.0.1:5173 을 열고 접근 키를 넣어요. 서버(1-4)가 켜져 있어야 해요.
@@ -168,9 +169,9 @@ pnpm --filter playground-kernel-front dev
 | 할 일 | 방법 | 이렇게 보이면 정상 |
 |---|---|---|
 | 저장된 로그인 지우기 | 화면 "설정"의 "저장된 로그인 삭제" | 삭제 확인 후 완료. 사이트에 이미 로그인된 상태는 그대로예요. |
-| 화면 끄기 | `pnpm --filter playground-kernel-front dev` 를 켠 터미널에서 Ctrl-C | 화면 서버가 꺼져요. |
+| 화면 끄기 | `pnpm --filter playground-kernel-web dev` 를 켠 터미널에서 Ctrl-C | 화면 서버가 꺼져요. |
 | 서버 끄기 | 서버를 켠 터미널에서 Ctrl-C | 1초쯤 뒤 서버가 꺼져요. 서버가 열어 둔 브라우저도 지워요. |
-| 데이터베이스 끄기 | `docker compose -f docker/local/compose.yaml down` | 컨테이너가 사라져요. 데이터는 남아요. `-v` 를 붙이면 데이터도 지워요. |
+| 데이터베이스 끄기 | `docker compose down` | 컨테이너가 사라져요. 데이터는 남아요. `-v` 를 붙이면 데이터도 지워요. |
 
 - 결과 적는 칸: ______
 

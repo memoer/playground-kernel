@@ -5,4 +5,4 @@ allowBuilds:
 
 packages:
   - server
-  - front
+  - web

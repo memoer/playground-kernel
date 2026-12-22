@@ -17,13 +17,13 @@ services:
       retries: 10
   server:
     build:
-      context: ../..
+      context: .
       dockerfile: server/docker/production/Dockerfile
     depends_on:
       database:
         condition: service_healthy
     env_file:
-      - path: ../../.env.staging
+      - path: server/.env.staging
         required: false
     environment:
       HOST: 0.0.0.0
@@ -31,10 +31,10 @@ services:
     ports:
       - '127.0.0.1:3000:3000'
     stop_grace_period: 30s
-  front:
+  web:
     build:
-      context: ../..
-      dockerfile: front/Dockerfile
+      context: .
+      dockerfile: web/docker/Dockerfile
       args:
         VITE_API_BASE_URL: http://127.0.0.1:3000
     depends_on:

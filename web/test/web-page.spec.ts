@@ -94,6 +94,16 @@ describe('web page', () => {
     expect(fetched.auth).toBe(`Bearer ${api.key}`);
   });
 
+  it('[when]:an image is still loading, [then]:its caption is under the image box', async () => {
+    await page.route('**/images/img-1', () => undefined);
+    api.push('image', { runId: 'run-1', imageId: 'img-1', caption: '매출 화면' });
+    await openSignedIn();
+
+    const imageBox = (await page.locator('.chat-image img').boundingBox())!;
+    const captionBox = (await page.locator('.chat-image figcaption').boundingBox())!;
+    expect(captionBox.y).toBeGreaterThanOrEqual(imageBox.y + imageBox.height);
+  });
+
   it('[when]:markup is in a message, a step and a question, [then]:it is shown as plain text', async () => {
     const hostile = '<img src=x onerror="window.pwned=1"><b>굵게</b>';
     api.push('user_message', { text: hostile });
@@ -472,32 +482,45 @@ describe('web page', () => {
       { kind: 'save_login', options: [{ id: 'keep', label: '기억해 둘게요' }], extra: {} },
       { kind: 'use_live_view', options: [{ id: 'done', label: '다 했어요' }], extra: { hasLink: true } },
     ])(
-      '[when]:a $kind question is open and text is sent, [then]:nothing is sent and the card hint shows',
+      '[when]:a $kind question is open, [then]:the input and the send button are disabled and the card hint shows',
       async (c) => {
         api.ask(makeQuestion(c.kind, c.options, c.extra));
         await openSignedIn();
         await page.locator('.card.open').waitFor();
 
-        await typeAndSend('안녕');
-
         await pw(page.getByText('위 카드에서 골라 주세요.')).toBeVisible();
-        expect(await page.getByLabel('메시지').inputValue()).toBe('안녕');
+        await pw(page.getByLabel('메시지')).toBeDisabled();
+        await pw(page.getByRole('button', { name: '보내기' })).toBeDisabled();
         expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
       },
     );
 
-    it('[when]:a run is active with no open question and text is sent, [then]:nothing is sent and the working hint shows', async () => {
+    it('[when]:a run is active with no open question, [then]:the input and the send button are disabled and the working hint shows', async () => {
       api.push('user_message', { text: '조회해줘' });
       api.push('run_started', { runId: 'run-1' });
       api.activeRunId = 'run-1';
       await openSignedIn();
       await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
 
-      await typeAndSend('안녕');
-
       await pw(page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.')).toBeVisible();
-      expect(await page.getByLabel('메시지').inputValue()).toBe('안녕');
-      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+      await pw(page.getByLabel('메시지')).toHaveAttribute('placeholder', '작업이 끝나면 보낼 수 있어요');
+      await pw(page.getByRole('button', { name: '보내기' })).toBeDisabled();
+    });
+
+    it('[when]:the run ends, [then]:the input is enabled again and sends a message', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝났어요' });
+      api.activeRunId = null;
+
+      await pw(page.getByLabel('메시지')).toBeEnabled();
+      await typeAndSend('다음 요청');
+      await pw.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
     });
 
     it('[when]:Enter is pressed with an open ask_user question, [then]:the answer is sent', async () => {
@@ -510,18 +533,6 @@ describe('web page', () => {
 
       await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울');
       expect(api.calls('POST', /\/answer$/).at(0)?.body).toEqual({ optionId: 'text', text: '서울' });
-    });
-
-    it('[when]:Enter is pressed with an open approve_action question, [then]:nothing is sent and the card hint shows', async () => {
-      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
-      await openSignedIn();
-      await page.locator('.card.open').waitFor();
-
-      await page.getByLabel('메시지').fill('서울');
-      await page.getByLabel('메시지').press('Enter');
-
-      await pw(page.getByText('위 카드에서 골라 주세요.')).toBeVisible();
-      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
     });
 
     it.each([
@@ -562,7 +573,7 @@ describe('web page', () => {
 
       await typeAndSend('서울이에요');
 
-      await pw(input).toHaveAttribute('placeholder', '무엇을 도와드릴까요?');
+      await pw(input).toHaveAttribute('placeholder', '작업이 끝나면 보낼 수 있어요');
     });
 
     it('[when]:the text option of an ask_user card is pressed, [then]:nothing is sent and the main input has focus', async () => {
@@ -600,10 +611,11 @@ describe('web page', () => {
 
         await page.getByRole('button', { name: /허용/ }).click();
         await pw(page.getByRole('alert')).toBeVisible();
+        await pw(page.getByLabel('메시지')).toBeEnabled();
+        expect(await page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.').count()).toBe(0);
         await typeAndSend('다음 질문');
 
         await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
-        expect(await page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.').count()).toBe(0);
       },
     );
 
@@ -691,6 +703,21 @@ describe('web page', () => {
       api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
       api.activeRunId = null;
       await pw(page.locator('.bubble.agent')).toHaveText('끝', { timeout: 4000 });
+      await typeAndSend('다음 질문');
+
+      await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+    });
+
+    it('[when]:a live view never closes and the run ends, [then]:the input sends a message', async () => {
+      api.push('run_started', { runId: 'run-1' });
+      api.ask(makeQuestion('use_live_view', [{ id: 'done', label: '다 했어요' }], { hasLink: true }));
+      await openSignedIn();
+      await page.getByRole('button', { name: '화면 열기' }).click();
+      await page.locator('iframe').waitFor();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+      await pw(page.getByLabel('메시지')).toBeEnabled({ timeout: 4000 });
       await typeAndSend('다음 질문');
 
       await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
@@ -808,6 +835,200 @@ describe('web page', () => {
     });
   });
 
+  describe('agent answer', () => {
+    const openWithAnswer = async (answer: string): Promise<ReturnType<Page['locator']>> => {
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer });
+      await openSignedIn();
+      const bubble = page.locator('.bubble.agent');
+      await bubble.waitFor();
+      return bubble;
+    };
+
+    it('[when]:the answer has markdown, [then]:it shows as formatted text', async () => {
+      const bubble = await openWithAnswer(
+        '매출은 **10만원(부가세 포함)**이에요\n\n- 아메리카노\n- 라떼\n\n`B-1`\n\n|채널|수|\n|-|-|\n|배민|3|',
+      );
+
+      await pw(bubble.locator('strong')).toHaveText('10만원(부가세 포함)');
+      await pw(bubble.locator('li')).toHaveText(['아메리카노', '라떼']);
+      await pw(bubble.locator('code')).toHaveText('B-1');
+      await pw(bubble.locator('td')).toHaveText(['배민', '3']);
+    });
+
+    it('[when]:the answer has a web link, [then]:it opens in a new tab without an opener', async () => {
+      const bubble = await openWithAnswer('[사장님 사이트](https://example.com/a)에서 봤어요');
+
+      const link = bubble.getByRole('link', { name: '사장님 사이트' });
+      await pw(link).toHaveAttribute('href', 'https://example.com/a');
+      await pw(link).toHaveAttribute('target', '_blank');
+      await pw(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it.each(['javascript:alert(1)', 'data:text/html,x', '/me', 'mailto:a@example.com'])(
+      '[when]:the answer links to %s, [then]:the text shows without a link',
+      async (url) => {
+        const bubble = await openWithAnswer(`[여기](${url})를 보세요`);
+
+        await pw(bubble).toHaveText('여기를 보세요');
+        expect(await bubble.locator('a').count()).toBe(0);
+      },
+    );
+
+    it.each([
+      '평일은 10~20시, 주말은 11~18시예요',
+      '홍*동, 김*수 고객님 주문이에요',
+      '김**님, 이**님 주문이에요',
+      '010-****-1234, 010-****-5678 두 번호예요',
+    ])('[when]:the answer has ranges or masked text (%s), [then]:it shows as written', async (answer) => {
+      const bubble = await openWithAnswer(answer);
+
+      await pw(bubble).toHaveText(answer);
+      expect(await bubble.locator('del, em, strong').count()).toBe(0);
+    });
+
+    it.each([
+      { answer: 'https://example.com/orders에서 확인하세요', href: 'https://example.com/orders' },
+      { answer: 'https://example.com에서 확인하세요', href: 'https://example.com' },
+      { answer: '주소는 https://example.com/a?b=1(주문)이에요', href: 'https://example.com/a?b=1' },
+    ])('[when]:a bare address has Korean right after it ($answer), [then]:only the address is linked', async (c) => {
+      const bubble = await openWithAnswer(c.answer);
+
+      await pw(bubble).toHaveText(c.answer);
+      await pw(bubble.locator('a')).toHaveText(c.href);
+      await pw(bubble.locator('a')).toHaveAttribute('href', c.href);
+    });
+
+    it('[when]:the answer has HTML and an image, [then]:the HTML shows as text and no image loads', async () => {
+      const bubble = await openWithAnswer('<b onclick="x()">굵게</b> ![그림](https://example.com/a.png)');
+
+      await pw(bubble).toHaveText('<b onclick="x()">굵게</b> 그림');
+      expect(await bubble.locator('b, img').count()).toBe(0);
+    });
+  });
+
+  describe('reading and typing comfort', () => {
+    const fillLog = (): void => {
+      Array.from({ length: 30 }, (_, i) => api.push('user_message', { text: `메시지 ${i}` }));
+    };
+    const distanceToBottom = (): Promise<number> =>
+      page.locator('#chat').evaluate((log) => log.scrollHeight - log.scrollTop - log.clientHeight);
+
+    it('[when]:the log is scrolled up, [then]:the jump button goes back to the newest item and disappears', async () => {
+      fillLog();
+      await openSignedIn();
+      await page.locator('.bubble.user').last().waitFor();
+      const jump = page.getByRole('button', { name: '맨 아래로' });
+      expect(await jump.count()).toBe(0);
+
+      await page.locator('#chat').evaluate((log) => log.scrollTo(0, 0));
+      await jump.click();
+
+      expect(await distanceToBottom()).toBeLessThan(2);
+      await pw(jump).toHaveCount(0);
+    });
+
+    it('[when]:text has many lines, [then]:the message box grows up to a limit and the newest item stays in view', async () => {
+      fillLog();
+      await openSignedIn();
+      await page.locator('.bubble.user').last().waitFor();
+      const input = page.getByLabel('메시지');
+      const height = async (): Promise<number> => (await input.boundingBox())!.height;
+      const oneLine = await height();
+
+      await input.fill('첫 줄\n둘째 줄\n셋째 줄');
+      const threeLines = await height();
+      await input.fill('줄\n'.repeat(60));
+
+      expect(threeLines).toBeGreaterThan(oneLine + 40);
+      expect(await height()).toBeLessThanOrEqual(240);
+      await pw.poll(distanceToBottom).toBeLessThan(2);
+    });
+
+    it('[when]:the run ends and nothing has focus, [then]:the message box gets focus', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByLabel('메시지').press('Enter');
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+
+      await pw(page.getByLabel('메시지')).toBeFocused();
+    });
+
+    it('[when]:the run ends while another control has focus, [then]:that control keeps it', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByLabel('메시지').press('Enter');
+      await pw(page.getByLabel('메시지')).toBeDisabled();
+      const settings = page.getByRole('button', { name: '설정' });
+      await settings.focus();
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+
+      await pw(page.getByLabel('메시지')).toBeEnabled();
+      await pw(settings).toBeFocused();
+    });
+
+    it('[when]:a card option is pressed, [then]:only that option shows a loading mark until the answer is sent', async () => {
+      api.answerDelayMs = 600;
+      api.ask(
+        makeQuestion('approve_action', [
+          { id: 'approve', label: '허용' },
+          { id: 'reject', label: '거절' },
+        ]),
+      );
+      await openSignedIn();
+
+      await page.getByRole('button', { name: '거절' }).click();
+
+      await pw(page.getByRole('button', { name: '거절' }).locator('.spinner')).toBeVisible();
+      expect(await page.locator('.card.open .spinner').count()).toBe(1);
+    });
+
+    it('[when]:a step repeats as the working line, [then]:its text is visible once', async () => {
+      api.push('run_started', { runId: 'run-1' });
+      api.push('step', { runId: 'run-1', text: '첫 단계' });
+      api.push('step', { runId: 'run-1', text: '둘째 단계' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+
+      await pw(page.getByText('첫 단계').filter({ visible: true })).toHaveCount(1);
+      await pw(page.getByText('둘째 단계').filter({ visible: true })).toHaveCount(1);
+    });
+
+    it.each([390, 1440])(
+      '[when]:a live view is open at %ipx wide, [then]:the page does not scroll sideways',
+      async (width) => {
+        await page.setViewportSize({ width, height: 900 });
+        api.ask(makeQuestion('use_live_view', [{ id: 'done', label: '다 했어요' }], { hasLink: true }));
+        await openSignedIn();
+
+        await page.getByRole('button', { name: '화면 열기' }).click();
+        await page.locator('iframe').waitFor();
+
+        const overflow = await page.evaluate(() => {
+          const log = document.querySelector('#chat')!;
+          return [document.documentElement.scrollWidth - window.innerWidth, log.scrollWidth - log.clientWidth];
+        });
+        expect(overflow).toEqual([0, 0]);
+      },
+    );
+
+    it('[when]:reduced motion is asked for, [then]:the working line does not move', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      api.push('run_started', { runId: 'run-1' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+
+      const line = page.locator('.working-line');
+      await line.waitFor();
+
+      expect(await line.evaluate((el) => getComputedStyle(el, '::before').animationName)).toBe('none');
+    });
+  });
+
   describe('settings', () => {
     it('[when]:allow_all is chosen, [then]:warns and sends nothing yet', async () => {
       await openSignedIn();
@@ -868,6 +1089,20 @@ describe('web page', () => {
       await page.getByRole('button', { name: '삭제하기' }).click();
 
       await expect.poll(() => api.calls('DELETE', /logins/).length).toBe(1);
+    });
+
+    it('[when]:the saved logins are deleted, [then]:a success notice shows and can be closed', async () => {
+      await openSignedIn();
+      await page.getByText('설정').click();
+      await page.getByRole('button', { name: '저장된 로그인 삭제' }).click();
+      await page.getByRole('button', { name: '삭제하기' }).click();
+
+      const notice = page.locator('.notice.success');
+      await pw(notice).toContainText('저장된 로그인 정보를 지웠어요');
+      expect(await page.getByRole('alert').count()).toBe(0);
+      await page.getByRole('button', { name: '알림 닫기' }).click();
+
+      await pw(notice).toHaveCount(0);
     });
   });
 });

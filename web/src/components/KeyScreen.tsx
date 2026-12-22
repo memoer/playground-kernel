@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { BrandMark } from './BrandMark.tsx';
 
 type Props = { error: string; onSubmit: (key: string) => Promise<void> };
 
@@ -28,6 +29,7 @@ export function KeyScreen({ error, onSubmit }: Props) {
   return (
     <main id="key-view" className="key-view">
       <form id="key-form" className="key-form" onSubmit={(event) => void submit(event)}>
+        <BrandMark />
         <h1>브라우저 에이전트</h1>
         <label htmlFor="key-input">접근 키</label>
         <input
@@ -35,18 +37,21 @@ export function KeyScreen({ error, onSubmit }: Props) {
           type="password"
           autoComplete="off"
           required
+          aria-invalid={error !== ''}
+          aria-describedby={error ? 'key-error' : undefined}
           ref={inputRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
-        <button type="submit" className="primary" disabled={pending}>
-          시작하기
-        </button>
         {error && (
           <p id="key-error" className="error-text" role="alert">
             {error}
           </p>
         )}
+        <button type="submit" className="primary" disabled={pending}>
+          {pending && <span className="spinner" aria-hidden="true" />}
+          시작하기
+        </button>
       </form>
     </main>
   );

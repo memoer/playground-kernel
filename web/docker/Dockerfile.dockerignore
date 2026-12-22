@@ -15,6 +15,6 @@
 server
 docker
 docs
-front/nginx/default.conf
+web/nginx/default.conf
 *.log
 *.md
