@@ -153,7 +153,8 @@ export class SetupKernel {
   }
 
   private async listProjects(): Promise<{ id: string; name: string }[]> {
-    const projectsSchema = z.object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) });
+    const projectSchema = z.object({ id: z.string(), name: z.string() });
+    const projectsSchema = z.object({ projects: z.array(projectSchema) });
     try {
       const out = await this.deps.kernel.run(['projects', 'list', '-o', 'json']);
       return projectsSchema.parse(JSON.parse(out)).projects;
@@ -176,7 +177,8 @@ export class SetupKernel {
   }
 
   private async findKeyId(name: string, projectId: string): Promise<string | undefined> {
-    const keysSchema = z.array(z.object({ id: z.string(), name: z.string() }));
+    const keySchema = z.object({ id: z.string(), name: z.string() });
+    const keysSchema = z.array(keySchema);
     const out = await this.deps.kernel.run([
       'api-keys',
       'list',
