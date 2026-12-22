@@ -2,6 +2,14 @@ class ChatPage {
   static #KEY_STORAGE = 'accessKey';
   static #CONVERSATION_STORAGE = 'conversationId';
   static #Unauthorized = class Unauthorized extends Error {};
+  static #WORKING_TEXT = '작업 중…';
+  static #STALE_ANSWER_CODES = ['QUESTION_EXPIRED', 'NOT_FOUND', 'QUESTION_ALREADY_ANSWERED'];
+  static #MODES = {
+    send: { placeholder: '무엇을 도와드릴까요?', hint: '' },
+    answer: { placeholder: '위 질문에 답을 적어 주세요', hint: '' },
+    card: { placeholder: '무엇을 도와드릴까요?', hint: '위 카드에서 골라 주세요.' },
+    working: { placeholder: '무엇을 도와드릴까요?', hint: '작업 중이에요. 멈추려면 중단을 누르세요.' },
+  };
 
   #els;
   #state = {
@@ -16,7 +24,9 @@ class ChatPage {
     sending: false,
     permissionLevel: null,
     cards: new Map(),
-    typed: new Map(),
+    openQuestion: null,
+    working: null,
+    workingText: ChatPage.#WORKING_TEXT,
   };
 
   constructor() {
@@ -45,6 +55,7 @@ class ChatPage {
       chat: byId('chat'),
       composer: byId('composer'),
       message: byId('message'),
+      hint: byId('composer-hint'),
       send: byId('send'),
     };
     this.#bindEvents();
@@ -209,8 +220,11 @@ class ChatPage {
     state.lastSeq = 0;
     state.runId = null;
     state.cards.clear();
-    state.typed.clear();
+    state.openQuestion = null;
+    state.working = null;
+    state.workingText = ChatPage.#WORKING_TEXT;
     this.#els.chat.replaceChildren();
+    this.#syncView();
   }
 
   #showKeyForm(error) {
@@ -248,6 +262,53 @@ class ChatPage {
     if (stick) {
       chat.scrollTop = chat.scrollHeight;
     }
+  }
+
+  #composerMode() {
+    const { openQuestion, running } = this.#state;
+    if (openQuestion) {
+      return openQuestion.kind === 'ask_user' ? 'answer' : 'card';
+    }
+    return running ? 'working' : 'send';
+  }
+
+  #syncComposer() {
+    const els = this.#els;
+    const mode = ChatPage.#MODES[this.#composerMode()];
+    els.message.placeholder = mode.placeholder;
+    if (els.hint.textContent !== mode.hint) {
+      els.hint.hidden = true;
+      els.hint.textContent = '';
+    }
+  }
+
+  #syncWorking() {
+    const state = this.#state;
+    const wanted = state.running && !state.openQuestion;
+    if (!wanted) {
+      if (state.working) {
+        state.working.remove();
+        state.working = null;
+      }
+      return;
+    }
+
+    if (!state.working) {
+      state.working = this.#make('p', 'working-line');
+      state.working.setAttribute('role', 'status');
+    }
+    state.working.textContent = state.workingText;
+    this.#appendToChat(state.working);
+  }
+
+  #syncView() {
+    this.#syncComposer();
+    this.#syncWorking();
+  }
+
+  #showHint(text) {
+    this.#els.hint.textContent = text;
+    this.#els.hint.hidden = false;
   }
 
   #appendText(tag, className, text) {
@@ -314,9 +375,6 @@ class ChatPage {
         body,
       );
       if (result.ok) {
-        if (text) {
-          this.#state.typed.set(question.id, text);
-        }
         this.#hideNotice();
         this.#startPolling();
         return;
@@ -324,7 +382,7 @@ class ChatPage {
       const code = result.data && result.data.code;
       this.#showNotice(answerErrors[code] || this.#errorText(result, '답을 보내지 못했어요.'));
       if (code === 'QUESTION_ALREADY_ANSWERED' || code === 'QUESTION_EXPIRED') {
-        this.#startPolling();
+        await this.#syncRun();
       }
     } catch (error) {
       if (error instanceof ChatPage.#Unauthorized) {
@@ -335,6 +393,23 @@ class ChatPage {
 
     card.dataset.busy = '0';
     buttons.forEach((button) => (button.disabled = false));
+  }
+
+  async #syncRun() {
+    const state = this.#state;
+    const result = await this.#call('GET', `/conversations/${encodeURIComponent(state.conversationId)}`);
+    if (!result.ok || !result.data) {
+      throw new Error(`conversation ${state.conversationId} load failed: ${result.status}`);
+    }
+
+    state.runId = result.data.activeRunId;
+    if (result.data.activeRunId) {
+      this.#startPolling();
+      return;
+    }
+    this.#stopPolling();
+    await this.#pollOnce();
+    this.#syncView();
   }
 
   async #fetchLink(question) {
@@ -401,7 +476,10 @@ class ChatPage {
     if (option.recommended) {
       button.append(this.#make('span', 'badge', '추천'));
     }
-    button.addEventListener('click', () => void this.#sendAnswer(question, card, String(option.id)));
+    const focusesMainInput = question.kind === 'ask_user' && option.id === 'text';
+    button.addEventListener('click', () =>
+      focusesMainInput ? this.#els.message.focus() : void this.#sendAnswer(question, card, String(option.id)),
+    );
     item.append(button);
     return item;
   }
@@ -425,7 +503,7 @@ class ChatPage {
       card.append(link);
     }
 
-    if (question.allowsText) {
+    if (question.allowsText && question.kind !== 'ask_user') {
       const input = this.#make('input');
       input.type = 'text';
       input.setAttribute('aria-label', '직접 입력');
@@ -454,16 +532,15 @@ class ChatPage {
     if (payload.status === 'answered') {
       const option = question.options.find((candidate) => candidate.id === payload.optionId);
       chosen = `선택: ${option ? option.label : payload.optionId}`;
-      const typed = this.#state.typed.get(question.id);
-      if (typed) {
-        chosen += ` (${typed})`;
-      }
     }
 
     card.className = 'card closed';
     const text = this.#make('p', 'card-text', String(question.text));
     const answer = this.#make('p', 'chosen', chosen);
     card.replaceChildren(text, answer);
+    if (payload.text) {
+      card.after(this.#make('div', 'bubble user', String(payload.text)));
+    }
   }
 
   #applyEvent(event) {
@@ -475,9 +552,11 @@ class ChatPage {
       case 'run_started':
         this.#state.running = true;
         this.#state.runId = payload.runId;
+        this.#state.workingText = ChatPage.#WORKING_TEXT;
         break;
       case 'step':
         this.#appendText('p', 'status-line', payload.text);
+        this.#state.workingText = String(payload.text);
         break;
       case 'notice':
         this.#appendText('p', 'status-line notice-line', payload.text);
@@ -486,19 +565,26 @@ class ChatPage {
         this.#renderImage(payload);
         break;
       case 'question_asked':
+        this.#state.openQuestion = payload.question;
+        this.#state.workingText = ChatPage.#WORKING_TEXT;
         this.#renderQuestion(payload.question);
         break;
       case 'question_closed':
+        if (this.#state.openQuestion && this.#state.openQuestion.id === payload.questionId) {
+          this.#state.openQuestion = null;
+        }
         this.#closeQuestion(payload);
         break;
       case 'run_ended':
         this.#state.running = false;
         this.#state.runId = null;
+        this.#state.workingText = ChatPage.#WORKING_TEXT;
         this.#appendText('div', 'bubble agent', payload.answer);
         break;
       default:
         break;
     }
+    this.#syncView();
   }
 
   #requestEvents(signal) {
@@ -583,6 +669,7 @@ class ChatPage {
   #startPolling() {
     this.#state.running = true;
     this.#els.cancelRun.hidden = false;
+    this.#syncView();
     void this.#pollOnce().then(() => this.#schedule());
   }
 
@@ -622,6 +709,7 @@ class ChatPage {
       if (state.running) {
         this.#startPolling();
       }
+      this.#syncView();
     } catch (error) {
       if (error instanceof ChatPage.#Unauthorized || signal.aborted) {
         return;
@@ -660,6 +748,45 @@ class ChatPage {
     this.#startPolling();
   }
 
+  #finishSend() {
+    this.#els.message.value = '';
+    this.#hideNotice();
+    this.#startPolling();
+  }
+
+  async #postMessage(text) {
+    const state = this.#state;
+    await this.#ensureConversation();
+    const result = await this.#call('POST', `/conversations/${state.conversationId}/messages`, {
+      clientMessageId: this.#newId(),
+      text,
+    });
+    if (result.status === 202) {
+      this.#finishSend();
+    } else if (result.status === 409 && result.data && result.data.code === 'RUN_IN_PROGRESS') {
+      this.#handleBusy(result.data);
+    } else {
+      this.#showNotice(this.#errorText(result, '메시지를 보내지 못했어요.'));
+    }
+  }
+
+  async #postTextAnswer(text) {
+    const state = this.#state;
+    const path = `/conversations/${state.conversationId}/questions/${encodeURIComponent(state.openQuestion.id)}/answer`;
+    const result = await this.#call('POST', path, { optionId: 'text', text });
+    if (result.ok) {
+      this.#finishSend();
+      return;
+    }
+
+    const code = result.data && result.data.code;
+    if (ChatPage.#STALE_ANSWER_CODES.includes(code)) {
+      await this.#postMessage(text);
+    } else {
+      this.#showNotice(this.#errorText(result, '답을 보내지 못했어요.'));
+    }
+  }
+
   async #sendMessage() {
     const els = this.#els;
     const state = this.#state;
@@ -668,22 +795,20 @@ class ChatPage {
       return;
     }
 
+    const mode = this.#composerMode();
+    const hint = ChatPage.#MODES[mode].hint;
+    if (hint) {
+      this.#showHint(hint);
+      return;
+    }
+
     state.sending = true;
     els.send.disabled = true;
     try {
-      await this.#ensureConversation();
-      const result = await this.#call('POST', `/conversations/${state.conversationId}/messages`, {
-        clientMessageId: this.#newId(),
-        text,
-      });
-      if (result.status === 202) {
-        els.message.value = '';
-        this.#hideNotice();
-        this.#startPolling();
-      } else if (result.status === 409 && result.data && result.data.code === 'RUN_IN_PROGRESS') {
-        this.#handleBusy(result.data);
+      if (mode === 'answer') {
+        await this.#postTextAnswer(text);
       } else {
-        this.#showNotice(this.#errorText(result, '메시지를 보내지 못했어요.'));
+        await this.#postMessage(text);
       }
     } catch (error) {
       if (!(error instanceof ChatPage.#Unauthorized)) {

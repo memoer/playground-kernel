@@ -305,6 +305,22 @@ button:disabled {
   color: var(--warn);
 }
 
+.working-line {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  animation: working-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes working-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
 .chat-image {
   align-self: flex-start;
   margin: 0;
@@ -437,11 +453,16 @@ button:disabled {
 
 .composer {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--border);
+}
+
+.composer-hint {
+  flex-basis: 100%;
 }
 
 .composer textarea {
@@ -463,5 +484,11 @@ button:disabled {
 
   .who {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working-line {
+    animation: none;
   }
 }

@@ -28,6 +28,7 @@ class FakeApi {
   private openQuestion: Question | null = null;
   private permissionLevel = 'ask_before_changes';
   public answerDelayMs = 0;
+  public refuseAnswer: { status: number; code: string } | null = null;
   public linkUrl = '';
   public otherEvents: ApiEvent[] = [];
   public heldEvents = 0;
@@ -71,6 +72,7 @@ class FakeApi {
     this.openQuestion = null;
     this.permissionLevel = 'ask_before_changes';
     this.answerDelayMs = 0;
+    this.refuseAnswer = null;
     this.otherEvents = [];
     this.heldEvents = 0;
     this.holdNextEvents = null;
@@ -219,9 +221,18 @@ class FakeApi {
   }
 
   private answer(res: ServerResponse, body: RequestBody): void {
+    if (this.refuseAnswer) {
+      this.json(res, this.refuseAnswer.status, { code: this.refuseAnswer.code, message: 'refused' });
+      return;
+    }
     const question = this.openQuestion;
     if (question) {
-      this.push('question_closed', { questionId: question.id, status: 'answered', optionId: body.optionId });
+      this.push('question_closed', {
+        questionId: question.id,
+        status: 'answered',
+        optionId: body.optionId,
+        ...(body.text ? { text: body.text } : {}),
+      });
       this.openQuestion = null;
     }
     this.json(res, 200, { status: 'answered' });
@@ -436,7 +447,7 @@ describe('web page', () => {
   it('[when]:a poll of the old conversation answers after a switch, [then]:its events stay out of the new chat', async () => {
     api.push('user_message', { text: '첫 질문' });
     api.push('run_started', { runId: 'run-1' });
-    api.activeRunId = 'run-1';
+    api.ask(makeQuestion('ask_user', [{ id: 'text', label: '직접 입력하기' }], { allowsText: true }));
     api.pushOther('user_message', { text: '다른 대화' });
     await openSignedIn();
     let release!: () => void;
@@ -444,6 +455,7 @@ describe('web page', () => {
       release = resolve;
     });
     await expect.poll(() => api.heldEvents, { timeout: 4000 }).toBe(1);
+    api.refuseAnswer = { status: 410, code: 'QUESTION_EXPIRED' };
     api.onMessage = () => ({
       status: 409,
       body: { code: 'RUN_IN_PROGRESS', message: 'busy', activeConversationId: 'conv-other', activeRunId: 'run-2' },
@@ -459,7 +471,7 @@ describe('web page', () => {
     release();
     api.pushOther('step', { runId: 'run-2', text: '새 대화 소식' });
 
-    await pw(page.getByText('새 대화 소식')).toBeVisible();
+    await pw(page.locator('.status-line')).toHaveText('새 대화 소식');
     expect(await page.getByText('옛 대화 소식', { exact: false }).count()).toBe(0);
   }, 15_000);
 
@@ -477,7 +489,7 @@ describe('web page', () => {
 
     api.push('step', { runId: 'run-1', text: '멈춘 뒤에 도착' });
 
-    await pw(page.getByText('멈춘 뒤에 도착')).toBeVisible({ timeout: 6000 });
+    await pw(page.locator('.status-line')).toHaveText('멈춘 뒤에 도착', { timeout: 6000 });
   }, 15_000);
 
   describe('question kinds', () => {
@@ -524,17 +536,6 @@ describe('web page', () => {
         ],
         press: '기억해 둘게요',
         expectId: 'keep',
-      },
-      {
-        kind: 'ask_user',
-        options: [
-          { id: 'option_1', label: '첫째' },
-          { id: 'text', label: '직접 입력할게요' },
-        ],
-        extra: { allowsText: true },
-        press: '직접 입력할게요',
-        expectId: 'text',
-        text: '직접 쓴 답',
       },
     ];
 
@@ -668,6 +669,289 @@ describe('web page', () => {
         expect(await page.locator('iframe').count()).toBe(0);
         expect(api.calls('POST', /\/answer$/)[0]!.body.optionId).toBe('done');
       });
+    });
+  });
+
+  describe('main input', () => {
+    const askUser = (options: Option[] = [{ id: 'text', label: '직접 입력하기' }]): void =>
+      api.ask(makeQuestion('ask_user', options, { allowsText: true }));
+    const typeAndSend = async (text: string): Promise<void> => {
+      await page.getByLabel('메시지').fill(text);
+      await page.getByRole('button', { name: '보내기' }).click();
+    };
+
+    it.each([
+      {
+        name: 'listed options and the text option',
+        options: [
+          { id: 'option_1', label: '첫째' },
+          { id: 'text', label: '직접 입력하기' },
+        ],
+      },
+      { name: 'only the text option', options: [{ id: 'text', label: '직접 입력하기' }] },
+    ])('[when]:an ask_user question with $name is open, [then]:the main input answers it with its text', async (c) => {
+      askUser(c.options);
+      await openSignedIn();
+      await page.getByRole('button', { name: /직접 입력하기/ }).waitFor();
+
+      await typeAndSend('서울이에요');
+
+      await pw(page.locator('.card.closed')).toBeVisible();
+      const sent = api.calls('POST', /\/answer$/);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.body).toEqual({ optionId: 'text', text: '서울이에요' });
+      expect(api.calls('POST', /\/messages$/)).toHaveLength(0);
+    });
+
+    it('[when]:an ask_user question is answered from the main input, [then]:the text is a user bubble right after the closed card', async () => {
+      askUser();
+      await openSignedIn();
+
+      await typeAndSend('서울이에요');
+
+      await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울이에요');
+      expect(await page.getByLabel('메시지').inputValue()).toBe('');
+    });
+
+    it.each([
+      { kind: 'approve_action', options: [{ id: 'approve', label: '허용' }], extra: {} },
+      { kind: 'confirm_site', options: [{ id: 'yes', label: '맞아요' }], extra: { allowsText: true } },
+      { kind: 'login_method', options: [{ id: 'password', label: '비밀번호로 로그인' }], extra: {} },
+      { kind: 'fill_login', options: [{ id: 'submitted', label: '입력했어요' }], extra: { hasLink: true } },
+      { kind: 'save_login', options: [{ id: 'keep', label: '기억해 둘게요' }], extra: {} },
+      { kind: 'use_live_view', options: [{ id: 'done', label: '다 했어요' }], extra: { hasLink: true } },
+    ])(
+      '[when]:a $kind question is open and text is sent, [then]:nothing is sent and the card hint shows',
+      async (c) => {
+        api.ask(makeQuestion(c.kind, c.options, c.extra));
+        await openSignedIn();
+        await page.locator('.card.open').waitFor();
+
+        await typeAndSend('안녕');
+
+        await pw(page.getByText('위 카드에서 골라 주세요.')).toBeVisible();
+        expect(await page.getByLabel('메시지').inputValue()).toBe('안녕');
+        expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
+      },
+    );
+
+    it('[when]:a run is active with no open question and text is sent, [then]:nothing is sent and the working hint shows', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.activeRunId = 'run-1';
+      await openSignedIn();
+      await pw(page.getByRole('button', { name: '중단' })).toBeVisible();
+
+      await typeAndSend('안녕');
+
+      await pw(page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.')).toBeVisible();
+      expect(await page.getByLabel('메시지').inputValue()).toBe('안녕');
+      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
+    });
+
+    it('[when]:Enter is pressed with an open ask_user question, [then]:the answer is sent', async () => {
+      askUser();
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+
+      await page.getByLabel('메시지').fill('서울');
+      await page.getByLabel('메시지').press('Enter');
+
+      await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울');
+      expect(api.calls('POST', /\/answer$/)[0]!.body).toEqual({ optionId: 'text', text: '서울' });
+    });
+
+    it('[when]:Enter is pressed with an open approve_action question, [then]:nothing is sent and the card hint shows', async () => {
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+
+      await page.getByLabel('메시지').fill('서울');
+      await page.getByLabel('메시지').press('Enter');
+
+      await pw(page.getByText('위 카드에서 골라 주세요.')).toBeVisible();
+      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
+    });
+
+    it.each([
+      { status: 410, code: 'QUESTION_EXPIRED' },
+      { status: 404, code: 'NOT_FOUND' },
+      { status: 409, code: 'QUESTION_ALREADY_ANSWERED' },
+    ])('[when]:the main-input answer is refused with $code, [then]:the same text is sent as a message', async (c) => {
+      askUser();
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+      api.refuseAnswer = c;
+
+      await typeAndSend('서울이에요');
+
+      await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+      expect(api.calls('POST', /\/messages$/)[0]!.body.text).toBe('서울이에요');
+      await pw(page.locator('.bubble.user')).toHaveText('서울이에요');
+    });
+
+    it('[when]:the main-input answer is refused with another code, [then]:the text stays and no message is sent', async () => {
+      askUser();
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+      api.refuseAnswer = { status: 400, code: 'INVALID_ANSWER' };
+
+      await typeAndSend('서울이에요');
+
+      await pw(page.getByRole('alert')).toContainText('refused');
+      expect(await page.getByLabel('메시지').inputValue()).toBe('서울이에요');
+      expect(api.calls('POST', /\/messages$/)).toHaveLength(0);
+    });
+
+    it('[when]:an ask_user question is open then answered, [then]:the placeholder follows the input mode', async () => {
+      askUser();
+      await openSignedIn();
+      const input = page.getByLabel('메시지');
+      await pw(input).toHaveAttribute('placeholder', '위 질문에 답을 적어 주세요');
+
+      await typeAndSend('서울이에요');
+
+      await pw(input).toHaveAttribute('placeholder', '무엇을 도와드릴까요?');
+    });
+
+    it('[when]:the text option of an ask_user card is pressed, [then]:nothing is sent and the main input has focus', async () => {
+      askUser();
+      await openSignedIn();
+
+      await page.getByRole('button', { name: /직접 입력하기/ }).click();
+
+      await pw(page.getByLabel('메시지')).toBeFocused();
+      expect(api.calls('POST', /\/(answer|messages)$/)).toHaveLength(0);
+      await typeAndSend('서울이에요');
+      await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울이에요');
+      expect(api.calls('POST', /\/answer$/)[0]!.body).toEqual({ optionId: 'text', text: '서울이에요' });
+    });
+
+    it('[when]:an ask_user card is open, [then]:the card has no text field of its own', async () => {
+      askUser();
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+
+      expect(await page.locator('.card.open input[type="text"]').count()).toBe(0);
+    });
+
+    it.each([
+      { status: 410, code: 'QUESTION_EXPIRED' },
+      { status: 409, code: 'QUESTION_ALREADY_ANSWERED' },
+    ])(
+      '[when]:a card answer is refused with $code and the run has ended, [then]:the input is back in send mode',
+      async (c) => {
+        api.push('user_message', { text: '조회해줘' });
+        api.push('run_started', { runId: 'run-1' });
+        api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+        await openSignedIn();
+        await page.locator('.card.open').waitFor();
+        api.refuseAnswer = c;
+        api.activeRunId = null;
+        api.push('question_closed', { questionId: 'q-1', status: 'expired' });
+
+        await page.getByRole('button', { name: /허용/ }).click();
+        await pw(page.getByRole('alert')).toBeVisible();
+        await typeAndSend('다음 질문');
+
+        await expect.poll(() => api.calls('POST', /\/messages$/).length).toBe(1);
+        expect(await page.getByText('작업 중이에요. 멈추려면 중단을 누르세요.').count()).toBe(0);
+      },
+    );
+
+    it('[when]:the page reloads with an open ask_user question, [then]:the input is in answer mode', async () => {
+      askUser();
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+
+      await page.reload();
+      await page.locator('.card.open').waitFor();
+
+      await pw(page.getByLabel('메시지')).toHaveAttribute('placeholder', '위 질문에 답을 적어 주세요');
+    });
+
+    it('[when]:the page reloads after a text answer, [then]:the answer still shows as a user bubble after the closed card', async () => {
+      askUser();
+      await openSignedIn();
+      await typeAndSend('서울이에요');
+      await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울이에요');
+
+      await page.reload();
+
+      await pw(page.locator('.card.closed + .bubble.user')).toHaveText('서울이에요');
+    });
+  });
+
+  describe('working line', () => {
+    const lastItem = (): ReturnType<Page['locator']> => page.locator('#chat > :last-child');
+
+    it('[when]:a message is sent, [then]:the working line is the last item', async () => {
+      await openSignedIn(false);
+
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByRole('button', { name: '보내기' }).click();
+
+      await pw(lastItem()).toHaveText('작업 중…');
+      await pw(lastItem()).toHaveAttribute('role', 'status');
+    });
+
+    it('[when]:a step arrives, [then]:the working line shows its text and stays last', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByRole('button', { name: '보내기' }).click();
+      await pw(lastItem()).toHaveText('작업 중…');
+
+      api.push('step', { runId: 'run-1', text: '사이트를 여는 중' });
+
+      await pw(lastItem()).toHaveText('사이트를 여는 중', { timeout: 4000 });
+      await pw(lastItem()).toHaveAttribute('role', 'status');
+    });
+
+    it('[when]:a question is asked, [then]:the working line is gone', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByRole('button', { name: '보내기' }).click();
+      await pw(lastItem()).toHaveText('작업 중…');
+
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+
+      await page.locator('.card.open').waitFor({ timeout: 4000 });
+      expect(await page.locator('#chat [role="status"]').count()).toBe(0);
+    });
+
+    it('[when]:the question is answered while the run goes on, [then]:the working line returns', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.ask(makeQuestion('approve_action', [{ id: 'approve', label: '허용' }]));
+      await openSignedIn();
+      await page.locator('.card.open').waitFor();
+
+      await page.getByRole('button', { name: /허용/ }).click();
+
+      await pw(lastItem()).toHaveText('작업 중…');
+    });
+
+    it('[when]:the run ends, [then]:the working line is gone', async () => {
+      await openSignedIn(false);
+      await page.getByLabel('메시지').fill('조회해줘');
+      await page.getByRole('button', { name: '보내기' }).click();
+      await pw(lastItem()).toHaveText('작업 중…');
+
+      api.push('run_ended', { runId: 'run-1', status: 'completed', answer: '끝' });
+      api.activeRunId = null;
+
+      await pw(page.locator('.bubble.agent')).toHaveText('끝', { timeout: 4000 });
+      expect(await page.locator('#chat [role="status"]').count()).toBe(0);
+    });
+
+    it('[when]:the page reloads in the middle of a run, [then]:the working line shows', async () => {
+      api.push('user_message', { text: '조회해줘' });
+      api.push('run_started', { runId: 'run-1' });
+      api.activeRunId = 'run-1';
+
+      await openSignedIn();
+
+      await pw(lastItem()).toHaveText('작업 중…');
     });
   });
 

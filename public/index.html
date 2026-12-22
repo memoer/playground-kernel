@@ -64,8 +64,15 @@
       <section id="chat" class="chat" role="log" aria-live="polite" aria-label="대화"></section>
 
       <form id="composer" class="composer">
+        <p id="composer-hint" class="hint composer-hint" role="status" hidden></p>
         <label for="message" class="visually-hidden">메시지</label>
-        <textarea id="message" rows="1" maxlength="4000" placeholder="무엇을 도와드릴까요?"></textarea>
+        <textarea
+          id="message"
+          rows="1"
+          maxlength="4000"
+          placeholder="무엇을 도와드릴까요?"
+          aria-describedby="composer-hint"
+        ></textarea>
         <button id="send" type="submit" class="primary">보내기</button>
       </form>
     </div>
