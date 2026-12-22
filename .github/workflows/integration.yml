@@ -35,7 +35,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install test browser
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          pnpm --filter playground-kernel-server exec playwright install --with-deps chromium
+          pnpm --filter playground-kernel-front exec playwright install chromium
 
       - name: Check
         run: pnpm check
