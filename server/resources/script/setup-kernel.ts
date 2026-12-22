@@ -1,9 +1,9 @@
-import { execFile } from 'node:child_process';
 import { chmod, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import { z } from 'zod';
+import { KernelCli } from '@/adapter/outbound/kernel/kernel-cli.js';
+import { KernelCliError } from '@/adapter/outbound/kernel/kernel-cli-error.js';
 
 export interface SetupDeps {
   readonly cwd: string;
@@ -12,37 +12,6 @@ export interface SetupDeps {
 }
 
 class SetupFailure extends Error {}
-
-export class KernelCli {
-  public constructor(private readonly env: NodeJS.ProcessEnv) {}
-
-  public async run(args: string[]): Promise<string> {
-    const execFileAsync = promisify(execFile);
-    try {
-      const { stdout } = await execFileAsync('kernel', args, {
-        env: this.env,
-        maxBuffer: 10 * 1024 * 1024,
-        timeout: 60_000,
-      });
-      return stdout;
-    } catch (error) {
-      throw new KernelCliError(args, error);
-    }
-  }
-}
-
-export class KernelCliError extends Error {
-  public readonly missing: boolean;
-  public readonly detail: string;
-
-  public constructor(args: string[], cause: unknown) {
-    const failure = cause as { code?: unknown; stderr?: string; message?: string };
-    const detail = (failure.stderr || failure.message || '').trim();
-    super(`kernel ${args.slice(0, 2).join(' ')} failed: ${detail}`, { cause });
-    this.missing = failure.code === 'ENOENT';
-    this.detail = detail;
-  }
-}
 
 export class SetupKernel {
   private static readonly ENVIRONMENTS = ['staging', 'production'] as const;
