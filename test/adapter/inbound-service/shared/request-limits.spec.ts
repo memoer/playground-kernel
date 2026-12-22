@@ -14,6 +14,7 @@ import { GET_EVENTS } from '@/application/port/inbound/get-events.port.js';
 import { SEND_MESSAGE } from '@/application/port/inbound/send-message.port.js';
 import { USER_PORT, type UserRecord } from '@/application/port/outbound/user.port.js';
 import { AccessKey } from '@/lib/access-key.js';
+import { CreateUser } from '../../../../resources/script/create-user.js';
 
 describe('request limits', () => {
   const conversationId = '3f1b0a52-6a43-4f5e-8f55-0a1f3f0c9a11';
@@ -21,7 +22,7 @@ describe('request limits', () => {
   let app: INestApplication;
 
   const newUser = (id: string): string => {
-    const key = AccessKey.generate('staging');
+    const key = CreateUser.generateAccessKey('staging');
     keys.set(AccessKey.hash(key), { id, displayName: id, permissionLevel: 'ask_every_time' } as UserRecord);
     return key;
   };

@@ -18,6 +18,7 @@ import {
 import { TASK_REPORTS } from '@/application/port/outbound/task-report.port.js';
 import { RunCancelledError } from '@/application/service/run/run-context.js';
 import { AccessKey } from '@/lib/access-key.js';
+import { CreateUser } from '../resources/script/create-user.js';
 import { SETTINGS, type Settings } from '@/settings.js';
 import { openLocalSession } from './__support__/local-browser.js';
 import { startTestDatabase } from './__support__/test-database.js';
@@ -293,7 +294,7 @@ describe('the whole server', () => {
     await db.deleteFrom('confirmed_sites').execute();
     await db.deleteFrom('conversations').execute();
     await db.deleteFrom('users').execute();
-    key = AccessKey.generate('staging');
+    key = CreateUser.generateAccessKey('staging');
     userId = (
       await db
         .insertInto('users')

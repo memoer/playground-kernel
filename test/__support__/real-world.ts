@@ -13,6 +13,7 @@ import {
   type ModelSetup,
 } from '@/application/port/outbound/model-session.port.js';
 import { AccessKey } from '@/lib/access-key.js';
+import { CreateUser } from '../../resources/script/create-user.js';
 import { SettingsModule, type Settings } from '@/settings.js';
 import { startTestDatabase } from './test-database.js';
 
@@ -69,7 +70,7 @@ export class RealWorld {
     process.env.DATABASE_URL = database.url;
     this.settings = SettingsModule.read(process.env);
     this.kernel = KernelClientFactory.create(this.settings);
-    this.accessKey = AccessKey.generate(this.settings.appEnv);
+    this.accessKey = CreateUser.generateAccessKey(this.settings.appEnv);
     const user = await this.db
       .insertInto('users')
       .values({ display_name: '테스트 사용자', access_key_hash: AccessKey.hash(this.accessKey), revoked_at: null })

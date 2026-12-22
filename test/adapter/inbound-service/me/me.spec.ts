@@ -17,6 +17,7 @@ import { GET_ME } from '@/application/port/inbound/get-me.port.js';
 import { UPDATE_MY_PERMISSION } from '@/application/port/inbound/update-my-permission.port.js';
 import { USER_PORT } from '@/application/port/outbound/user.port.js';
 import { AccessKey } from '@/lib/access-key.js';
+import { CreateUser } from '../../../../resources/script/create-user.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
 
 describe('me routes', () => {
@@ -56,7 +57,7 @@ describe('me routes', () => {
   });
 
   async function seedUser(displayName = 'Minsu', revoked = false): Promise<string> {
-    const key = AccessKey.generate('staging');
+    const key = CreateUser.generateAccessKey('staging');
     await db
       .insertInto('users')
       .values({
@@ -110,7 +111,7 @@ describe('me routes', () => {
     it('[when]:the key is wrong, [then]:401 INVALID_ACCESS_KEY', async () => {
       await seedUser();
 
-      const response = await get('/me').set('Authorization', `Bearer ${AccessKey.generate('staging')}`);
+      const response = await get('/me').set('Authorization', `Bearer ${CreateUser.generateAccessKey('staging')}`);
 
       expect(response.status).toBe(401);
       expect(response.body.code).toBe('INVALID_ACCESS_KEY');
@@ -248,7 +249,7 @@ describe('me routes', () => {
         });
       }
       const goodKey = await seedUser();
-      const badKey = AccessKey.generate('staging');
+      const badKey = CreateUser.generateAccessKey('staging');
 
       for (let i = 0; i < 11; i += 1) {
         await get('/me').set('Authorization', `Bearer ${badKey}`);

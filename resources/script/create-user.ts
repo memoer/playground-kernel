@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { DatabaseModule } from '@/adapter/outbound/kysely/database.module.js';
 import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
@@ -15,6 +16,11 @@ export interface CreateUserDeps {
 export class CreateUser {
   public constructor(private readonly deps: CreateUserDeps) {}
 
+  public static generateAccessKey(appEnv: 'staging' | 'production'): string {
+    const prefixes = { staging: 'bak_stg_', production: 'bak_prd_' } as const;
+    return `${prefixes[appEnv]}${randomBytes(32).toString('base64url')}`;
+  }
+
   public async run(argv: string[]): Promise<number> {
     const usage = 'usage: create-user "<display name>"';
     if (argv.length !== 1) {
@@ -26,7 +32,7 @@ export class CreateUser {
       this.deps.printError(`display name must not be empty. ${usage}`);
       return 1;
     }
-    const accessKey = AccessKey.generate(this.deps.appEnv);
+    const accessKey = CreateUser.generateAccessKey(this.deps.appEnv);
     const user = await this.deps.users.insertDisplayNameAndAccessKeyHash(displayName, AccessKey.hash(accessKey));
     this.deps.print(`created user ${user.id} (${user.displayName})`);
     this.deps.print(`access key, shown only now: ${accessKey}`);

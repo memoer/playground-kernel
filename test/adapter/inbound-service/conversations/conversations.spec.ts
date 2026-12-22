@@ -56,6 +56,7 @@ import { RunCancelledError, type RunContext, type RunOutcome } from '@/applicati
 import { RunRegistry } from '@/application/service/run/run-registry.js';
 import { RunReporter } from '@/application/service/run/run-reporter.js';
 import { AccessKey } from '@/lib/access-key.js';
+import { CreateUser } from '../../../../resources/script/create-user.js';
 import { CLOCK, KoreaDate } from '@/lib/korea-date.js';
 import { LOGIN_DESK } from '@/application/service/agent/collaborators.js';
 import { startTestDatabase } from '../../../__support__/test-database.js';
@@ -179,7 +180,7 @@ describe('conversation routes', () => {
   });
 
   async function seedUser(displayName: string): Promise<string> {
-    const accessKey = AccessKey.generate('staging');
+    const accessKey = CreateUser.generateAccessKey('staging');
     await db
       .insertInto('users')
       .values({ display_name: displayName, access_key_hash: AccessKey.hash(accessKey), revoked_at: null })
