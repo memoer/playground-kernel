@@ -98,7 +98,9 @@ describe('RunAdapter', () => {
   it('[when]:the same message arrives twice together, [then]:one starts and the other is a repeat', async () => {
     const seed = await seedConversation();
 
-    const results = await Promise.all([adapter.insert(message(seed, 'm1')), adapter.insert(message(seed, 'm1'))]);
+    const twin = message(seed, 'm1');
+
+    const results = await Promise.all([adapter.insert(twin), adapter.insert(twin)]);
 
     expect(results.map((r) => r.kind).sort()).toEqual(['repeated', 'started']);
     expect(results[0]?.run.id).toBe(results[1]?.run.id);
@@ -115,12 +117,20 @@ describe('RunAdapter', () => {
     expect((await adapter.findActiveByUserId(seed.userId))?.id).toBe(second.run.id);
   });
 
-  it('[when]:a run is flipped to waiting and back, [then]:findActiveByUserId follows the status', async () => {
+  it('[when]:a run is flipped to waiting, [then]:findActiveByUserId shows waiting_for_user', async () => {
     const seed = await seedConversation();
     const { run } = await adapter.insert(message(seed));
 
     await adapter.updateStatus(run.id, 'waiting_for_user');
+
     expect((await adapter.findActiveByUserId(seed.userId))?.status).toBe('waiting_for_user');
+  });
+
+  it('[when]:a waiting run is flipped back, [then]:findActiveByUserId shows running', async () => {
+    const seed = await seedConversation();
+    const { run } = await adapter.insert(message(seed));
+    await adapter.updateStatus(run.id, 'waiting_for_user');
+
     await adapter.updateStatus(run.id, 'running');
 
     expect((await adapter.findActiveByUserId(seed.userId))?.status).toBe('running');
@@ -129,7 +139,7 @@ describe('RunAdapter', () => {
   it('[when]:a run already ended, [then]:updateStatus and a second updateToEnded change nothing', async () => {
     const seed = await seedConversation();
     const { run } = await adapter.insert(message(seed));
-    expect(await adapter.updateToEnded(run.id, ended)).toBe(true);
+    await adapter.updateToEnded(run.id, ended);
 
     const flipped = await adapter.updateStatus(run.id, 'running');
     const endedAgain = await adapter.updateToEnded(run.id, { ...ended, status: 'failed', answer: 'x' });
@@ -159,10 +169,10 @@ describe('RunAdapter', () => {
   it('[when]:the server restarts, [then]:only unfinished runs become interrupted', async () => {
     const running = await seedConversation();
     const waiting = await seedConversation();
-    const done = await seedConversation();
     const a = await adapter.insert(message(running));
     const b = await adapter.insert(message(waiting));
     await adapter.updateStatus(b.run.id, 'waiting_for_user');
+    const done = await seedConversation();
     const c = await adapter.insert(message(done));
     await adapter.updateToEnded(c.run.id, ended);
 
@@ -212,10 +222,18 @@ describe('RunAdapter', () => {
     expect(ids).not.toContain(active.run.id);
   });
 
-  it('[when]:a task id is saved, [then]:findById returns it and observations come back in order', async () => {
+  it('[when]:a task id is saved, [then]:findById returns it', async () => {
     const seed = await seedConversation();
     const { run } = await adapter.insert(message(seed));
+
     await adapter.attachKernelTask(run.id, 'task-1');
+
+    expect((await adapter.findById(run.id))?.kernelTaskId).toBe('task-1');
+  });
+
+  it('[when]:observations are stored out of order, [then]:they come back in order', async () => {
+    const seed = await seedConversation();
+    const { run } = await adapter.insert(message(seed));
     const at = new Date('2026-12-21T01:00:00Z');
     await db
       .insertInto('run_observations')
@@ -225,7 +243,6 @@ describe('RunAdapter', () => {
       ])
       .execute();
 
-    expect((await adapter.findById(run.id))?.kernelTaskId).toBe('task-1');
     expect(await adapter.findObservationsByRunId(run.id)).toEqual([
       { n: 1, symptom: 'captcha', host: 'a.com', occurredAt: at },
       { n: 2, symptom: 'other', host: 'b.com', occurredAt: at },

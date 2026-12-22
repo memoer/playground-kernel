@@ -29,9 +29,13 @@ interface Received {
 }
 
 class StubClaude {
-  public readonly received: Received[] = [];
+  private recorded: Received[] = [];
   private readonly script: Scripted[] = [];
   private readonly server: Server;
+
+  public get received(): readonly Received[] {
+    return this.recorded;
+  }
 
   public constructor() {
     this.server = createServer((request, response) => {
@@ -39,7 +43,7 @@ class StubClaude {
       request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
-        this.received.push({ headers: request.headers, raw, json: JSON.parse(raw) });
+        this.recorded = [...this.recorded, { headers: request.headers, raw, json: JSON.parse(raw) }];
         const next = this.script.shift() ?? {
           status: 500,
           body: { type: 'error', error: { type: 'api_error', message: 'script empty' } },
@@ -67,7 +71,7 @@ class StubClaude {
   }
 
   public reset(): void {
-    this.received.length = 0;
+    this.recorded = [];
     this.script.length = 0;
   }
 }
@@ -124,11 +128,25 @@ const SETUP: ModelSetup = {
     },
   ],
 };
-const NEVER = new AbortController().signal;
+const neverAborted = new AbortController().signal;
 
 describe('ClaudeSessions', () => {
   const stub = new StubClaude();
+
+  beforeAll(async () => {
+    process.env.ANTHROPIC_BASE_URL = await stub.start();
+  });
+
   const savedEnv = { ...process.env };
+
+  afterAll(async () => {
+    await stub.stop();
+    process.env = savedEnv;
+  });
+
+  beforeEach(() => {
+    stub.reset();
+  });
 
   const settings = (anthropicApiKey: string | undefined): Settings => ({
     appEnv: 'staging',
@@ -144,23 +162,10 @@ describe('ClaudeSessions', () => {
   const start = (text = 'hello', history: { role: 'user' | 'assistant'; text: string }[] = []) =>
     ({ kind: 'start', history, text }) as const;
 
-  beforeAll(async () => {
-    process.env.ANTHROPIC_BASE_URL = await stub.start();
-  });
-
-  afterAll(async () => {
-    await stub.stop();
-    process.env = savedEnv;
-  });
-
-  beforeEach(() => {
-    stub.reset();
-  });
-
   it('[when]:the model asks for a tool, [then]:returns the call and sends the fixed request settings', async () => {
     stub.enqueue(Replies.message([THINKING, TOOL_USE], 'tool_use'));
 
-    const reply = await open().next(start(), NEVER);
+    const reply = await open().next(start(), neverAborted);
 
     expect(reply.turn).toEqual({
       kind: 'tool_call',
@@ -201,7 +206,7 @@ describe('ClaudeSessions', () => {
       Replies.message([THINKING, { type: 'text', text: '안녕' }, { type: 'text', text: '하세요' }], 'end_turn'),
     );
 
-    const reply = await open().next(start(), NEVER);
+    const reply = await open().next(start(), neverAborted);
 
     expect(reply.turn).toEqual({ kind: 'answer', text: '안녕하세요' });
   });
@@ -209,7 +214,7 @@ describe('ClaudeSessions', () => {
   it('[when]:the model refuses, [then]:returns refused', async () => {
     stub.enqueue(Replies.message([], 'refusal'));
 
-    const reply = await open().next(start(), NEVER);
+    const reply = await open().next(start(), neverAborted);
 
     expect(reply.turn).toEqual({ kind: 'refused' });
   });
@@ -217,12 +222,12 @@ describe('ClaudeSessions', () => {
   it('[when]:the reply is cut off by the token limit, [then]:returns cut_off', async () => {
     stub.enqueue(Replies.message([THINKING], 'max_tokens'));
 
-    const reply = await open().next(start(), NEVER);
+    const reply = await open().next(start(), neverAborted);
 
     expect(reply.turn).toEqual({ kind: 'cut_off' });
   });
 
-  it('[when]:a search is paused, [then]:continues by itself with the assistant turn and returns the final reply', async () => {
+  const enqueuePausedSearch = () => {
     const search = {
       type: 'server_tool_use',
       id: 'srvtoolu_1',
@@ -260,15 +265,34 @@ describe('ClaudeSessions', () => {
         output_tokens: 5,
       }),
     );
+    return { search, found };
+  };
 
-    const reply = await open().next(start(), NEVER);
+  it('[when]:a search is paused, [then]:continues by itself with the assistant turn and returns the final reply', async () => {
+    const { search, found } = enqueuePausedSearch();
+
+    const reply = await open().next(start(), neverAborted);
 
     expect(reply.turn).toEqual({ kind: 'answer', text: '찾았어요' });
-    expect(reply.seenUrls).toEqual(['https://one.example/a', 'https://two.example/b']);
-    expect(reply.inputTokens).toBe(237);
     const second = stub.received[1]!.json.messages;
     expect(second).toHaveLength(2);
     expect(second[1]).toMatchObject({ role: 'assistant', content: [THINKING, search, found] });
+  });
+
+  it('[when]:a search is paused, [then]:the urls of every search result are collected', async () => {
+    enqueuePausedSearch();
+
+    const reply = await open().next(start(), neverAborted);
+
+    expect(reply.seenUrls).toEqual(['https://one.example/a', 'https://two.example/b']);
+  });
+
+  it('[when]:a search is paused, [then]:the input tokens of both requests are summed with the cache tokens', async () => {
+    enqueuePausedSearch();
+
+    const reply = await open().next(start(), neverAborted);
+
+    expect(reply.inputTokens).toBe(237);
   });
 
   it('[when]:a second request follows a tool result, [then]:everything before the new message is byte for byte the same', async () => {
@@ -278,17 +302,18 @@ describe('ClaudeSessions', () => {
     );
     const session = open();
 
-    await session.next(start('hello', [{ role: 'assistant', text: 'earlier' }]), NEVER);
+    await session.next(start('hello', [{ role: 'assistant', text: 'earlier' }]), neverAborted);
     await session.next(
       { kind: 'tool_result', toolUseId: 'toolu_1', content: [{ type: 'text', text: 'page' }], isError: false },
-      NEVER,
+      neverAborted,
     );
 
     const [first, second] = [stub.received[0]!.json, stub.received[1]!.json];
     expect(second.system).toBe(first.system);
     expect(JSON.stringify(second.tools)).toBe(JSON.stringify(first.tools));
     const before = JSON.stringify(first.messages);
-    expect(JSON.stringify(second.messages.slice(0, first.messages.length))).toBe(before);
+    const sharedPrefix = second.messages.slice(0, first.messages.length);
+    expect(JSON.stringify(sharedPrefix)).toBe(before);
     expect(second.messages.slice(first.messages.length)).toEqual([
       { role: 'assistant', content: [THINKING, TOOL_USE] },
       {
@@ -310,7 +335,7 @@ describe('ClaudeSessions', () => {
         { role: 'assistant', text: 'c' },
         { role: 'user', text: 'd' },
       ]),
-      NEVER,
+      neverAborted,
     );
 
     const roles = stub.received[0]!.json.messages.map((message) => message.role);
@@ -328,7 +353,7 @@ describe('ClaudeSessions', () => {
         { role: 'user', text: 'a' },
         { role: 'assistant', text: 'b' },
       ]),
-      NEVER,
+      neverAborted,
     );
 
     const roles = stub.received[0]!.json.messages.map((message) => message.role);
@@ -342,10 +367,10 @@ describe('ClaudeSessions', () => {
     );
     const session = open();
 
-    await session.next(start(), NEVER);
+    await session.next(start(), neverAborted);
     await session.next(
       { kind: 'tool_result', toolUseId: 'toolu_1', content: [{ type: 'image', pngBase64: 'AAAA' }], isError: true },
-      NEVER,
+      neverAborted,
     );
 
     const last = stub.received[1]!.json.messages.at(-1)!;
@@ -364,7 +389,7 @@ describe('ClaudeSessions', () => {
     stub.enqueue(limited, limited, limited, limited);
 
     const failure = await open()
-      .next(start(), NEVER)
+      .next(start(), neverAborted)
       .catch((error: unknown) => error);
 
     expect(stub.received).toHaveLength(3);
@@ -378,7 +403,7 @@ describe('ClaudeSessions', () => {
     stub.enqueue(Replies.error(400), Replies.error(400));
 
     const failure = await open()
-      .next(start(), NEVER)
+      .next(start(), neverAborted)
       .catch((error: unknown) => error);
 
     expect(stub.received).toHaveLength(1);
@@ -390,7 +415,7 @@ describe('ClaudeSessions', () => {
     stub.enqueue(broken, broken, broken);
 
     const failure = await open()
-      .next(start(), NEVER)
+      .next(start(), neverAborted)
       .catch((error: unknown) => error);
 
     expect((failure as RunFailedError).code).toBe('model_unavailable');
@@ -412,7 +437,7 @@ describe('ClaudeSessions', () => {
     process.env.ANTHROPIC_API_KEY = 'env-key';
     stub.enqueue(Replies.message([{ type: 'text', text: 'ok' }], 'end_turn'));
 
-    await new ClaudeSessions(settings(undefined)).open(SETUP).next(start(), NEVER);
+    await new ClaudeSessions(settings(undefined)).open(SETUP).next(start(), neverAborted);
 
     expect(stub.received[0]!.headers.authorization).toBe('Bearer env-key');
   });

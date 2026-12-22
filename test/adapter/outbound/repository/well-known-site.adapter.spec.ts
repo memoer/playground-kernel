@@ -1,4 +1,4 @@
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type Selectable } from 'kysely';
 import { Migrate } from '../../../../resources/script/migrate.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { WellKnownSiteAdapter } from '@/adapter/outbound/repository/well-known-site.adapter.js';
@@ -8,11 +8,18 @@ describe('WellKnownSiteAdapter', () => {
   let db: Kysely<Database>;
   let stop: () => Promise<void>;
   let adapter: WellKnownSiteAdapter;
+  let seeded: Selectable<Database['well_known_sites']>[];
 
   beforeAll(async () => {
     ({ db, stop } = await startTestDatabase());
     adapter = new WellKnownSiteAdapter(db);
+    seeded = await db.selectFrom('well_known_sites').selectAll().execute();
   }, 90_000);
+
+  beforeEach(async () => {
+    await db.deleteFrom('well_known_sites').execute();
+    await db.insertInto('well_known_sites').values(seeded).execute();
+  });
 
   afterAll(async () => {
     await stop();
@@ -66,20 +73,26 @@ describe('WellKnownSiteAdapter', () => {
   });
 
   it.each([
-    ['home_url', 'ftp://bad.example/', /well_known_sites_home_url_is_web_address/],
-    ['home_url', 'javascript:alert(1)', /well_known_sites_home_url_is_web_address/],
-    ['home_url', 'https://bad .example/', /well_known_sites_home_url_is_web_address/],
-    ['login_url', 'ftp://bad.example/', /well_known_sites_login_url_is_web_address/],
-  ])('[when]:a row has %s %s, [then]:the constraint refuses it by name', async (column, value, message) => {
-    const home = column === 'home_url' ? value : 'https://ok.example/';
-    const login = column === 'login_url' ? value : null;
-
-    await expect(
-      sql`INSERT INTO well_known_sites (name, category, home_url, login_url) VALUES (${crypto.randomUUID()}, 'other', ${home}, ${login})`.execute(
-        db,
-      ),
-    ).rejects.toThrow(message);
-  });
+    ['home_url', 'ftp://bad.example/', 'ftp://bad.example/', null, /well_known_sites_home_url_is_web_address/],
+    ['home_url', 'javascript:alert(1)', 'javascript:alert(1)', null, /well_known_sites_home_url_is_web_address/],
+    ['home_url', 'https://bad .example/', 'https://bad .example/', null, /well_known_sites_home_url_is_web_address/],
+    [
+      'login_url',
+      'ftp://bad.example/',
+      'https://ok.example/',
+      'ftp://bad.example/',
+      /well_known_sites_login_url_is_web_address/,
+    ],
+  ])(
+    '[when]:a row has %s %s, [then]:the constraint refuses it by name',
+    async (_column, _value, home, login, message) => {
+      await expect(
+        sql`INSERT INTO well_known_sites (name, category, home_url, login_url) VALUES (${crypto.randomUUID()}, 'other', ${home}, ${login})`.execute(
+          db,
+        ),
+      ).rejects.toThrow(message);
+    },
+  );
 
   it('[when]:a row has a blank name, [then]:the constraint refuses it', async () => {
     await expect(

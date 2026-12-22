@@ -13,8 +13,6 @@ const notFound = { status: 404, body: { message: 'gone' } };
 
 describe('KernelBrowsers', () => {
   const stub = new StubKernel();
-  let client: ReturnType<typeof KernelClientFactory.create>;
-  let driver: KernelBrowsers;
 
   beforeAll(async () => {
     await stub.start();
@@ -22,6 +20,9 @@ describe('KernelBrowsers', () => {
   afterAll(async () => {
     await stub.stop();
   });
+
+  let driver: KernelBrowsers;
+
   beforeEach(() => {
     stub.reset();
     const settings = SettingsModule.read({
@@ -30,7 +31,7 @@ describe('KernelBrowsers', () => {
       KERNEL_API_KEY: 'key-1',
       KERNEL_PROJECT_ID: 'project-1',
     });
-    client = KernelClientFactory.create(settings, stub.baseURL);
+    const client = KernelClientFactory.create(settings, stub.baseURL);
     driver = new KernelBrowsers(client, settings);
   });
 
@@ -82,6 +83,13 @@ describe('KernelBrowsers', () => {
         'DELETE /browsers/user-u1',
         'POST /browsers',
       ]);
+    });
+
+    it('[when]:a browser is created, [then]:the vault and the profile are named after the user', async () => {
+      scriptCreate(created);
+
+      await driver.create('u1');
+
       expect(stub.called('POST', '/vaults')[0]?.body).toEqual({ name: 'user-u1' });
       expect(stub.called('POST', '/profiles')[0]?.body).toEqual({ name: 'user-u1' });
     });
@@ -142,8 +150,8 @@ describe('KernelBrowsers', () => {
 
   describe('session calls', () => {
     it('[when]:the connection drops on a click, [then]:the click is sent once and the result is connection_lost', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/computer/click_mouse', 'drop', ok);
+      const session = await open();
 
       const result = await session.clickMouse(10, 20);
 
@@ -152,11 +160,11 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:a snapshot is repeatable and the connection drops once, [then]:it is sent again and succeeds', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', 'drop', {
         status: 200,
         body: { success: true, result: 'tree' },
       });
+      const session = await open();
 
       const result = await session.execute('return 1', { repeatable: true });
 
@@ -165,16 +173,16 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:code is not repeatable and the connection drops, [then]:it is sent once', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', 'drop', { status: 200, body: { success: true } });
+      const session = await open();
 
       expect(await session.execute('return 1')).toEqual({ ok: false, code: 'connection_lost' });
       expect(stub.called('POST', '/browsers/sess-1/playwright/execute')).toHaveLength(1);
     });
 
     it('[when]:code is executed, [then]:it is sent with a 30 second limit', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', { status: 200, body: { success: true, result: 1 } });
+      const session = await open();
 
       await session.execute('return 1');
 
@@ -185,8 +193,8 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:the run is cancelled while code runs, [then]:the request is abandoned at once', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', 'hang');
+      const session = await open();
       const cancel = new AbortController();
 
       const pending = session.execute('return 1', { repeatable: true, signal: cancel.signal });
@@ -198,18 +206,18 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:the browser answers 404, [then]:the result is browser_gone', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', notFound);
+      const session = await open();
 
       expect(await session.execute('return 1')).toEqual({ ok: false, code: 'browser_gone' });
     });
 
     it('[when]:the page code fails, [then]:the result is page_error without the page text', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', {
         status: 200,
         body: { success: false, error: 'locator.fill: value hunter2 rejected', stderr: 'hunter2' },
       });
+      const session = await open();
 
       const result = await session.execute('return 1');
 
@@ -217,26 +225,26 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:the page code times out, [then]:the result is page_timeout', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/playwright/execute', {
         status: 200,
         body: { success: false, error: 'page.click: Timeout 5000ms exceeded.' },
       });
+      const session = await open();
 
       expect(await session.execute('return 1')).toEqual({ ok: false, code: 'page_timeout' });
     });
 
     it('[when]:the server fails on a type call, [then]:the result is connection_lost and nothing is retried', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/computer/type', { status: 500, body: { message: 'boom' } });
+      const session = await open();
 
       expect(await session.typeText('abc')).toEqual({ ok: false, code: 'connection_lost' });
       expect(stub.called('POST', '/browsers/sess-1/computer/type')).toHaveLength(1);
     });
 
     it('[when]:mouse calls are made, [then]:drag, scroll and type carry their bodies', async () => {
-      const session = await open();
       stub.on('POST', /^\/browsers\/sess-1\/computer\//, noContent);
+      const session = await open();
 
       await session.dragMouse({ x: 1, y: 2 }, { x: 3, y: 4 });
       await session.scrollMouse(5, 6, 3);
@@ -255,11 +263,11 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:a live view link is asked, [then]:it is a control link of 600 seconds and the other urls are dropped', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/live_view', {
         status: 200,
         body: { scope: 'control', url: 'https://live.example/abc', expires_at: '2030-01-01T00:00:00Z' },
       });
+      const session = await open();
 
       const link = await session.liveViewLink();
 
@@ -271,9 +279,9 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:a replay is started and stopped, [then]:the replay id is returned and used to stop it', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/replays', { status: 200, body: { replay_id: 'r1', replay_view_url: 'u' } });
       stub.on('POST', '/browsers/sess-1/replays/r1/stop', noContent);
+      const session = await open();
 
       const replayId = await session.startReplay();
       await session.stopReplay(replayId);
@@ -283,8 +291,8 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:a screenshot is taken, [then]:it comes back as base64', async () => {
-      const session = await open();
       stub.on('POST', '/browsers/sess-1/computer/screenshot', { status: 200, body: Buffer.from('png-bytes') });
+      const session = await open();
 
       await expect(session.screenshot()).resolves.toBe(Buffer.from('png-bytes').toString('base64'));
     });
@@ -300,8 +308,8 @@ describe('KernelBrowsers', () => {
     });
 
     it('[when]:the session is deleted and gone already, [then]:the 404 is ignored', async () => {
-      const session = await open();
       stub.on('DELETE', '/browsers/sess-1', notFound);
+      const session = await open();
 
       await expect(session.delete()).resolves.toBeUndefined();
     });

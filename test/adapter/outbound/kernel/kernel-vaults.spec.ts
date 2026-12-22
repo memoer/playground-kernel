@@ -44,7 +44,6 @@ const target = {
 
 describe('KernelVaults', () => {
   const stub = new StubKernel();
-  let vaults: KernelVaults;
 
   beforeAll(async () => {
     await stub.start();
@@ -52,6 +51,9 @@ describe('KernelVaults', () => {
   afterAll(async () => {
     await stub.stop();
   });
+
+  let vaults: KernelVaults;
+
   beforeEach(() => {
     stub.reset();
     const settings = SettingsModule.read({
@@ -163,8 +165,8 @@ describe('KernelVaults', () => {
     });
 
     it('[when]:the signal aborts during the wait, [then]:returns the not ready state and stops reading', async () => {
-      const controller = new AbortController();
       stub.on('GET', ITEM, credential());
+      const controller = new AbortController();
       const waiting = vaults.waitUntilReady('u1', 'example.com', null, controller.signal);
       setTimeout(() => controller.abort(), 50);
 
@@ -284,6 +286,10 @@ describe('KernelVaults', () => {
   });
 
   describe('secrets', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     it('[when]:an error is thrown, [then]:neither it nor the logs hold the form link', async () => {
       stub.on('PUT', ITEM, credential());
       const spies = ['log', 'warn', 'error'].map((method) =>
@@ -297,7 +303,6 @@ describe('KernelVaults', () => {
 
       expect(JSON.stringify(failure) + String((failure as Error).message)).not.toContain('SECRET-TOKEN');
       expect(spies.flatMap((spy) => spy.mock.calls).join()).not.toContain('SECRET-TOKEN');
-      spies.forEach((spy) => spy.mockRestore());
     });
   });
 });

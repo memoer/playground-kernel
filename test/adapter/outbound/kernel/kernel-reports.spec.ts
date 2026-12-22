@@ -13,7 +13,6 @@ const idempotencyKey = (request: { headers: Record<string, unknown> } | undefine
 
 describe('KernelReports', () => {
   const stub = new StubKernel();
-  let reports: KernelReports;
 
   beforeAll(async () => {
     await stub.start();
@@ -21,6 +20,9 @@ describe('KernelReports', () => {
   afterAll(async () => {
     await stub.stop();
   });
+
+  let reports: KernelReports;
+
   beforeEach(() => {
     stub.reset();
     const settings = SettingsModule.read({
@@ -146,7 +148,7 @@ describe('KernelReports', () => {
   });
 
   describe('countBrowserEvents', () => {
-    const EVENTS = '/browsers/sess-1/telemetry/events';
+    const eventsPath = '/browsers/sess-1/telemetry/events';
     const page = (types: string[], next: number | null): Parameters<StubKernel['on']>[2] => ({
       status: 200,
       body: types.map((type, index) => ({
@@ -157,26 +159,32 @@ describe('KernelReports', () => {
     });
 
     it('[when]:events span several pages, [then]:counts every page by type and returns no event data', async () => {
-      stub.on('GET', EVENTS, page(['page_load', 'page_crashed'], 2), page(['page_load'], 3), page(['api_call'], null));
+      stub.on(
+        'GET',
+        eventsPath,
+        page(['page_load', 'page_crashed'], 2),
+        page(['page_load'], 3),
+        page(['api_call'], null),
+      );
 
       const counts = await reports.countBrowserEvents('sess-1', startedAt);
 
       expect(counts).toEqual({ page_load: 2, page_crashed: 1, api_call: 1 });
       expect(JSON.stringify(counts)).not.toContain('secret');
-      expect(stub.called('GET', EVENTS)).toHaveLength(3);
+      expect(stub.called('GET', eventsPath)).toHaveLength(3);
     });
 
     it('[when]:counting, [then]:asks for events since the given time', async () => {
-      stub.on('GET', EVENTS, page([], null));
+      stub.on('GET', eventsPath, page([], null));
 
       await reports.countBrowserEvents('sess-1', startedAt);
 
-      const query = new URLSearchParams(stub.called('GET', EVENTS)[0]?.query);
+      const query = new URLSearchParams(stub.called('GET', eventsPath)[0]?.query);
       expect(query.get('since')).toBe('2026-12-21T01:02:03.000Z');
     });
 
     it('[when]:there are no events, [then]:returns an empty record', async () => {
-      stub.on('GET', EVENTS, page([], null));
+      stub.on('GET', eventsPath, page([], null));
 
       expect(await reports.countBrowserEvents('sess-1', startedAt)).toEqual({});
     });

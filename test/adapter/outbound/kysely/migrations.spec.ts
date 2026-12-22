@@ -93,12 +93,9 @@ describe('database migrations', () => {
       .values(runValues(userId, conversationId, 'running'))
       .execute();
 
-    await expect(
-      db
-        .insertInto('runs')
-        .values(runValues(userId, conversationId, 'waiting_for_user'))
-        .execute(),
-    ).rejects.toThrow(/duplicate key/);
+    const second = runValues(userId, conversationId, 'waiting_for_user');
+
+    await expect(db.insertInto('runs').values(second).execute()).rejects.toThrow(/duplicate key/);
   });
 
   it('[when]:a user has a finished run, [then]:a new active run is allowed', async () => {
@@ -109,12 +106,9 @@ describe('database migrations', () => {
       .values(runValues(userId, conversationId, 'completed'))
       .execute();
 
-    await expect(
-      db
-        .insertInto('runs')
-        .values(runValues(userId, conversationId, 'running'))
-        .execute(),
-    ).resolves.toBeDefined();
+    const next = runValues(userId, conversationId, 'running');
+
+    await expect(db.insertInto('runs').values(next).execute()).resolves.toBeDefined();
   });
 
   it('[when]:a run gets a second pending question, [then]:the index refuses it', async () => {
@@ -142,12 +136,9 @@ describe('database migrations', () => {
     const userId = await seedUser();
     const conversationId = await seedConversation(userId);
 
-    await expect(
-      db
-        .insertInto('runs')
-        .values(runValues(userId, conversationId, 'bogus'))
-        .execute(),
-    ).rejects.toThrow(/check constraint/);
+    const bogus = runValues(userId, conversationId, 'bogus');
+
+    await expect(db.insertInto('runs').values(bogus).execute()).rejects.toThrow(/check constraint/);
   });
 
   it('[when]:20 events are written at once, [then]:seq runs 1 to 20 without a gap', async () => {
