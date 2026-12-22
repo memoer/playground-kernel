@@ -7,7 +7,8 @@ import { QuestionAdapter } from '@/adapter/outbound/repository/question.adapter.
 import { RunAdapter } from '@/adapter/outbound/repository/run.adapter.js';
 import type { BrowserPages, BrowserSummary } from '@/application/port/outbound/browser-page.port.js';
 import type { AgentLoop } from '@/application/service/agent/agent-loop.js';
-import type { AgentTextBook, AgentTexts } from '@/application/service/agent/agent-texts.js';
+import type { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
+import type { AgentTexts } from '@/application/service/agent/agent-texts.js';
 import type { LoginDesk } from '@/application/service/agent/collaborators.js';
 import { EventLog } from '@/application/service/conversation/event-log.js';
 import { ImageStore } from '@/application/service/conversation/image-store.js';

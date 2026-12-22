@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { BrowserPages } from '@/application/port/outbound/browser-page.port.js';
-import type { AgentTextBook } from '@/application/service/agent/agent-texts.js';
+import type { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
 import type { QuestionDesk } from '@/application/service/conversation/question-desk.js';
 import type { LoginGuide } from '@/application/service/login/login-guide.js';
 import { AppLifecycle } from '@/application/service/run/app-lifecycle.js';

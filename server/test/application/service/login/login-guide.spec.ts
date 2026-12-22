@@ -15,7 +15,7 @@ import {
   type VaultItemState,
 } from '@/application/port/outbound/login-vault.port.js';
 import type { SavedLoginStatus } from '@/application/port/outbound/saved-login.port.js';
-import { AgentTextBook } from '@/application/service/agent/agent-texts.js';
+import { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
 import {
   QuestionExpiredError,
   type LoginRequest,

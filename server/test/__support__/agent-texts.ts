@@ -1,5 +1,6 @@
 import { AgentTextAdapter } from '@/adapter/outbound/repository/agent-text.adapter.js';
-import { AgentTextBook, type AgentTexts } from '@/application/service/agent/agent-texts.js';
+import { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
+import type { AgentTexts } from '@/application/service/agent/agent-texts.js';
 import { startTestDatabase } from './test-database.js';
 
 export async function loadSeededTexts(): Promise<AgentTexts> {

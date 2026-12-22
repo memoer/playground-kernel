@@ -25,7 +25,7 @@ import { GET_QUESTION_LINK } from '@/application/port/inbound/get-question-link.
 import { SEND_MESSAGE } from '@/application/port/inbound/send-message.port.js';
 import { UPDATE_MY_PERMISSION } from '@/application/port/inbound/update-my-permission.port.js';
 import { AgentLoop } from '@/application/service/agent/agent-loop.js';
-import { AgentTextBook } from '@/application/service/agent/agent-texts.js';
+import { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
 import { LOGIN_DESK, RUN_EVENTS, SITE_DIRECTORY, USER_QUESTIONS } from '@/application/service/agent/collaborators.js';
 import { PermissionPolicy } from '@/application/service/agent/permission-policy.js';
 import { QuestionClock } from '@/application/service/agent/question-clock.js';

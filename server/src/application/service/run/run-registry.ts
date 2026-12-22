@@ -8,7 +8,8 @@ import { RUN_PORT, type RunPort, type RunRecord } from '@/application/port/outbo
 import type { PermissionLevel } from '@/domain/enums/permission-level.js';
 import { KoreaDate } from '@/lib/korea-date.js';
 import { AgentLoop } from '@/application/service/agent/agent-loop.js';
-import { AgentTextBook, type AgentTexts } from '@/application/service/agent/agent-texts.js';
+import { AgentTextBook } from '@/application/service/agent/agent-text-book.js';
+import type { AgentTexts } from '@/application/service/agent/agent-texts.js';
 import { LOGIN_DESK, type LoginDesk } from '@/application/service/agent/collaborators.js';
 import { EventLog } from '@/application/service/conversation/event-log.js';
 import type { RunContext, RunOutcome } from './run-context.js';
