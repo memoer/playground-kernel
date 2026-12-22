@@ -17,7 +17,7 @@ const questionSchema = z.object({
 
 const stepPayload = z.object({ text: z.string() });
 
-const knownEventSchema = z.discriminatedUnion('type', [
+export const knownEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('user_message'), payload: z.object({ text: z.string() }) }),
   z.object({ type: z.literal('run_started'), payload: z.object({ runId: z.string() }) }),
   z.object({ type: z.literal('step'), payload: stepPayload }),
@@ -50,15 +50,8 @@ export const createdConversationSchema = z.object({ conversationId: z.string() }
 export const linkSchema = z.object({ url: z.string() });
 export const errorBodySchema = z.object({ code: z.string().optional(), message: z.string().optional() });
 export const busyBodySchema = z.object({ activeConversationId: z.string().optional() });
+export const permissionLevelSchema = z.enum(['ask_every_time', 'ask_before_changes', 'allow_all']);
 
-export const permissionLevels = ['ask_every_time', 'ask_before_changes', 'allow_all'] as const;
-
-export type PermissionLevel = (typeof permissionLevels)[number];
+export type PermissionLevel = z.infer<typeof permissionLevelSchema>;
 export type Question = z.infer<typeof questionSchema>;
-export type Option = Question['options'][number];
 export type KnownEvent = z.infer<typeof knownEventSchema>;
-
-export function parseKnownEvent(event: { type: string; payload: unknown }): KnownEvent | null {
-  const parsed = knownEventSchema.safeParse(event);
-  return parsed.success ? parsed.data : null;
-}
