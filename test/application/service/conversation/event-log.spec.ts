@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely';
+import { RunAdapter } from '@/adapter/outbound/repository/run.adapter.js';
 import { ConversationEventAdapter } from '@/adapter/outbound/repository/conversation-event.adapter.js';
 import { ConversationAdapter } from '@/adapter/outbound/repository/conversation.adapter.js';
 import type { Database } from '@/adapter/outbound/kysely/schema.js';
@@ -27,7 +28,7 @@ describe('EventLog', () => {
   beforeEach(() => {
     conversations = new ConversationAdapter(db);
     images = new ImageStore();
-    log = new EventLog(new ConversationEventAdapter(db), images);
+    log = new EventLog(new ConversationEventAdapter(db), new RunAdapter(db), images);
   });
 
   async function seedUser(): Promise<string> {

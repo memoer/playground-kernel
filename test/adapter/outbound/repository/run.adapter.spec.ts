@@ -231,4 +231,18 @@ describe('RunAdapter', () => {
       { n: 2, symptom: 'other', host: 'b.com', occurredAt: at },
     ]);
   });
+
+  it('[when]:observations are recorded at the same time, [then]:the run numbers them 1, 2', async () => {
+    const seed = await seedConversation();
+    const { run } = await adapter.insert(message(seed));
+
+    await Promise.all([
+      adapter.recordObservation(run.id, 'a.example', 'captcha'),
+      adapter.recordObservation(run.id, 'b.example', 'rate_limited'),
+    ]);
+
+    const observations = await adapter.findObservationsByRunId(run.id);
+    expect(observations.map((o) => o.n)).toEqual([1, 2]);
+    expect(observations.map((o) => o.host).sort()).toEqual(['a.example', 'b.example']);
+  });
 });

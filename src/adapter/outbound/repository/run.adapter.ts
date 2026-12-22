@@ -13,7 +13,7 @@ import type {
   RunPort,
   RunRecord,
 } from '@/application/port/outbound/run.port.js';
-import type { FailureCode } from '@/domain/enums/run-outcome.js';
+import type { BlockSymptom, FailureCode } from '@/domain/enums/run-outcome.js';
 
 @Injectable()
 export class RunAdapter implements RunPort {
@@ -159,6 +159,16 @@ export class RunAdapter implements RunPort {
       .returning(['id', 'conversation_id'])
       .execute();
     return rows.map((row) => ({ id: row.id, conversationId: row.conversation_id }));
+  }
+
+  public async recordObservation(runId: string, host: string, symptom: BlockSymptom): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await sql`SELECT 1 FROM runs WHERE id = ${runId} FOR UPDATE`.execute(trx);
+      await sql`
+        INSERT INTO run_observations (run_id, n, symptom, host, occurred_at)
+        SELECT ${runId}, COALESCE(MAX(n), 0) + 1, ${symptom}, ${host}, now()
+        FROM run_observations WHERE run_id = ${runId}`.execute(trx);
+    });
   }
 
   public async updateKernelTaskId(runId: string, taskId: string): Promise<void> {

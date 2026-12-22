@@ -65,11 +65,6 @@ export class SavedLoginAdapter implements SavedLoginPort {
     return rows.map((row) => this.toLogin(row));
   }
 
-  public async findAllUserIds(): Promise<string[]> {
-    const rows = await this.db.selectFrom('users').select('id').execute();
-    return rows.map((row) => row.id);
-  }
-
   public async insertCollecting(login: NewSavedLogin): Promise<SavedLogin> {
     const row = await this.db
       .insertInto('saved_logins')

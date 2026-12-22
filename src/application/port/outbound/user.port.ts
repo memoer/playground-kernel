@@ -10,6 +10,7 @@ export interface UserRecord {
 
 export interface UserPort {
   findActiveByAccessKeyHash(accessKeyHash: string): Promise<UserRecord | null>;
+  findAllIds(): Promise<string[]>;
   insertDisplayNameAndAccessKeyHash(displayName: string, accessKeyHash: string): Promise<UserRecord>;
   updatePermissionLevelById(id: string, permissionLevel: PermissionLevel): Promise<void>;
 }

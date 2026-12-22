@@ -13,6 +13,7 @@ import {
   type SavedLoginPort,
   type SavedLoginStatus,
 } from '@/application/port/outbound/saved-login.port.js';
+import { USER_PORT, type UserPort } from '@/application/port/outbound/user.port.js';
 import { LoginHost } from '@/domain/vo/login-host.js';
 import { CLOCK, type Clock } from '@/lib/korea-date.js';
 import {
@@ -52,6 +53,7 @@ export class LoginGuide implements LoginDesk {
 
   public constructor(
     @Inject(SAVED_LOGIN_PORT) private readonly logins: SavedLoginPort,
+    @Inject(USER_PORT) private readonly users: UserPort,
     @Inject(LOGIN_VAULT) private readonly vault: LoginVault,
     @Inject(LOGIN_FORM) private readonly form: LoginForm,
     @Inject(BROWSER_PAGES) private readonly pages: BrowserPages,
@@ -120,7 +122,7 @@ export class LoginGuide implements LoginDesk {
 
   public async sweepAtBoot(signal?: AbortSignal): Promise<void> {
     await this.removeAll(await this.logins.findAllByStatuses(LoginGuide.LEFTOVERS), signal);
-    for (const userId of await this.logins.findAllUserIds()) {
+    for (const userId of await this.users.findAllIds()) {
       if (signal?.aborted) {
         return;
       }

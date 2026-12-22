@@ -8,7 +8,6 @@ import type {
   ConversationEventPort,
   ConversationEventType,
 } from '@/application/port/outbound/conversation-event.port.js';
-import type { BlockSymptom } from '@/domain/enums/run-outcome.js';
 
 @Injectable()
 export class ConversationEventAdapter implements ConversationEventPort {
@@ -54,15 +53,5 @@ export class ConversationEventAdapter implements ConversationEventPort {
       payload: row.payload as object,
       createdAt: row.created_at.toISOString(),
     }));
-  }
-
-  public async insertNextObservationByRunId(runId: string, host: string, symptom: BlockSymptom): Promise<void> {
-    await this.db.transaction().execute(async (trx) => {
-      await sql`SELECT 1 FROM runs WHERE id = ${runId} FOR UPDATE`.execute(trx);
-      await sql`
-        INSERT INTO run_observations (run_id, n, symptom, host, occurred_at)
-        SELECT ${runId}, COALESCE(MAX(n), 0) + 1, ${symptom}, ${host}, now()
-        FROM run_observations WHERE run_id = ${runId}`.execute(trx);
-    });
   }
 }

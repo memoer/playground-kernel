@@ -63,6 +63,7 @@ export interface RunPort {
   findHistoryByConversationId(conversationId: string): Promise<RunExchange[]>;
   findObservationsByRunId(runId: string): Promise<RunObservation[]>;
   findUnreported(): Promise<RunRecord[]>;
+  recordObservation(runId: string, host: string, symptom: BlockSymptom): Promise<void>;
   updateStatus(runId: string, status: 'running' | 'waiting_for_user'): Promise<boolean>;
   updateToEnded(runId: string, ended: EndedRun): Promise<boolean>;
   updateUnfinishedToInterrupted(): Promise<InterruptedRun[]>;

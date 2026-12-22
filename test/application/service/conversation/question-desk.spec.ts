@@ -39,7 +39,7 @@ describe('QuestionDesk', () => {
   beforeEach(() => {
     now = new Date('2026-12-21T09:00:00.000Z');
     runs = new RunAdapter(db);
-    log = new EventLog(new ConversationEventAdapter(db), new ImageStore());
+    log = new EventLog(new ConversationEventAdapter(db), new RunAdapter(db), new ImageStore());
     desk = new QuestionDesk(new QuestionAdapter(db), runs, log, () => now);
   });
 

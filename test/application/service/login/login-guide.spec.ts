@@ -4,6 +4,7 @@ import type { Database } from '@/adapter/outbound/kysely/schema.js';
 import { AgentTextAdapter } from '@/adapter/outbound/repository/agent-text.adapter.js';
 import { ConversationAdapter } from '@/adapter/outbound/repository/conversation.adapter.js';
 import { SavedLoginAdapter } from '@/adapter/outbound/repository/saved-login.adapter.js';
+import { UserAdapter } from '@/adapter/outbound/repository/user.adapter.js';
 import type { BrowserPages, TemporaryLink } from '@/application/port/outbound/browser-page.port.js';
 import type { LoginForm, LoginFormResult, LoginFormTarget } from '@/application/port/outbound/login-form.port.js';
 import {
@@ -237,7 +238,7 @@ describe('LoginGuide', () => {
         return Promise.resolve();
       },
     };
-    guide = new LoginGuide(logins, vault, form, pages, questions, events, directory, () => now);
+    guide = new LoginGuide(logins, new UserAdapter(db), vault, form, pages, questions, events, directory, () => now);
   });
 
   async function seedRun(): Promise<RunContext> {

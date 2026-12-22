@@ -1,5 +1,3 @@
-import type { BlockSymptom } from '@/domain/enums/run-outcome.js';
-
 export const CONVERSATION_EVENT_PORT = Symbol('CONVERSATION_EVENT_PORT');
 
 export type ConversationEventType =
@@ -19,5 +17,4 @@ export interface ConversationEventPort {
     afterSeq: number,
     limit: number,
   ): Promise<ConversationEvent[]>;
-  insertNextObservationByRunId(runId: string, host: string, symptom: BlockSymptom): Promise<void>;
 }

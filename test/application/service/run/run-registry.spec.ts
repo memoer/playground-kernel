@@ -97,7 +97,7 @@ describe('RunRegistry', { timeout: 30_000 }, () => {
     script = () => Promise.resolve(completed());
     runs = new RunAdapter(db);
     conversations = new ConversationAdapter(db);
-    log = new EventLog(new ConversationEventAdapter(db), new ImageStore());
+    log = new EventLog(new ConversationEventAdapter(db), new RunAdapter(db), new ImageStore());
     userId = await newUser();
     conversationId = await newConversation();
 

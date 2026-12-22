@@ -25,6 +25,11 @@ export class UserAdapter implements UserPort {
     return row === undefined ? null : this.toRecord(row);
   }
 
+  public async findAllIds(): Promise<string[]> {
+    const rows = await this.db.selectFrom('users').select('id').execute();
+    return rows.map((row) => row.id);
+  }
+
   public async insertDisplayNameAndAccessKeyHash(displayName: string, accessKeyHash: string): Promise<UserRecord> {
     const row = await this.db
       .insertInto('users')

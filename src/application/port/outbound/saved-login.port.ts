@@ -25,7 +25,6 @@ export interface SavedLoginPort {
   findAllByStatuses(statuses: SavedLoginStatus[]): Promise<SavedLogin[]>;
   findAllByUserIdAndStatuses(userId: string, statuses: SavedLoginStatus[]): Promise<SavedLogin[]>;
   findAllByRunIdAndStatuses(runId: string, statuses: SavedLoginStatus[]): Promise<SavedLogin[]>;
-  findAllUserIds(): Promise<string[]>;
   insertCollecting(login: NewSavedLogin): Promise<SavedLogin>;
   updateItemIdById(id: string, itemId: string): Promise<void>;
   updateStatusById(id: string, status: SavedLoginStatus): Promise<void>;
